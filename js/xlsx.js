@@ -87,12 +87,12 @@ function concatBytes(arrs) {
 }
 
 // The download: one sheet per calculator (inputs, results, table), and the notebook.
-export function exportWorkbook(store, CALCS, values, compute) {
+export function exportWorkbook(store, CALCS, values, compute, { curOf = () => 'ILS', unitIn = (c, v, f) => c.unitOf?.(v, f[6]) ?? f[6] } = {}) {
   const sheets = [];
   for (const [key, c] of Object.entries(CALCS)) {
     const v = values[key] || {};
     const rows = [[c.title], ['נתון', 'ערך', 'יחידה']];
-    for (const [name, label, , , , , unit] of c.fields) if (!c.shows || c.shows(v, name)) rows.push([label, v[name], c.unitOf?.(v, unit) ?? unit]);
+    for (const f of c.fields) if (!c.shows || c.shows(v, f[0], curOf(key))) rows.push([f[1], v[f[0]], unitIn(c, v, f, curOf(key))]);
     rows.push([], ['תוצאה', 'ערך']);
     const res = compute(key, v);
     if (res) {

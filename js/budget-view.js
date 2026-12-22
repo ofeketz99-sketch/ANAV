@@ -3,13 +3,16 @@
 import { BudgetEngine as B } from './budget-engine.js';
 import { BudgetImport as I } from './budget-import.js';
 import { BudgetInsights as X } from './budget-insights.js';
+import { signOf } from './money.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const fmt0 = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
 const fmt2 = new Intl.NumberFormat('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const ils = c => (c < 0 ? '−' : '') + '₪' + fmt0.format(Math.abs(Math.round(c / 100)));
-const ils2 = c => (c < 0 ? '−' : '') + '₪' + fmt2.format(Math.abs(c) / 100);
+// The charges are in shekels; they are shown in the currency chosen in the settings, at today's rate.
+let shown = { cur: 'ILS', rate: 1 };
+const ils = c => (c < 0 ? '−' : '') + signOf(shown.cur) + fmt0.format(Math.abs(Math.round(c / shown.rate / 100)));
+const ils2 = c => (c < 0 ? '−' : '') + signOf(shown.cur) + fmt2.format(Math.abs(c) / shown.rate / 100);
 const dayMonth = d => (d && d.length >= 10 ? d.slice(8) + '/' + d.slice(5, 7) : '');
 const NOCAT = 'ללא קטגוריה';
 // The status of a charge. "wait" and "review" both need the user; "off" charges are not counted at all.
@@ -24,7 +27,7 @@ const STATUS = {
 const CHIPS = ['all', 'wait', 'nocat', 'review', 'done', 'off'];
 
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
-export function createBudgetView({ getStore, setStore, persist }) {
+export function createBudgetView({ getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); "ביטול" and the button step back one.
   const history = [];
@@ -34,6 +37,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     setStore({ ...getStore(), budget: next });
     persist();
     $('budUndo').disabled = false;
+    onHistory();
   };
   function undo() {
     if (!history.length) return;
@@ -41,6 +45,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     setStore({ ...getStore(), budget: prev });
     persist();
     $('budUndo').disabled = !history.length;
+    onHistory();
     render();
   }
   let month = '';
@@ -321,7 +326,17 @@ export function createBudgetView({ getStore, setStore, persist }) {
       <section class="card table-wrap"><h2>לפי יום בשבוע</h2><table class="table"><thead><tr><th>יום</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.weekdays.map((x, d) => `<tr><td>${DAYS[d]}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table></section>`;
   }
 
+  // What the calculators read from here: the average of the last three whole months, all of it and by category (shekels).
+  function averages() {
+    const s = state(), all = X.analyze(s, { wholeOnly: false }).series.filter(m => m.total > 0), whole = all.filter(m => m.whole);
+    const used = (whole.length ? whole : all).slice(-3), C = B.catalog(s);
+    if (!used.length) return null;
+    const mean = of => used.reduce((sum, m) => sum + (of(m) || 0), 0) / used.length / 100;
+    const ids = [...new Set(used.flatMap(m => Object.keys(m.cat)))].filter(id => C.name(id));
+    return { months: used.length, total: mean(m => m.total), cats: ids.map(id => ({ id, name: C.name(id), avg: mean(m => m.cat[id]) })).sort((a, b) => b.avg - a.avg) };
+  }
   function render() {
+    shown = getCurrency();
     const s = state();
     // No month yet (or an undo took the last one away): the empty card, on every tab.
     const empty = !current(s);
@@ -442,11 +457,18 @@ export function createBudgetView({ getStore, setStore, persist }) {
   function confirmImport() {
     if (!pending) return;
     let next = state();
-    for (const p of pending.statements) if (!p.skip) next = B.addStatement(next, p.s).state;
+    const files = [];
+    for (const p of pending.statements) {
+      if (p.skip) continue;
+      const r = B.addStatement(next, p.s);
+      next = r.state;
+      files.push({ kind: 'charges', name: p.file, month: p.s.period, card: p.s.card, n: r.rows.length });
+    }
     const all = months(next);
     if (all.length) month = all[all.length - 1];
     pending = null;
     save(next);
+    onImport(files);
     render();
     renderImport();
   }
@@ -470,7 +492,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     $('budFile').addEventListener('change', onFiles);
     $('budUndo').addEventListener('click', undo);
     document.addEventListener('keydown', e => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });
     $('budConfirm').addEventListener('click', confirmImport);
     $('budCancel').addEventListener('click', cancelImport);
@@ -499,5 +521,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     });
   }
 
-  return { render, bind, setView, view: () => tab };
+  // From the quick search: the charges, filtered by this text.
+  function find(text) { ui.q = text; ui.limit = 300; $('budAllSearch').value = text; onTab('charges'); }
+  return { render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, setView, view: () => tab };
 }

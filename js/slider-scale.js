@@ -45,6 +45,6 @@ export function nudge({ step }, v, direction, min, max) {
 
 // Typed text to a number: separators, spaces, units and a typographic minus are accepted. NaN when there is none.
 export function parseTyped(raw) {
-  const t = String(raw ?? '').replace(/[,\s\u00a0\u200e\u200f₪$%]/g, '').replace(/[−–]/g, '-');
+  const t = String(raw ?? '').replace(/[,\s\u00a0\u200e\u200f₪$€£%]/g, '').replace(/[−–]/g, '-');
   return t === '' ? NaN : Number(t);
 }

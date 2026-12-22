@@ -15,14 +15,14 @@ const LAYERS = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 const EASE = 'cubic-bezier(.5, 0, .2, 1)';
 
 function createSpine(list) {
-  const items = [...list.children];
+  const items = [...list.querySelectorAll(':scope > li')];
   const svg = make('svg', { class: 'spine', 'aria-hidden': 'true', width: W });
   const trunk = make('path'), branches = items.map(() => make('path')), marks = LAYERS.map(() => make('path', { class: 'spine-mark' }));
   svg.append(trunk, ...branches, ...marks);
-  items.forEach((li, i) => {
-    li.addEventListener('pointerenter', () => branches[i].classList.add('is-near'));
-    li.addEventListener('pointerleave', () => branches[i].classList.remove('is-near'));
-  });
+  for (const li of items) {
+    li.addEventListener('pointerenter', () => branches[items.indexOf(li)].classList.add('is-near'));
+    li.addEventListener('pointerleave', () => branches[items.indexOf(li)].classList.remove('is-near'));
+  }
   list.append(svg);
   let ys = [], height = 0, active = -1, running = [];
 
@@ -62,6 +62,8 @@ function createSpine(list) {
   layout();
   return {
     list, items,
+    // The items stand in a new order: the same branches, measured again.
+    reorder() { items.splice(0, items.length, ...list.querySelectorAll(':scope > li')); active = -1; layout(); },
     get active() { return active; },
     // Marks an item, or none (-1).
     mark(i) {
@@ -83,6 +85,7 @@ function createSpine(list) {
 export function createSpines(tree) {
   const spines = [...tree.querySelectorAll('details > ul')].map(createSpine);
   return {
+    reorder() { spines.forEach(s => s.reorder()); this.update(); },
     update() {
       const link = tree.querySelector('.tree-item[aria-current="page"]');
       for (const s of spines) s.mark(s.items.findIndex(li => li.contains(link)));

@@ -17,12 +17,16 @@
   --ink-2: #334155;
   --ink-3: #475569;
   --accent: #4338CA;
+  /* The accent's shades. The first look has its own; any other colour (data-accent, js/look.js) mixes them from --accent. */
+  --a50: #f5f6ff; --a100: #e0e7ff; --a200: #c7d2fe; --a250: #b4bbf0; --a300: #a5b4fc; --a400: #818cf8; --a500: #6366f1; --a600: #4f46e5; --a800: #3730a3; --a950: #1e1b4b;
+  --brand-end: #6d28d9; --aurora: #c084fc;
   --accent-soft: rgba(79, 70, 229, 0.12);
   --accent-halo: rgba(79, 70, 229, 0.30);
   --gain: #047857;
   --gain-bg: rgba(16, 185, 129, 0.10);
   --gain-line: rgba(16, 185, 129, 0.22);
   --loss: #BE123C;
+  --gain-fill: #10b981; --loss-fill: #f43f5e;
   --loss-bg: rgba(244, 63, 94, 0.09);
   --loss-line: rgba(244, 63, 94, 0.20);
   --r-card: 8px;
@@ -32,4 +36,20 @@
   --tip-ink: #FFFFFF;
   --edge: clamp(14px, 1.5vw, 32px); /* free space at the sides of the page */
   --page: 2240px;                   /* the page fills the window up to this width */
+}
+:root[data-accent] {
+  --a50: color-mix(in oklab, var(--accent) 5%, white); --a100: color-mix(in oklab, var(--accent) 14%, white);
+  --a200: color-mix(in oklab, var(--accent) 28%, white); --a250: color-mix(in oklab, var(--accent) 38%, white);
+  --a300: color-mix(in oklab, var(--accent) 48%, white); --a400: color-mix(in oklab, var(--accent) 66%, white);
+  --a500: color-mix(in oklab, var(--accent) 82%, white); --a600: color-mix(in oklab, var(--accent) 92%, white);
+  --a800: color-mix(in oklab, var(--accent) 84%, black); --a950: color-mix(in oklab, var(--accent) 45%, black);
+  --brand-end: var(--a800); --aurora: var(--a400);
+  --mesh-1: color-mix(in srgb, var(--a500) 8%, transparent); --mesh-3: color-mix(in srgb, var(--a500) 6%, transparent);
+  --line-hover: color-mix(in srgb, var(--a600) 55%, transparent);
+  --accent-soft: color-mix(in srgb, var(--a600) 12%, transparent); --accent-halo: color-mix(in srgb, var(--a600) 30%, transparent);
+}
+:root[data-tones] {
+  --gain-fill: color-mix(in oklab, var(--gain) 75%, white); --loss-fill: color-mix(in oklab, var(--loss) 75%, white);
+  --gain-bg: color-mix(in srgb, var(--gain) 10%, transparent); --gain-line: color-mix(in srgb, var(--gain) 22%, transparent);
+  --loss-bg: color-mix(in srgb, var(--loss) 9%, transparent); --loss-line: color-mix(in srgb, var(--loss) 20%, transparent);
 }

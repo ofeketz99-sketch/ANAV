@@ -3,6 +3,7 @@
 import { schedule, futureValue } from './finance.js';
 import { positionMarkets, positionModeFields } from './position.js';
 import { computePosition } from './position-view.js';
+import { signOf } from './money.js';
 
 export const loanTermYears = s => (Number.isFinite(s?.months) ? s.months / 12 : (Number.isFinite(s?.years) ? s.years : 5));
 
@@ -131,16 +132,19 @@ export const CALCS = {
       ['tpPct', 'תשואה ביעד', 0.1, 1000, 0.1, 10, '%'],
       ['tpPrice', 'מחיר יעד', 0.01, 1000000, 0.01, 110, '$'],
       ['maxPos', 'תקרת פוזיציה', 1, 100, 1, 25, '%'],
-      ['maxPosAmt', 'תקרה בשקלים', 100, 1000000, 100, 25000, '₪'],
+      ['maxPosAmt', 'תקרה בסכום', 100, 1000000, 100, 25000, '₪'],
       ['fee', 'עמלה לכל צד', 0, 100, 0.5, 7.5, '$'],
       ['fx', 'שער דולר', 1, 10, 0.01, 3.6, '₪'],
     ],
     extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '' },
-    shows: (s, id) => (positionModeFields(s)[id] ?? true) && (id !== 'fx' || positionMarkets[s.market]?.cur !== 'ILS'),
+    shows: (s, id, cur = 'ILS') => (positionModeFields(s)[id] ?? true) && (id !== 'fx' || (positionMarkets[s.market]?.cur ?? 'USD') !== cur),
     unitOf: (s, unit) => (unit === '$' ? positionMarkets[s.market]?.sign || '$' : unit),
-    compute: computePosition,
+    compute: (s, events, cur) => computePosition(s, cur),
   },
 };
+
+// A field's unit, in the calculator's own currency. The dollar rate is always in shekels.
+export const unitIn = (c, values, f, cur = 'ILS') => (f[6] === '₪' && f[0] !== 'fx' ? signOf(cur) : c.unitOf?.(values, f[6]) ?? f[6]);
 
 // One row per year from a monthly series: the value at year end, and the row text from the callback.
 export function yearly(monthly, rowOf) {

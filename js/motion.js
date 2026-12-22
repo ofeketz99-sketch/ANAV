@@ -325,10 +325,14 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
 
 // ── Tilt: the box under the pointer, and only it, turns its face to the pointer, as if pressed into the page at that spot.
 // It never leaves its place, so it cannot touch its neighbours. Never a chart, a form's fields or a table ──
-const TILT = [ // selector, how deep the pressed edge sinks (px)
-  ['.main .kpi:not(:has(input))', 16],
-  ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled), .tree-item', 4],
+const TILT = [ // selector, how deep the pressed edge sinks (px), how near the eye is (px): a low, wide item needs a near one to show
+  ['.main .kpi:not(:has(input))', 16, 700],
+  ['.tree-item', 15, 260],
+  ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled)', 5, 300],
 ];
+export const TILTS = { all: 'בכל מקום', content: 'רק בתוכן, לא בתפריט', off: 'כבויה' };
+let tiltMode = 'all';
+export function setTilt(mode) { tiltMode = Object.hasOwn(TILTS, mode) ? mode : 'all'; }
 const MAX_TURN = 9; // degrees
 export function initTilt() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -346,16 +350,16 @@ export function initTilt() {
   const inside = r => mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
   function aim() {
     bodies.forEach(b => Object.assign(b, { tx: 0, ty: 0, tz: 0 }));
-    if (!mouse || motionOff()) { over = null; return; }
+    if (!mouse || motionOff() || tiltMode === 'off') { over = null; return; }
     const hit = document.elementFromPoint(mouse.x, mouse.y);
     const el = hit?.closest(all) || (over?.isConnected && over.parentElement.contains(hit) && inside(restRect(over)) ? over : null);
-    over = el;
-    if (!el) return;
-    const r = restRect(el), depth = TILT.find(([selector]) => el.matches(selector))[1];
+    over = el && tiltMode === 'content' && el.matches('.tree-item') ? null : el;
+    if (!over) return;
+    const r = restRect(el), [, depth, eye] = TILT.find(([selector]) => el.matches(selector));
     const at = (p, start, size) => Math.max(-1, Math.min(1, (p - start - size / 2) / (size / 2)));
     const turn = size => Math.min(MAX_TURN, Math.atan(depth / (size / 2)) * 180 / Math.PI);
     const b = bodies.get(el) || { x: 0, y: 0, z: 0 };
-    bodies.set(el, Object.assign(b, { tx: -at(mouse.y, r.top, r.height) * turn(r.height), ty: at(mouse.x, r.left, r.width) * turn(r.width), tz: -depth / 2 }));
+    bodies.set(el, Object.assign(b, { tx: -at(mouse.y, r.top, r.height) * turn(r.height), ty: at(mouse.x, r.left, r.width) * turn(r.width), tz: -Math.min(depth, 16) / 2, eye }));
   }
   function tick(now) {
     const k = 1 - Math.exp(-Math.min(50, now - last) / 45);
@@ -368,7 +372,7 @@ export function initTilt() {
       // At rest nothing is left on the box, so its text is drawn sharp again.
       if (!el.isConnected || (!moving && !b.tz)) { el.style.transform = ''; bodies.delete(el); continue; }
       busy = busy || moving;
-      el.style.transform = `perspective(700px) translateZ(${b.z.toFixed(2)}px) rotateX(${b.x.toFixed(2)}deg) rotateY(${b.y.toFixed(2)}deg)`;
+      el.style.transform = `perspective(${b.eye}px) translateZ(${b.z.toFixed(2)}px) rotateX(${b.x.toFixed(2)}deg) rotateY(${b.y.toFixed(2)}deg)`;
     }
     frame = busy || dirty ? requestAnimationFrame(tick) : 0;
   }

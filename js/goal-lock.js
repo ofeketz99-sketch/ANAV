@@ -24,7 +24,6 @@ export function adoptGoalLocks(store) {
   return out;
 }
 
-const shekels = v => '₪' + Math.round(v).toLocaleString('he-IL');
 export function yearLabel(years) {
   const n = Math.round(years * 12), y = Math.floor(n / 12), m = n % 12;
   return [y && (y === 1 ? 'שנה אחת' : y + ' שנים'), m && (m === 1 ? 'חודש אחד' : m + ' חודשים')].filter(Boolean).join(' ו־') || '0 חודשים';
@@ -34,13 +33,14 @@ export function yearLabel(years) {
  * The value that makes the savings reach the goal, by the same futureValue as the chart (planned deposits and fees included).
  * Returns { field, value, reached, message }; field is '' when every value is pinned.
  */
-export function solveGoal({ fields, values, solve, pinned = [], events = [], fee = 0 }) {
+export function solveGoal({ fields, values, solve, pinned = [], events = [], fee = 0, sign = '₪' }) {
+  const amount = v => sign + Math.round(v).toLocaleString('he-IL');
   const goal = values.goal;
   const valueAt = patch => { const s = { ...values, ...patch }; return futureValue(s, s.rate, fee, events).value; };
   const field = pinned.includes(solve) ? SOLVABLE.find(id => !pinned.includes(id)) || '' : solve;
   if (!field) {
     const gap = goal - valueAt({}), reached = gap <= 0.51;
-    return { field, value: null, reached, message: reached ? 'כל הערכים נעולים והיעד מושג.' : `כל הערכים נעולים. חסרים ${shekels(gap)} ליעד: שחררו לפחות מנעול אחד.` };
+    return { field, value: null, reached, message: reached ? 'כל הערכים נעולים והיעד מושג.' : `כל הערכים נעולים. חסרים ${amount(gap)} ליעד: שחררו לפחות מנעול אחד.` };
   }
   const [, , min, max] = fields.find(f => f[0] === field);
   let value = values[field], note = '';
@@ -69,6 +69,6 @@ export function solveGoal({ fields, values, solve, pinned = [], events = [], fee
   }
   value = Number(value.toFixed(10));
   const gap = goal - valueAt({ [field]: value }), reached = gap <= 0.51;
-  const shown = field === 'years' ? yearLabel(value) : field === 'rate' ? value + '%' : shekels(value) + (field === 'monthly' ? ' בחודש' : ' בהתחלה');
-  return { field, value, reached, message: reached ? note || `היעד מושג עם ${shown}.` : `לא מגיעים ליעד, חסרים ${shekels(gap)}. ${note}`.trim() };
+  const shown = field === 'years' ? yearLabel(value) : field === 'rate' ? value + '%' : amount(value) + (field === 'monthly' ? ' בחודש' : ' בהתחלה');
+  return { field, value, reached, message: reached ? note || `היעד מושג עם ${shown}.` : `לא מגיעים ליעד, חסרים ${amount(gap)}. ${note}`.trim() };
 }

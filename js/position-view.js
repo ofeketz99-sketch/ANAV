@@ -1,20 +1,31 @@
 // What the position calculator draws, as HTML from the plan (position.js): the setup above its sliders, the price ladder,
 // the share of the account, and the rules of thumb. No storage and no events; app.js wires them.
 import { positionMarkets, positionModes, positionModeOf, positionPlan, positionGuides, positionPrice, positionUnits, positionPct, positionR } from './position.js';
+import { signOf } from './money.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const money = v => '₪' + Math.round(v).toLocaleString('he-IL');
+const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
+
+// The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
+// paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
+const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
+export function positionIn(s, cur = 'ILS') {
+  if (cur !== 'USD') return { ...positionPlan(s), accountCur: 'ILS' };
+  if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
+  const fx = Number(s.fx) > 0 ? Number(s.fx) : 1, p = positionPlan({ ...s, account: s.account * fx, riskAmt: s.riskAmt * fx, maxPosAmt: s.maxPosAmt * fx });
+  return { ...p, ...Object.fromEntries(SUMS.map(k => [k, p[k] / fx])), accountCur: 'USD' };
+}
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 
 // The calculator itself, as the others: results for the cards, the table and the scenarios.
-export function computePosition(s) {
-  const p = positionPlan(s), none = !(p.qty > 0), price = v => positionPrice(v, p.sign);
+export function computePosition(s, cur) {
+  const p = positionIn(s, cur), none = !(p.qty > 0), price = v => positionPrice(v, p.sign);
   return {
     kpis: [
       ['יחידות לקנייה', positionUnits(p.qty, ''), { risk: 'לפי הסכום בסיכון', cap: 'נעצר בתקרת הפוזיציה', fees: 'העמלות גדולות מהסיכון', input: 'חסרים נתונים' }[p.limit]],
       ['שווי הפוזיציה', p.valueIls, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.share))} מהתיק`],
       ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות`],
-      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${ltr(positionR(p.ratio))} על כל שקל בסיכון, אחרי עמלות`],
+      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${ltr(positionR(p.ratio))} מול הסכום בסיכון, אחרי עמלות`],
       ['נקודת איזון', price(p.breakeven), 'מחיר שמכסה את העמלות'],
     ],
     series: null,
@@ -32,9 +43,9 @@ export function computePosition(s) {
 
 const REASON = {
   input: () => 'צריך מחיר כניסה ומרחק לסטופ גדולים מאפס.',
-  fees: p => `העמלות (${money(p.fees)}) גדולות מהסכום בסיכון (${money(p.budget)}), ולכן אין כמות לקנייה.`,
-  cap: p => `הכמות נעצרה בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${money(p.capValue)}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
-  risk: p => `אם הסטופ נפגע: הפסד של ${money(p.loss)}, ${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות. לא כולל פער מחירים בפתיחה.`,
+  fees: p => `העמלות (${amount(p, p.fees)}) גדולות מהסכום בסיכון (${amount(p, p.budget)}), ולכן אין כמות לקנייה.`,
+  cap: p => `הכמות נעצרה בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${amount(p, p.capValue)}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
+  risk: p => `אם הסטופ נפגע: הפסד של ${amount(p, p.loss)}, ${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות. לא כולל פער מחירים בפתיחה.`,
 };
 
 function positionPanel(p) {
@@ -70,16 +81,16 @@ export function positionSetup(s) {
     ${market === 'CRYPTO' ? '' : `<label class="pos-frac"><input type="checkbox" id="posFractional"${s.fractional === true ? ' checked' : ''} /> שברי מניות</label>`}`;
 }
 // In a slider's row: the ways to set the same thing (a percent, an amount, a price).
-export function modeSwitch(s, id) {
+export function modeSwitch(s, id, sign = '₪') {
   for (const [group, g] of Object.entries(positionModes)) {
     if (!g.modes.some(m => m[1] === id)) continue;
     const on = positionModeOf(s, group);
-    return `<span class="mode-switch" role="group" aria-label="${g.label}">${g.modes.map(([k, , text, title]) => `<button type="button" data-pos-mode="${group}" data-val="${k}" title="${title}" aria-pressed="${k === on}">${text}</button>`).join('')}</span>`;
+    return `<span class="mode-switch" role="group" aria-label="${g.label}">${g.modes.map(([k, , text, title]) => `<button type="button" data-pos-mode="${group}" data-val="${k}" title="${title.replace('סכום בשקלים', 'סכום בכסף')}" aria-pressed="${k === on}">${text === '₪' ? sign : text}</button>`).join('')}</span>`;
   }
   return '';
 }
 // The note kept with a buy that was planned here.
 export function positionNote(p) {
   const price = v => positionPrice(v, p.sign);
-  return `מחשבון כניסה: סיכון ${positionPct(p.riskPct)} (${money(p.budget)}) · סטופ ${price(p.stop)} (−${positionPct(p.stopPct)}) · יעד ${price(p.target)} (${positionR(p.rr)})`;
+  return `מחשבון כניסה: סיכון ${positionPct(p.riskPct)} (${amount(p, p.budget)}) · סטופ ${price(p.stop)} (−${positionPct(p.stopPct)}) · יעד ${price(p.target)} (${positionR(p.rr)})`;
 }

@@ -72,7 +72,7 @@ export function parseBackup(text) {
 // (as the old site leaves a missing part as it is).
 export function mergeRestore(current, incoming) {
   const out = { ...incoming };
-  for (const k of PARTS) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
+  for (const k of [...PARTS, 'settings']) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
   return out;
 }
 

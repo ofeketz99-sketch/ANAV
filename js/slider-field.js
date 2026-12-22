@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 const THUMB = 16; // of a plain range input
 const EDGE = 14;  // the room the curved edge needs inside the box
 const plain = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-export const withUnit = (v, unit) => (unit === '₪' || unit === '$' ? unit + plain(v) : unit === '%' ? plain(v) + '%' : `${plain(v)} ${unit}`);
+export const withUnit = (v, unit) => ('₪$€£'.includes(unit) ? unit + plain(v) : unit === '%' ? plain(v) + '%' : `${plain(v)} ${unit}`);
 // Fills any range input up to its thumb.
 export function paintRange(el, value = Number(el.value)) {
   const min = Number(el.min), max = Number(el.max), f = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
@@ -221,14 +221,17 @@ export function createSliderField(spec, on) {
       keepBtn.disabled = same && !custom;
       say(keepBtn, same && custom ? 'ביטול ברירת המחדל האישית' : 'קביעת הערך הנוכחי כברירת מחדל');
     },
-    // state: 'free' | 'locked' | 'computed'
+    // state: 'free' | 'locked' | 'computed' | 'linked' (it follows a value of another screen; drawn as computed)
     setState(state) {
+      const linked = state === 'linked';
+      if (linked) state = 'computed';
       held = state !== 'free';
       el.dataset.state = state;
       range.disabled = box.disabled = held;
       if (backBtn) backBtn.disabled = held;
-      $('.slider-badge').textContent = state === 'computed' ? 'מחושב' : '';
+      $('.slider-badge').textContent = linked ? 'מחובר' : state === 'computed' ? 'מחושב' : '';
       if (!lockBtn) return;
+      lockBtn.disabled = linked;
       const on = state === 'locked';
       lockBtn.setAttribute('aria-pressed', String(on));
       if (spec.lock === 'goal') lockBtn.lastElementChild.textContent = on ? 'שחרר יעד' : 'נעל יעד';

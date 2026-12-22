@@ -13,7 +13,7 @@
 <body>
   <div class="bg-art" aria-hidden="true">
     <svg class="art art-sphere" viewBox="0 0 200 200"><defs>
-      <radialGradient id="gSphere" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#c7d2fe"/><stop offset=".7" stop-color="#6366f1"/><stop offset="1" stop-color="#312e81"/></radialGradient>
+      <radialGradient id="gSphere" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" style="stop-color:var(--a200)"/><stop offset=".7" style="stop-color:var(--a500)"/><stop offset="1" style="stop-color:var(--a950)"/></radialGradient>
       <radialGradient id="gSpec" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     </defs><circle cx="100" cy="100" r="92" fill="url(#gSphere)"/><ellipse cx="72" cy="62" rx="34" ry="20" fill="url(#gSpec)" transform="rotate(-28 72 62)"/><ellipse cx="100" cy="196" rx="70" ry="8" fill="#0f172a" opacity=".14"/></svg>
     <svg class="art art-coin" viewBox="0 0 200 200"><defs>
@@ -21,19 +21,23 @@
       <linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#94a3b8"/><stop offset="1" stop-color="#334155"/></linearGradient>
     </defs><ellipse cx="100" cy="116" rx="86" ry="46" fill="url(#gRim)"/><ellipse cx="100" cy="100" rx="86" ry="46" fill="url(#gCoin)"/><ellipse cx="100" cy="100" rx="60" ry="30" fill="none" stroke="#475569" stroke-opacity=".45" stroke-width="3"/></svg>
     <svg class="art art-bar" viewBox="0 0 200 220"><defs>
-      <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5b4fc"/><stop offset="1" stop-color="#4338ca"/></linearGradient>
-      <linearGradient id="gSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3730a3"/><stop offset="1" stop-color="#1e1b4b"/></linearGradient>
-      <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c7d2fe"/></linearGradient>
+      <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--a300)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
+      <linearGradient id="gSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--a800)"/><stop offset="1" style="stop-color:var(--a950)"/></linearGradient>
+      <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" style="stop-color:var(--a200)"/></linearGradient>
     </defs><polygon points="30,80 130,80 130,200 30,200" fill="url(#gFront)"/><polygon points="130,80 170,50 170,170 130,200" fill="url(#gSide)"/><polygon points="30,80 70,50 170,50 130,80" fill="url(#gTop)"/></svg>
-    <svg class="art art-ring" viewBox="0 0 200 200"><defs><linearGradient id="gRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#818cf8"/><stop offset="1" stop-color="#1e1b4b"/></linearGradient></defs><ellipse cx="100" cy="100" rx="88" ry="46" fill="none" stroke="url(#gRing)" stroke-width="22" transform="rotate(-18 100 100)"/></svg>
-    <svg class="art art-prism" viewBox="0 0 200 200"><defs><linearGradient id="gPrism" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#a5b4fc" stop-opacity=".7"/></linearGradient></defs><polygon points="100,20 180,160 20,160" fill="url(#gPrism)" stroke="#4f46e5" stroke-opacity=".35"/><polygon points="100,20 140,90 100,160" fill="#6366f1" fill-opacity=".25"/></svg>
+    <svg class="art art-ring" viewBox="0 0 200 200"><defs><linearGradient id="gRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" style="stop-color:var(--a400)"/><stop offset="1" style="stop-color:var(--a950)"/></linearGradient></defs><ellipse cx="100" cy="100" rx="88" ry="46" fill="none" stroke="url(#gRing)" stroke-width="22" transform="rotate(-18 100 100)"/></svg>
+    <svg class="art art-prism" viewBox="0 0 200 200"><defs><linearGradient id="gPrism" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" style="stop-color:var(--a300)" stop-opacity=".7"/></linearGradient></defs><polygon points="100,20 180,160 20,160" fill="url(#gPrism)" style="stroke:var(--a600)" stroke-opacity=".35"/><polygon points="100,20 140,90 100,160" style="fill:var(--a500)" fill-opacity=".25"/></svg>
   </div>
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">A</span>
       <div><strong>A.NAV</strong><small>כלים פיננסיים</small></div>
     </div>
+    <button type="button" class="top-search" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש"><i data-icon="search"></i><span>חיפוש מסך, תרחיש או סימול</span><kbd dir="ltr">Ctrl K</kbd></button>
     <div class="top-actions">
+      <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
+      <button type="button" class="icon-btn" id="undoBtn" aria-label="ביטול פעולה אחרונה" title="ביטול פעולה אחרונה" disabled><i data-icon="undo-2"></i></button>
+      <button type="button" class="icon-btn" id="backupState"><i data-icon="download"></i></button>
       <button type="button" class="icon-btn" id="notesToggle" aria-controls="notesPanel" aria-expanded="false" aria-label="פנקס" title="פנקס"><i data-icon="notebook-pen"></i></button>
       <button type="button" class="icon-btn" id="calcToggle" aria-controls="calcPanel" aria-expanded="false" aria-label="מחשבון כיס" title="מחשבון כיס"><i data-icon="calculator"></i></button>
       <button type="button" class="icon-btn" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" aria-label="תפריט" title="תפריט"><i data-icon="settings"></i></button>
@@ -65,6 +69,12 @@
               <button type="button" id="positionLog" class="btn-primary" title="פותח טופס קנייה ממולא. נשמר רק אחרי שמירה בטופס">נכנסתי, לרשום בלוג</button>
             </span>
           </div>
+          <details class="growth-layer links" id="linksBox" hidden>
+            <summary><span>חיבור למסכים אחרים</span><small id="linksCount"></small><i data-icon="chevron-down" class="chev"></i></summary>
+            <p class="growth-note">ערך מחובר נלקח ממסך אחר ומתעדכן איתו. כדי לשנות אותו כאן, מנתקים.</p>
+            <ul class="links-list" id="linksList"></ul>
+            <div class="links-add"><select id="linkField" aria-label="השדה כאן"></select><select id="linkSource" aria-label="מאיפה לקחת"></select><button type="button" class="btn-ghost" id="linkAdd"><i data-icon="link"></i> חיבור</button></div>
+          </details>
         </section>
         <section class="card">
           <div class="chart-head"><h2 id="chartTitle">לאורך זמן</h2><button type="button" class="btn-ghost" id="flowToggle" aria-pressed="false" hidden>תזרים</button></div>
@@ -274,13 +284,13 @@
             <div class="card-head"><h2>אחזקות</h2><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
             <p class="sub">מחיר ידני לכל סימול בעמודת המחיר. קריפטו ודולר מתעדכנים לבד; מניות דורשות את שרת האתר.</p>
             <p class="note" id="priceStatus" role="status"></p>
-            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>שווי (₪)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
           </section>
           <section class="card">
             <h2>סיכון פתוח</h2>
             <p class="sub">כמה כל אחזקה תפסיד אם יגיע הסטופ שלה עכשיו, כולל עמלת המכירה. אחזקה בלי סטופ מופיעה בנפרד ולא נספרת כאפס.</p>
             <p class="note" id="riskSummary"></p>
-            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>סטופ</th><th>מחיר ייחוס</th><th>הפסד בסטופ (₪)</th><th>אחוז מהתיק</th></tr></thead><tbody id="riskBody"></tbody></table></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>סטופ</th><th>מחיר ייחוס</th><th>הפסד בסטופ (<span data-shown-sign>₪</span>)</th><th>אחוז מהתיק</th></tr></thead><tbody id="riskBody"></tbody></table></div>
           </section>
         </div>
 
@@ -295,7 +305,7 @@
             </div>
             <p class="note" id="snapError" role="alert"></p>
             <p class="note" id="perfSummary"></p>
-            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (₪)</th><th>הפקדות נטו (₪)</th><th>רווח (₪)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>הפקדות נטו (<span data-shown-sign>₪</span>)</th><th>רווח (<span data-shown-sign>₪</span>)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
           </section>
         </div>
 
@@ -357,7 +367,7 @@
       <nav class="tree">
         <details class="tree-group" open>
           <summary><span>מחשבונים</span><i data-icon="chevron-down" class="chev"></i></summary>
-          <ul>
+          <ul data-area="calc">
             <li><a class="tree-item" href="#mortgage" data-calc="mortgage"><i class="ico" data-icon="house"></i>משכנתא</a></li>
             <li><a class="tree-item" href="#savings" data-calc="savings"><i class="ico" data-icon="piggy-bank"></i>חיסכון</a></li>
             <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה ב־S&amp;P 500</a></li>
@@ -369,7 +379,7 @@
         </details>
         <details class="tree-group" open>
           <summary><span>השקעות</span><i data-icon="chevron-down" class="chev"></i></summary>
-          <ul>
+          <ul data-area="portfolio">
             <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>לוג השקעות</a></li>
             <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>פילוח תיק</a></li>
             <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים</a></li>
@@ -380,7 +390,7 @@
         </details>
         <details class="tree-group" open>
           <summary><span>ניהול תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
-          <ul>
+          <ul data-area="budgets">
             <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
             <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
             <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>קבועים ותשלומים</a></li>
@@ -429,9 +439,12 @@
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
         <div class="float-head"><h2>הגדרות ונתונים</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="settings-list">
+          <div class="seg settings-tabs" id="settingsTabs" role="group" aria-label="סוג ההגדרות">
+            <button type="button" data-settings="data" aria-pressed="true">נתונים</button><button type="button" data-settings="files" aria-pressed="false">קבצים</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
+          </div>
+          <div data-settings-page="data">
           <ul>
             <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico" data-icon="download"></i>הורדת גיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="undoBtn" disabled><i class="ico" data-icon="undo-2"></i>ביטול פעולה אחרונה</button></li>
             <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא ל-Excel</button></li>
             <li><button type="button" class="tree-item tree-btn" id="portExcelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא תיק ההשקעות ל-Excel</button></li>
             <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
@@ -440,11 +453,27 @@
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json" hidden />
           <input type="file" id="importFile" accept=".xlsx" hidden />
+          <div class="set-row"><label for="startPick">מסך פתיחה</label><select id="startPick"></select></div>
+          </div>
+          <div data-settings-page="files" id="filesPage" hidden></div>
+          <div data-settings-page="look" hidden>
+          <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
+          <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
+          <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
           <div class="motion-pick"><label for="transitionPick">מעבר בין דפים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
           <div class="backdrop-pick"><span id="backdropLabel">רקע</span><div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div></div>
+          <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
+          </div>
+          <div data-settings-page="money" id="moneyPage" hidden></div>
+          <div data-settings-page="order" id="orderPage" hidden></div>
           <p class="note" id="saveStatus" role="status"></p>
         </div>
       </section>
+
+  <dialog class="palette" id="palette" aria-label="חיפוש">
+    <div class="palette-head"><i data-icon="search"></i><input type="text" id="paletteInput" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="לאן ללכת?" aria-label="חיפוש מסך, תרחיש, סימול או פעולה" /></div>
+    <ul id="paletteList" role="listbox" aria-label="תוצאות"></ul>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>

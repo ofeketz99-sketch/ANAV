@@ -6,6 +6,7 @@ import { OpenRisk } from './open-risk.js';
 import { MarketData } from './market-data.js';
 import { ExcelImport } from './excel-import.js';
 import { portfolioXlsx } from './portfolio-export.js';
+import { signOf } from './money.js';
 
 const $ = id => document.getElementById(id);
 const fmtNum = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
@@ -36,7 +37,17 @@ const both = (o, zero = true) => {
 };
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.
-export function createPortfolioView({ getStore, setStore, persist }) {
+export function createPortfolioView({ getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {} }) {
+  // Sums of the whole account are counted in shekels and shown in the currency chosen for the screen. What was paid or held
+  // in one currency always stays in it.
+  const shownIn = () => (getCurrency(view) === 'USD' && usdRate() ? 'USD' : 'ILS');
+  const total = minor => (minor === null || minor === undefined || shownIn() === 'ILS' ? ils(minor) : usd(minor / usdRate()));
+  const usdRate = () => { const r = Number(marketOf().fx?.USDILS?.rate); return r > 0 ? r : null; };
+  // One rate for the whole site: a rate set in the settings replaces the one here, whatever its source.
+  function setUsdRate(rate, source = 'manual', asOf = E.todayIso()) {
+    const live = raw().market;
+    save({ ...raw(), fx: { ...raw().fx, USDILS: { rate, asOf } }, ...(live?.fx?.USDILS ? { market: { ...live, fx: { ...live.fx, USDILS: { rate, asOf, source, fetchedAt: new Date().toISOString() } } } } : {}) });
+  }
   const portfolio = () => E.normalize(getStore().portfolio || null);
   const raw = () => getStore().portfolio || E.defaults();
   const save = next => { setStore({ ...getStore(), portfolio: next }); persist(); };
@@ -180,7 +191,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
 
   function renderPerformance(r) {
     const p = r.performance;
-    const money = v => (v === null || v === undefined ? '–' : ils(v));
+    const money = total;
     $('perfSummary').textContent = p.rows.length
       ? `תשואה מצטברת (שרשור תשואות יומיות): ${pct(p.twr)} · ${p.rows.length} נקודות`
       : 'אין עדיין נקודות שווי.';
@@ -195,9 +206,9 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     const risk = OpenRisk.compute(r, portfolio().settings.fees);
     const pctOf = v => (v === null || v === undefined ? '–' : pct(v));
     $('riskSummary').textContent = risk.count
-      ? `סיכון פתוח בסטופים: ₪${fmtNum.format(Math.round(risk.totalIls))}${risk.pct === null ? '' : ' (' + pctOf(risk.pct) + ' מהתיק)'} · ${risk.noStop.length} בלי סטופ`
+      ? `סיכון פתוח בסטופים: ${total(Math.round(risk.totalIls * 100))}${risk.pct === null ? '' : ' (' + pctOf(risk.pct) + ' מהתיק)'} · ${risk.noStop.length} בלי סטופ`
       : (risk.noStop.length ? 'לאף אחזקה אין סטופ. מלאו סטופ בקנייה כדי לראות סיכון.' : 'אין אחזקות פתוחות.');
-    const rows = risk.rows.map(x => `<tr><td>${esc(x.symbol)}</td><td class="num">${x.stop}</td><td class="num">${x.ref}${x.basis === 'cost' ? ' (עלות)' : ''}</td><td class="num">${ils(Math.round(x.lossIls * 100))}</td><td class="num">${pctOf(risk.accountIls ? (100 * x.lossIls) / risk.accountIls : null)}</td></tr>`);
+    const rows = risk.rows.map(x => `<tr><td>${esc(x.symbol)}</td><td class="num">${x.stop}</td><td class="num">${x.ref}${x.basis === 'cost' ? ' (עלות)' : ''}</td><td class="num">${total(Math.round(x.lossIls * 100))}</td><td class="num">${pctOf(risk.accountIls ? (100 * x.lossIls) / risk.accountIls : null)}</td></tr>`);
     for (const x of risk.noStop) rows.push(`<tr><td>${esc(x.symbol)}</td><td colspan="4">בלי סטופ</td></tr>`);
     $('riskBody').innerHTML = rows.join('') || '<tr><td colspan="5">–</td></tr>';
   }
@@ -210,7 +221,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     const valueNote = r.totalIls !== null ? 'כולל מזומן' : (r.missingPrices.length ? 'חסר מחיר: ' + r.missingPrices.map(esc).join(', ') : 'חסר שער דולר');
     const rate = raw().fx?.USDILS?.rate ?? marketOf().fx?.USDILS?.rate ?? '';
     $('portKpis').innerHTML =
-      kpi('שווי תיק (₪)', r.totalIls === null ? DASH : ils(r.totalIls), valueNote) +
+      kpi('שווי תיק', r.totalIls === null ? DASH : total(r.totalIls), valueNote) +
       kpi('מזומן', both(r.cash), r.cash.USD < 0 ? 'מזומן דולרי שלילי: חסרה המרת מט״ח?' : 'נגזר מכל הפעולות') +
       kpi('רווח שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
       kpi('שער דולר (USDILS)', `<input class="kpi-input" id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" value="${rate}" placeholder="3.70" aria-label="שער דולר" />`, 'שקלים לדולר');
@@ -241,7 +252,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     const rows = r.holdings.map(h => `<tr>
       <td>${esc(h.symbol)}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" aria-label="מחיר ${esc(h.symbol)}" /></td>
-      <td class="num">${h.valueIls === null ? 'חסר מחיר' : ils(h.valueIls)}</td>
+      <td class="num">${h.valueIls === null ? 'חסר מחיר' : total(h.valueIls)}</td>
       <td class="num">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
       <td class="num">${pct(h.weight)}</td></tr>`).join('');
     $('holdingsBody').innerHTML = rows || '<tr><td colspan="7" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות בלוג.</td></tr>';
@@ -283,6 +294,11 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     const r = computeNow(), rate = Number(marketOf().fx?.USDILS?.rate);
     return { accountIls: r.totalIls === null ? null : r.totalIls / 100, usdIls: rate > 0 ? rate : null, missingPrices: r.missingPrices || [] };
   }
+  // Every paper that was ever in the log, the held ones first.
+  function symbols() {
+    const held = new Set(computeNow().holdings.map(h => h.symbol)), known = portfolio().instruments;
+    return Object.keys(known).map(symbol => ({ symbol, name: known[symbol].name, held: held.has(symbol) })).sort((a, b) => b.held - a.held || (a.symbol < b.symbol ? -1 : 1));
+  }
   function instrument(symbol) {
     const known = symbol && portfolio().instruments[symbol];
     return known ? { market: known.market, price: Number(marketOf().quotes[symbol]?.price) || null } : {};
@@ -310,6 +326,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
 
   function render() {
     const r = computeNow();
+    document.querySelectorAll('[data-shown-sign]').forEach(el => { el.textContent = signOf(shownIn()); });
     document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === view)));
     document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
     $('portfolioTitle').textContent = VIEW_TITLE[view];
@@ -337,7 +354,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     try {
       const files = await ExcelImport.unzip(await file.arrayBuffer());
       const workbook = ExcelImport.readWorkbook(files);
-      pending = { result: ExcelImport.plan(portfolio(), workbook, marketOf()) };
+      pending = { name: file.name, result: ExcelImport.plan(portfolio(), workbook, marketOf()) };
       $('importPanel').hidden = false;
       renderImport();
       $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -367,7 +384,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
   }
   function confirmImport() {
     if (!pending) return;
-    const { result } = pending;
+    const { result, name } = pending;
     const merged = ExcelImport.merge(portfolio(), result);
     const today = E.todayIso();
     const prices = { ...(raw().prices || {}) };
@@ -376,6 +393,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     if (merged.fx) fx.USDILS = { rate: merged.fx, asOf: today };
     save({ ...raw(), transactions: merged.state.transactions, snapshots: merged.state.snapshots, instruments: merged.state.instruments, prices, fx });
     const c = merged.counts;
+    onImport([{ kind: 'trades', name, ...c }]);
     pending = null;
     $('importPanel').hidden = true;
     $('importSheets').innerHTML = '';
@@ -435,5 +453,5 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return { render, bind, portfolio, openBuy, summary, instrument, importFile, exportXlsx, setView, view: () => view };
+  return { render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFile, exportXlsx, setView, view: () => view };
 }

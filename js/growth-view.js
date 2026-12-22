@@ -4,14 +4,16 @@
 import { GrowthMath as G } from './growth-math.js';
 import { createSliderField } from './slider-field.js';
 import { icon } from './icons.js';
+import { signOf } from './money.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usd = v => (v < 0 ? '-' : '') + '$' + nf2.format(Math.abs(v));
+let sign = '$'; // of the screen's currency, read at each full drawing
+const usd = v => (v < 0 ? '-' : '') + sign + nf2.format(Math.abs(v));
 const short = v => {
-  const a = Math.abs(v), s = v < 0 ? '-$' : '$';
+  const a = Math.abs(v), s = (v < 0 ? '-' : '') + sign;
   for (const [n, letter] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) if (a >= n) return s + +(a / n).toFixed(1) + letter;
   return s + Math.round(a);
 };
@@ -41,7 +43,7 @@ const FIELDS = {
 const LAYERS = ['risk', 'costs', 'flow'];
 const MULTS = [2, 3, 5];
 
-export function createGrowthView({ root, getState, setState }) {
+export function createGrowthView({ root, getState, setState, getCurrency = () => 'USD', getAccount = () => null }) {
   let st = null, source, shape = '', sliders = new Map(), showRows = 240, tableSeries = 0, lastChart = null, lastPlan = null, frame = 0, box = 0;
   const $ = s => root.querySelector(s);
 
@@ -64,7 +66,7 @@ export function createGrowthView({ root, getState, setState }) {
     `<button type="button" data-set="${k}" data-val="${v}" aria-pressed="${String(st.p[k]) === String(v)}"${title ? ` title="${title}"` : ''}>${text}</button>`).join('')}</div>`;
   const row = (label, inner) => `<div class="growth-row"><span>${label}</span>${inner}</div>`;
   const slot = k => `<div data-slot="${k}"></div>`;
-  const unitOf = k => (k === 'fee' && st.p.feeType === 'pct' ? '%' : FIELDS[k][1]);
+  const unitOf = k => (k === 'fee' && st.p.feeType === 'pct' ? '%' : FIELDS[k][1] === '$' ? sign : FIELDS[k][1]);
   const inputShape = () => ['mode', 'sizeBy', 'feeType', 'taxMode'].map(k => st.p[k]).join();
   function layer(id, title, body) {
     return `<details class="growth-layer" data-layer="${id}"${st.layers[id] ? ' open' : ''}><summary><span>${title}</span><small data-sum="${id}"></small><i class="chev">${icon('chevron-down')}</i></summary><div class="sliders">${body}</div></details>`;
@@ -74,6 +76,7 @@ export function createGrowthView({ root, getState, setState }) {
     const x = st.p;
     $('#growthInputs').innerHTML = `<div class="sliders">
       ${slot('start')}${slot('target')}
+      ${row('התיק שלי', `<button type="button" class="inv-chip" data-act="account" title="שווי התיק מאזור ההשקעות">לקחת מההשקעות</button>`)}
       ${row('יעד מהיר', `<div class="inv-chips">${MULTS.map(m => `<button type="button" class="inv-chip" data-mult="${m}">${ltr('×' + m)}</button>`).join('')}</div>`)}
       ${row('מה לחשב', seg('mode', [['solve', 'עסקאות עד היעד'], ['fixed', 'לאן מגיעים']], 'מה לחשב'))}
       ${x.mode === 'fixed' ? slot('trades') : ''}${slot('gain')}${slot('stop')}
@@ -81,7 +84,7 @@ export function createGrowthView({ root, getState, setState }) {
       ${slot(x.sizeBy === 'size' ? 'size' : 'risk')}</div>
       <p class="growth-derived" id="growthDerived"></p>
       ${layer('risk', 'אחוז הצלחה', `${slot('win')}<p class="growth-note">ב־100% כל עסקה מרוויחה. מתחת לזה כל עסקה שווה לממוצע שלה: הצלחה × רווח, פחות כישלון × סטופ.</p>`)}
-      ${layer('costs', 'עמלות ומס', `${row('עמלה', seg('feeType', [['usd', '$ קבוע'], ['pct', '% מהפוזיציה']], 'סוג עמלה'))}${slot('fee')}${slot('slip')}
+      ${layer('costs', 'עמלות ומס', `${row('עמלה', seg('feeType', [['usd', sign + ' קבוע'], ['pct', '% מהפוזיציה']], 'סוג עמלה'))}${slot('fee')}${slot('slip')}
         ${row('מס רווחי הון', seg('taxMode', [['off', 'ללא'], ['trade', 'בכל עסקה', 'מנוכה מכל רווח, והפסד מקוזז מול הרווחים הבאים'], ['end', 'בסוף', 'משולם פעם אחת על כל הרווח, בסוף']], 'מס רווחי הון'))}${x.taxMode !== 'off' ? slot('taxRate') : ''}`)}
       ${layer('flow', 'הפקדות וזמן', `${slot('monthly')}<p class="growth-note">סכום שלילי הוא משיכה.</p>${slot('perMonth')}${slot('passive')}`)}`;
     sliders = new Map();
@@ -244,6 +247,7 @@ export function createGrowthView({ root, getState, setState }) {
 
   function render() {
     load();
+    sign = signOf(getCurrency());
     if (!$('#growthOut')) {
       root.innerHTML = `<div class="page-head"><p class="eyebrow">מחשבון</p><h1 id="growthTitle">צמיחת תיק</h1><p class="sub">כמה עסקאות עד היעד, ואיך גודל הפוזיציה והסיכון משנים את הדרך.</p></div>
         <div class="kpis" id="growthKpis" aria-label="תוצאות"></div>
@@ -280,6 +284,13 @@ export function createGrowthView({ root, getState, setState }) {
     if (mult) { setP({ target: x.start * Number(mult) }); sliders.get('target').set(st.p.target, { smooth: true }); syncInputs(); drawResults(); return; }
     const redraw = () => { save(); drawResults(); refocus(`[data-act="${act}"]`); };
     switch (act) {
+      case 'account': {
+        const v = getAccount();
+        if (!(v > 0)) { status('שווי התיק לא ידוע: חסרים אחזקות, מחירים או שער מטבע.'); break; }
+        change('start', Math.min(FIELDS.start[4], Math.max(FIELDS.start[3], Math.round(v))), 'type');
+        status('התיק ההתחלתי עודכן מההשקעות.');
+        break;
+      }
       case 'mc-on': st.mc = true; save(); drawResults(); refocus('[data-act="mc-off"]'); break;
       case 'mc-off': st.mc = false; save(); drawResults(); refocus('[data-act="mc-on"]'); break;
       case 'mc-new': setP({ seed: 1 + Math.floor(Math.random() * 2147483645) }); redraw(); break;

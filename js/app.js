@@ -6,8 +6,9 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, getKind, setKind, pageTransition, rearrange, initMagnet, initMarkers } from './motion.js';
+import { KINDS, getKind, setKind, pageTransition, rearrange, initMarkers } from './motion.js';
 import { createSpines } from './spine.js';
+import { initBackdrop } from './backdrop.js';
 import { createPortfolioView } from './portfolio-view.js';
 import { createBudgetView } from './budget-view.js';
 import { budgetFlowChart } from './budget-flow.js';
@@ -32,37 +33,40 @@ const show = v => (typeof v === 'number' ? (Number.isFinite(v) ? money(v) : '–
 // ── Icons: every <i data-icon> becomes its Lucide SVG ─────────
 hydrateIcons();
 
-// ── Menu (gear) and pocket calculator (calculator icon): floating panels, closed by default ──
+// ── Settings (gear), pocket calculator and notebook: floating panels, closed by default ──
 function setPanel(panel, button, open) {
   panel.hidden = !open;
   panel.classList.toggle('is-open', open);
   button.setAttribute('aria-expanded', String(open));
 }
+// Gear = settings and data (backup, restore, Excel, print, undo), calculator = pocket calculator, notebook = the notes.
+// One is open at a time; Escape or a click elsewhere closes it.
 const menuPanel = $('settingsPanel'), menuBtn = $('sidebarToggle');
-const calcPanel = $('calcPanel'), calcBtn = $('calcToggle');
-// Gear = settings and data (backup, restore, Excel, print, undo). Calculator icon = pocket calculator. Opening one closes the other.
-menuBtn.addEventListener('click', () => { setPanel(calcPanel, calcBtn, false); setPanel(menuPanel, menuBtn, menuPanel.hidden); });
-calcBtn.addEventListener('click', () => { setPanel(menuPanel, menuBtn, false); setPanel(calcPanel, calcBtn, calcPanel.hidden); });
-$('settingsClose').addEventListener('click', () => setPanel(menuPanel, menuBtn, false));
-$('calcClose').addEventListener('click', () => setPanel(calcPanel, calcBtn, false));
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  setPanel(menuPanel, menuBtn, false);
-  setPanel(calcPanel, calcBtn, false);
-});
+const PANELS = [[menuPanel, menuBtn, 'settingsClose'], [$('calcPanel'), $('calcToggle'), 'calcClose'], [$('notesPanel'), $('notesToggle'), 'notesClose']];
+for (const [panel, button, close] of PANELS) {
+  button.addEventListener('click', () => {
+    const open = panel.hidden;
+    for (const [p, b] of PANELS) setPanel(p, b, p === panel && open);
+    if (open && panel.id === 'notesPanel') $('notesInput').focus();
+  });
+  $(close).addEventListener('click', () => { setPanel(panel, button, false); button.focus(); });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const [p, b] of PANELS) setPanel(p, b, false); });
 document.addEventListener('pointerdown', e => {
-  if (!menuPanel.hidden && !menuPanel.contains(e.target) && !menuBtn.contains(e.target)) setPanel(menuPanel, menuBtn, false);
-  if (!calcPanel.hidden && !calcPanel.contains(e.target) && !calcBtn.contains(e.target)) setPanel(calcPanel, calcBtn, false);
+  for (const [p, b] of PANELS) if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) setPanel(p, b, false);
 });
 document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventListener('click', () => setPanel(menuPanel, menuBtn, false)));
 
 // ── Motion ────────────────────────────────────────────────────
-initMagnet();
+initBackdrop(document.querySelector('.bg-art'), $('backdropPick'));
 initMarkers();
 const spines = createSpines(document.querySelector('.tree'));
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 $('transitionPick').value = getKind();
-$('transitionPick').addEventListener('change', e => setKind(e.target.value));
+$('transitionPick').addEventListener('change', e => { setKind(e.target.value); showTransition(); });
+$('transitionTry').addEventListener('click', showTransition);
+// The open page changes places with itself, so the choice can be seen at once.
+function showTransition() { pageTransition($('main'), () => {}, { replay: true }); }
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
@@ -299,7 +303,7 @@ function drawKpis(kpis) {
     return;
   }
   $('kpis').innerHTML = kpis.map(([label, v]) =>
-    `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
+    `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
   ).join('');
 }
 

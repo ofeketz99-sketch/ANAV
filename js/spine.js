@@ -1,5 +1,5 @@
 // The menu's spine: one trunk down each open group, a curved branch to each item, and the last item as the trunk's own
-// end. The open page's branch is violet with a soft edge; when the page changes, that violet runs along the trunk to it.
+// end. The open page's branch is violet, growing out of the grey trunk without a visible start; when the page changes, that violet runs along the trunk to it.
 import { motionOff } from './motion.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -9,12 +9,15 @@ const make = (tag, attrs = {}) => {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
 };
+// The violet is a few faint strokes on top of each other, all ending at the item and each starting a little later: together
+// they fade in smoothly, at rest and on the way.
+const LAYERS = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 const EASE = 'cubic-bezier(.5, 0, .2, 1)';
 
 function createSpine(list) {
   const items = [...list.children];
   const svg = make('svg', { class: 'spine', 'aria-hidden': 'true', width: W });
-  const trunk = make('path'), branches = items.map(() => make('path')), marks = ['spine-halo', 'spine-mark'].map(c => make('path', { class: c }));
+  const trunk = make('path'), branches = items.map(() => make('path')), marks = LAYERS.map(() => make('path', { class: 'spine-mark' }));
   svg.append(trunk, ...branches, ...marks);
   items.forEach((li, i) => {
     li.addEventListener('pointerenter', () => branches[i].classList.add('is-near'));
@@ -28,7 +31,11 @@ function createSpine(list) {
   const out = i => { const x = trunkX(ys[i] - DROP), y = ys[i]; return `C${x.toFixed(2)} ${y - 7} ${(x - 5).toFixed(2)} ${y} 3 ${y}`; };
   const back = i => { const x = trunkX(ys[i] - DROP), y = ys[i]; return `M3 ${y}C${(x - 5).toFixed(2)} ${y} ${x.toFixed(2)} ${y - 7} ${start(i)}`; };
   const stop = () => { running.forEach(a => a.cancel()); running = []; };
-  const rest = () => marks.forEach(m => m.setAttribute('d', active < 0 || !ys.length ? '' : `M${start(active)}${out(active)}`));
+  const dash = ([a, b], total) => ({ strokeDasharray: `${(b - a) * total} ${total * 2}`, strokeDashoffset: -a * total });
+  const rest = () => marks.forEach((m, i) => {
+    m.setAttribute('d', active < 0 || !ys.length ? '' : `M${start(active)}${out(active)}`);
+    if (active >= 0 && ys.length) Object.assign(m.style, dash([1 - LAYERS[i], 1], m.getTotalLength()));
+  });
 
   function layout() {
     height = list.offsetHeight;
@@ -41,13 +48,13 @@ function createSpine(list) {
     stop();
     rest();
   }
-  // The violet as a piece of `size` px moving along a path, from one place on it to another.
+  // The violet as a piece moving along a path, from one place on it to another; `from` and `to` get the layer's share.
   function runAlong(d, from, to, duration, done) {
-    for (const m of marks) {
+    marks.forEach((m, i) => {
       m.setAttribute('d', d);
-      const total = m.getTotalLength(), frame = ([a, b]) => ({ strokeDasharray: `${(b - a) * total} ${total * 2}`, strokeDashoffset: -a * total });
-      running.push(m.animate([frame(from(total)), frame(to(total))], { duration, easing: EASE, fill: 'both' }));
-    }
+      const total = m.getTotalLength();
+      running.push(m.animate([dash(from(total, LAYERS[i]), total), dash(to(total, LAYERS[i]), total)], { duration, easing: EASE, fill: 'both' }));
+    });
     const mine = running;
     mine[0].finished.then(() => { if (running === mine) { stop(); done(); } }, () => {});
   }
@@ -65,10 +72,10 @@ function createSpine(list) {
       if (!ys.length || motionOff() || !list.checkVisibility()) { rest(); return; }
       const size = 34; // about the length of a branch
       if (was >= 0 && i >= 0) {
-        const share = t => size / t;
-        runAlong(`${back(was)}L${start(i)}${out(i)}`, t => [0, share(t)], t => [1 - share(t), 1], 420 + Math.min(220, Math.abs(ys[i] - ys[was])), rest);
-      } else if (i >= 0) runAlong(`M${start(i)}${out(i)}`, () => [0, 0], () => [0, 1], 380, rest);
-      else runAlong(`M${start(was)}${out(was)}`, () => [0, 1], () => [0, 0], 220, rest);
+        const share = (t, k) => k * size / t;
+        runAlong(`${back(was)}L${start(i)}${out(i)}`, (t, k) => [0, share(t, k)], (t, k) => [1 - share(t, k), 1], 420 + Math.min(220, Math.abs(ys[i] - ys[was])), rest);
+      } else if (i >= 0) runAlong(`M${start(i)}${out(i)}`, () => [0, 0], (t, k) => [1 - k, 1], 380, rest);
+      else runAlong(`M${start(was)}${out(was)}`, (t, k) => [1 - k, 1], () => [1, 1], 220, rest);
     },
   };
 }

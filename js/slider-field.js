@@ -1,5 +1,5 @@
 // One value as a field that is itself the slider: its name, small buttons (lock, keep as default, back to default) and
-// the value sit in the box, and the box fills up to a curved violet edge. Dragging anywhere moves the edge; a click on the
+// the value sit in the box, and the box fills, very lightly, up to a thin soft edge. Dragging anywhere moves the edge; a click on the
 // value types an exact one; a double click goes back to the default, which a small notch marks.
 import { STEPS, toPos, fromPos, nudge, clamp, parseTyped } from './slider-scale.js';
 import { motionOff } from './motion.js';
@@ -47,13 +47,13 @@ export function createSliderField(spec, on) {
 
   const track = $('.slider-track'), valueBox = $('.slider-value');
   const [area, halo, edge] = el.querySelectorAll('.slider-fill > path');
-  // The fill's edge: a soft S, like the menu's branches. It bends back a little from the way it moves, then straightens.
+  // The fill's edge: almost straight. It bends back a little from the way it moves, then straightens.
   let edgeX = null, bend = 0, settling = 0;
   function drawEdge() {
     const w = track.clientWidth, h = track.clientHeight;
     if (!w) return;
-    const x = EDGE / 2 + (w - EDGE) * edgeX, b = clamp(bend, -14, 14);
-    const curve = `${(x + 4).toFixed(2)} -4C${(x + 4 - b).toFixed(2)} ${h * 0.42} ${(x - 4 - b).toFixed(2)} ${h * 0.58} ${(x - 4).toFixed(2)} ${h + 4}`;
+    const x = EDGE / 2 + (w - EDGE) * edgeX, b = bend;
+    const curve = `${x.toFixed(2)} -4C${(x - b).toFixed(2)} ${h * 0.35} ${(x - b).toFixed(2)} ${h * 0.65} ${x.toFixed(2)} ${h + 4}`;
     area.setAttribute('d', `M0 -4L${curve}L0 ${h + 4}Z`);
     halo.setAttribute('d', 'M' + curve);
     edge.setAttribute('d', 'M' + curve);
@@ -62,7 +62,7 @@ export function createSliderField(spec, on) {
     const at = clamp(pos / STEPS, 0, 1), moved = edgeX === null ? 0 : (at - edgeX) * track.clientWidth;
     edgeX = at;
     if (moved && !motionOff()) {
-      bend = clamp(bend + moved * 0.55, -14, 14);
+      bend = clamp(bend + moved * 0.3, -8, 8);
       if (!settling) settling = requestAnimationFrame(settle);
     }
     drawEdge();

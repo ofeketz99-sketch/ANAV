@@ -34,6 +34,7 @@
       <div><strong>A.NAV</strong><small>כלים פיננסיים</small></div>
     </div>
     <div class="top-actions">
+      <button type="button" class="icon-btn" id="notesToggle" aria-controls="notesPanel" aria-expanded="false" aria-label="פנקס" title="פנקס"><i data-icon="notebook-pen"></i></button>
       <button type="button" class="icon-btn" id="calcToggle" aria-controls="calcPanel" aria-expanded="false" aria-label="מחשבון כיס" title="מחשבון כיס"><i data-icon="calculator"></i></button>
       <button type="button" class="icon-btn" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" aria-label="תפריט" title="תפריט"><i data-icon="settings"></i></button>
     </div>
@@ -89,19 +90,7 @@
         <div class="table-wrap"><table class="table"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
       </section>
 
-      <section class="card notes" aria-label="פנקס">
-        <div class="notes-top">
-          <h2>פנקס</h2>
-          <div class="notes-mode" role="group" aria-label="אופן שמירת הפנקס">
-            <button type="button" id="notesModeShared" data-notes-mode="shared" aria-pressed="true">משותף</button>
-            <button type="button" id="notesModeSeparate" data-notes-mode="separate" aria-pressed="false">לפי מחשבון</button>
-          </div>
-        </div>
-        <textarea id="notesInput" class="notes-input" maxlength="6000" spellcheck="true" aria-label="פנקס משותף" placeholder="רשום כאן הערות..."></textarea>
-        <p class="note"><span id="notesSaveStatus">נשמר מקומית</span> · <span id="notesCounter">0 תווים</span></p>
-      </section>
-
-      <section class="card">
+      <section class="card" id="schedule">
         <h2>טבלה שנתית</h2>
         <div class="table-wrap">
           <table class="table">
@@ -119,7 +108,7 @@
           <p class="sub">ייבוא דפי חיוב של כרטיס האשראי, וסיווג כל חיוב. הכול נשמר בדפדפן ולא נשלח לשום מקום.</p>
         </div>
 
-        <section class="card" aria-label="ייבוא קבצים">
+        <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
             <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
             <input type="file" id="budFile" accept=".xlsx" multiple hidden />
@@ -405,6 +394,16 @@
         <p class="note">שינוי סכום באחד היעדים מעדכן את החיסכון הראשי בתקציב. שינוי ידני של החיסכון הראשי לא משנה את היעדים.</p>
       </section>
 
+      <section class="float-panel card notes" id="notesPanel" aria-label="פנקס" hidden>
+        <div class="float-head"><h2>פנקס</h2><button type="button" class="icon-btn" id="notesClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+          <div class="notes-mode" role="group" aria-label="אופן שמירת הפנקס">
+            <button type="button" id="notesModeShared" data-notes-mode="shared" aria-pressed="true">משותף</button>
+            <button type="button" id="notesModeSeparate" data-notes-mode="separate" aria-pressed="false">לפי מחשבון</button>
+          </div>
+        <textarea id="notesInput" class="notes-input" maxlength="6000" spellcheck="true" aria-label="פנקס משותף" placeholder="רשום כאן הערות..."></textarea>
+        <p class="note"><span id="notesSaveStatus">נשמר מקומית</span> · <span id="notesCounter">0 תווים</span></p>
+      </section>
+
       <section class="float-panel card pocket" id="calcPanel" aria-label="מחשבון כיס" hidden>
         <div class="float-head"><h2>מחשבון כיס</h2><button type="button" class="icon-btn" id="calcClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <input id="pocketDisplay" class="pocket-display" type="text" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="תרגיל חשבוני" placeholder="0" />
@@ -432,7 +431,8 @@
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json" hidden />
           <input type="file" id="importFile" accept=".xlsx" hidden />
-          <label class="motion-pick">מעבר בין דפים <select id="transitionPick"></select></label>
+          <div class="motion-pick"><label for="transitionPick">מעבר בין דפים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <div class="backdrop-pick"><span id="backdropLabel">רקע</span><div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div></div>
           <p class="note" id="saveStatus" role="status"></p>
         </div>
       </section>

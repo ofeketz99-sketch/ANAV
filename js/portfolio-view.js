@@ -24,8 +24,8 @@ const VIEW_SUB = {
   cash: 'הפקדות, משיכות, המרות, דיבידנדים ועמלות.',
   analysis: '', boards: '',
 };
-// A summary card, as in the old site: a label, the value, and a short line under it. Magnetic like the calculators' cards.
-const kpi = (label, value, note = '') => `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`;
+// A summary card, as in the old site: a label, the value, and a short line under it.
+const kpi = (label, value, note = '') => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`;
 const DASH = '–';
 // Amounts in both currencies, the dollars first, as the old site's curStack; zero currencies are left out (unless both are zero).
 const both = (o, zero = true) => {

@@ -82,7 +82,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
   function renderSummary(s, rows) {
     const t = B.summary(rows, s.settings);
     const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${ils(v)}`).join(' · ');
-    const kpi = (label, value) => `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
+    const kpi = (label, value) => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
     $('budSummary').innerHTML =
       kpi('סך החודש', ils(t.total)) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
   }

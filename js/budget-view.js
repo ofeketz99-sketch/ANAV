@@ -29,14 +29,13 @@ const CHIPS = ['all', 'wait', 'nocat', 'review', 'done', 'off'];
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
 export function createBudgetView({ getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
   const state = () => B.normalize(getStore().budget || null);
-  // Undo: every save keeps the state before it (40 steps); "ביטול" and the button step back one.
+  // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
   const history = [];
   const save = next => {
     history.push(getStore().budget || null);
     if (history.length > 40) history.shift();
     setStore({ ...getStore(), budget: next });
     persist();
-    $('budUndo').disabled = false;
     onHistory();
   };
   function undo() {
@@ -44,7 +43,6 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const prev = history.pop();
     setStore({ ...getStore(), budget: prev });
     persist();
-    $('budUndo').disabled = !history.length;
     onHistory();
     render();
   }
@@ -86,7 +84,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   }
   function renderSummary(s, rows) {
     const t = B.summary(rows, s.settings);
-    const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${ils(v)}`).join(' · ');
+    const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="amt">${esc(k)} ${ils(v)}</span>`).join(' · ');
     const kpi = (label, value) => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
     $('budSummary').innerHTML =
       kpi('סך החודש', ils(t.total)) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
@@ -490,7 +488,6 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $('budOnly').addEventListener('change', () => {});
     $('budPick').addEventListener('click', () => $('budFile').click());
     $('budFile').addEventListener('change', onFiles);
-    $('budUndo').addEventListener('click', undo);
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });

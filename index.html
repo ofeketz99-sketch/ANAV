@@ -33,9 +33,9 @@
       <span class="brand-mark" aria-hidden="true">A</span>
       <div><strong>A.NAV</strong><small>כלים פיננסיים</small></div>
     </div>
-    <button type="button" class="top-search" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש"><i data-icon="search"></i><span>חיפוש מסך, תרחיש או סימול</span><kbd dir="ltr">Ctrl K</kbd></button>
     <div class="top-actions">
       <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
+      <button type="button" class="icon-btn" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש" title="חיפוש (Ctrl+K)"><i data-icon="search"></i></button>
       <button type="button" class="icon-btn" id="undoBtn" aria-label="ביטול פעולה אחרונה" title="ביטול פעולה אחרונה" disabled><i data-icon="undo-2"></i></button>
       <button type="button" class="icon-btn" id="backupState"><i data-icon="download"></i></button>
       <button type="button" class="icon-btn" id="notesToggle" aria-controls="notesPanel" aria-expanded="false" aria-label="פנקס" title="פנקס"><i data-icon="notebook-pen"></i></button>
@@ -139,10 +139,9 @@
           </div>
         </section>
 
-        <div id="budEmpty" class="card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
+        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
 
         <div id="budMain" hidden>
-          <div class="import-actions"><button type="button" class="btn-ghost" id="budUndo" disabled>ביטול פעולה אחרונה</button></div>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
             <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
@@ -183,7 +182,7 @@
                 <tbody id="budAllBody"></tbody>
               </table>
             </div>
-            <div class="import-actions"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד 300</button></div>
+            <div class="import-actions more-row"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד 300</button></div>
           </div>
 
           <div id="budInsightsPanel" hidden>
@@ -326,10 +325,10 @@
         </div>
 
         <div class="port-panel" data-port-panel="analysis" hidden>
-          <section class="card"><h2>ניתוח עסקאות</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
+          <section class="card empty-card"><h2>ניתוח עסקאות</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
         </div>
         <div class="port-panel" data-port-panel="boards" hidden>
-          <section class="card"><h2>לוחות וגרפים</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
+          <section class="card empty-card"><h2>לוחות וגרפים</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
         </div>
 
         <section class="float-panel card tx-panel" id="txPanel" role="dialog" aria-modal="true" aria-labelledby="txTitle" hidden>

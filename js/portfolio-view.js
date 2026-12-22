@@ -33,7 +33,7 @@ const both = (o, zero = true) => {
   const parts = [];
   if (o.USD) parts.push(usd(o.USD));
   if (o.ILS) parts.push(ils(o.ILS));
-  return parts.length ? parts.join(' · ') : (zero ? ils(0) : DASH);
+  return parts.length ? parts.map(x => `<span class="amt">${x}</span>`).join(' · ') : (zero ? ils(0) : DASH);
 };
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.

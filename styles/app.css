@@ -589,7 +589,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .card > .chart:has(> .bars) { display: grid; }
 #notesPanel .note { color: var(--ink-3); }
 
-/* ── The budget area: cards keep their distance, and the small actions share the rows of the heading and the tabs ── */
+/* ── The budget area: cards keep their distance, and the import button shares the row of the heading ── */
 #budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel, #budInsights { display: grid; gap: 16px; }
 :is(#budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel, #budInsights) > * { margin: 0; min-width: 0; }
 #budImportCard .import-actions:first-child { margin-top: 0; }
@@ -599,10 +599,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #budgetsView > .page-head { grid-column: 1; }
   #budImportCard { grid-column: 2; align-self: end; max-width: 620px; }
   #budImportCard:not(:has(#budImport:not([hidden]))) { padding: 0; border-color: transparent; background: none; box-shadow: none; }
-  #budMain { grid-template-columns: minmax(0, 1fr) auto; }
-  #budMain > * { grid-column: 1 / -1; }
-  #budMain > .area-tabs { grid-area: 1 / 1; }
-  #budMain > .import-actions { grid-area: 1 / 2; margin: 0; }
 }
 @media screen and (min-width: 1500px) { #budInsights { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 
@@ -743,13 +739,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* The hovered item of the menu shows its own surface, so its tilt can be seen. */
 @media (hover: hover) { .tree-item:hover { background: color-mix(in srgb, var(--a500) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a500) 22%, transparent); } }
 
-/* ── The top bar: search in the middle, the open screen's currency and undo, and the backup ── */
-.top-search { display: flex; align-items: center; gap: 10px; flex: 0 1 420px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink-3); font-size: 13px; text-align: start; transition: border-color .12s ease, box-shadow .15s ease; }
-.top-search:hover { border-color: var(--line-hover); box-shadow: 0 6px 16px -8px rgba(15, 23, 42, .28); }
-.top-search span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.top-search svg, .palette-head svg { width: 16px; height: 16px; }
-kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-canvas); font: inherit; font-size: 11px; font-weight: 600; }
-:is(.top-search, .top-actions > *):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ── The top bar: the open screen's currency, search, undo and the backup ── */
+.palette-head svg { width: 16px; height: 16px; }
+.top-actions > :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .top-currency { height: 36px; min-height: 0; padding-block: 0; background-color: var(--surface); font-size: 13px; }
 .top-actions .icon-btn:disabled { opacity: .4; cursor: default; }
 #backupState { position: relative; }
@@ -768,11 +760,9 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; backg
 .palette-group { padding: 10px 10px 4px; color: var(--ink-3); font-size: 11.5px; font-weight: 700; }
 .palette-none { padding: 18px 10px; color: var(--ink-3); font-size: 13.5px; text-align: center; }
 .table tbody tr.is-found { background: var(--accent-soft); }
-@media (max-width: 900px) { .top-search kbd { display: none; } }
 @media (max-width: 640px) {
   .topbar { flex-wrap: nowrap; gap: 6px; padding-inline: 10px; }
-  .topbar .brand > div, .top-search span { display: none; }
-  .top-search { flex: 0 0 36px; justify-content: center; padding: 0; }
+  .topbar .brand > div { display: none; }
   .top-actions { gap: 5px; }
   .top-currency { width: 58px; }
 }
@@ -790,3 +780,27 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; backg
 .files-before { margin: 4px; }
 .files-before summary { cursor: pointer; }
 .settings-list .files-before ul { margin-top: 6px; }
+
+/* ── Alignment ────────────────────────────────────────────────────
+   Centred: what stands alone and is taken in at a glance (tab bars, summary cards, a message in place of data).
+   To the start: what is read line by line or compared down a column (headings, tables, forms and their buttons). */
+.area-tabs { justify-content: center; }
+.kpi { align-items: center; text-align: center; }
+.kpi-input { text-align: center; }
+.empty-card, .pos-empty { text-align: center; }
+.empty-card { padding-block: 34px; }
+.empty-card .sub { margin: 0; }
+.table td[colspan]:only-child, .planned-list li.note { padding-block: 22px; color: var(--ink-3); font-size: 13px; text-align: center; }
+.table tbody tr:has(> td[colspan]:only-child):hover { background: none; box-shadow: none; }
+.more-row { justify-content: center; }
+/* The rows of controls in the budget: a label sits beside its field, so everything in the row shares one middle line. */
+.import-actions { flex-wrap: wrap; }
+.import-actions label { flex-direction: row; align-items: center; gap: 8px; }
+.import-actions input[type="checkbox"] { margin: 0; }
+#budAllSearch { flex: 0 1 260px; min-width: 0; }
+#budInsights ul:has(> .note:only-child) { padding: 0; list-style: none; text-align: center; }
+#budInsights li.note:only-child { color: var(--ink-3); font-size: 13px; }
+#budCmp:empty { display: none; }
+/* An amount in a summary card stays whole; the line breaks between amounts only. */
+.amt { white-space: nowrap; }
+.sub + :is(.snap-add, .scenario-save) { margin-top: 12px; }

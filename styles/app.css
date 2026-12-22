@@ -277,3 +277,64 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 #allocPanel { position: fixed; inset-inline-start: 50%; top: 10vh; transform: translateX(50%); width: min(480px, 92vw); max-height: 80vh; overflow: auto; z-index: 50; }
 
 .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* ── Areas and screens (the old site's arrangement) ── */
+#budgetsView, .port-panel { display: grid; gap: 16px; }
+#budgetsView > *, .port-panel > * { margin: 0; min-width: 0; }
+#budMain { display: grid; gap: 16px; }
+#budMain[hidden] { display: none; }
+
+/* The tab bar of an area: one row of screens, the open one filled. */
+.area-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--r-ctl) + 4px); }
+.area-tabs button { padding: 8px 14px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.area-tabs button:hover { background: var(--accent-soft); color: var(--ink); }
+.area-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.area-tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-halo); }
+
+/* Two-choice switch (trades / actions) */
+.seg { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg-canvas); }
+.seg button { padding: 6px 12px; border: 0; border-radius: calc(var(--r-ctl) - 1px); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.card-head h2 { margin: 0; }
+.quick-add { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: var(--r-ctl); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-primary svg { width: 14px; height: 14px; }
+
+/* Summary cards: a short line under the value; the dollar rate typed in its card. */
+.kpi-note { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
+.kpi-input { width: 100%; max-width: 9em; font-size: 22px; font-weight: 800; padding: 4px 8px; }
+
+/* Dropdowns look like the other fields. */
+select {
+  padding: 9px 30px 9px 10px; background-color: var(--bg-canvas); border: 1px solid var(--line);
+  border-radius: var(--r-ctl); color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; min-height: 42px;
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: left 10px center;
+}
+[dir="rtl"] select { padding: 9px 10px 9px 30px; }
+select:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 3px var(--accent-halo); }
+.table select, .table input { min-height: 0; padding-block: 5px; font-size: 13px; }
+
+/* The entry form's trade and cash fields take their own cells in the form grid. */
+.tx-trade, .tx-cash { display: contents; }
+.tx-trade[hidden], .tx-cash[hidden] { display: none !important; }
+
+/* The entry dialog, centred like the savings split. */
+#txPanel { position: fixed; inset-inline-start: 50%; top: 8vh; transform: translateX(50%); width: min(620px, 94vw); max-height: 84vh; overflow: auto; z-index: 50; }
+
+.btn-ghost { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+.btn-ghost svg { width: 14px; height: 14px; }
+.area-tabs { position: relative; z-index: 2; }
+/* Centred dialogs (new action, savings split): their own entry motion, so the centring holds; the page dims behind them. */
+#txPanel:not([hidden]), #allocPanel:not([hidden]) { animation: dialog-in .18s ease-out; box-shadow: var(--shadow-hover), 0 0 0 100vmax rgba(15, 23, 42, .32); }
+@keyframes dialog-in { from { opacity: 0; transform: translateX(50%) translateY(-6px); } to { opacity: 1; transform: translateX(50%); } }
+@media (prefers-reduced-motion: reduce) { #txPanel:not([hidden]), #allocPanel:not([hidden]) { animation: none; } }
+/* Filter chips (budget status): soft pills, the chosen one filled. */
+.inv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.inv-chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.inv-chip:hover { border-color: var(--line-hover); }
+.inv-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+#budAllTotal { display: flex; gap: 14px; }

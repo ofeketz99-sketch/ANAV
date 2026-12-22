@@ -1,4 +1,5 @@
-// The investments screen: entry form, holdings, cash, trades, the ledger, manual prices and the dollar rate.
+// The investments area, in the old site's six screens (ANAV-OLD 98-investments.js): log, holdings, performance, cash,
+// trade analysis and boards. The entry form is a dialog, opened from the log and cash screens, as in the old site.
 // All numbers come from the engine (portfolio-engine.js). This file only reads the form, shows results and saves.
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
@@ -13,7 +14,26 @@ const ils = minor => (minor === null || minor === undefined ? '–' : (minor < 0
 const usd = minor => (minor === null || minor === undefined ? '–' : (minor < 0 ? '−' : '') + '$' + fmt2.format(Math.abs(minor / 100)));
 const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? '–' : fmt2.format(v) + '%');
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה', withdrawal: 'משיכה', fx: 'המרת מטבע', dividend: 'דיבידנד', fee: 'עמלה / ריבית' };
+const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה', withdrawal: 'משיכה', fx: 'המרת מט״ח', dividend: 'דיבידנד', fee: 'עמלה' };
+export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
+const VIEW_TITLE = { log: 'לוג השקעות', holdings: 'פילוח תיק', performance: 'ביצועים', cash: 'תנועות כספיות', analysis: 'ניתוח עסקאות', boards: 'לוחות וגרפים' };
+const VIEW_SUB = {
+  log: 'כל קנייה ומכירה הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.',
+  holdings: 'מה מוחזק, בכמה נקנה, כמה שווה ואיזה חלק מהתיק.',
+  performance: 'שווי החשבון לפי תאריך, והתשואה בלי הפקדות ומשיכות.',
+  cash: 'הפקדות, משיכות, המרות, דיבידנדים ועמלות.',
+  analysis: '', boards: '',
+};
+// A summary card, as in the old site: a label, the value, and a short line under it. Magnetic like the calculators' cards.
+const kpi = (label, value, note = '') => `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`;
+const DASH = '–';
+// Amounts in both currencies, the dollars first, as the old site's curStack; zero currencies are left out (unless both are zero).
+const both = (o, zero = true) => {
+  const parts = [];
+  if (o.USD) parts.push(usd(o.USD));
+  if (o.ILS) parts.push(ils(o.ILS));
+  return parts.length ? parts.join(' · ') : (zero ? ils(0) : DASH);
+};
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.
 export function createPortfolioView({ getStore, setStore, persist }) {
@@ -29,6 +49,13 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     return { quotes, fx };
   };
   const computeNow = () => E.compute(portfolio(), marketOf(), {});
+  let view = 'log';
+  let logMode = 'trades';
+  function setView(next) {
+    if (!PORT_VIEWS.includes(next)) next = 'log';
+    view = next;
+    render();
+  }
 
   // Live refresh (רענון מחירים): crypto from Coinbase, the dollar from ECB, stocks from the site function. Failures keep the old price.
   const SOURCE_TEXT = { coinbase: 'Coinbase', ecb: 'ECB', twelvedata: 'Twelve Data', yahoo: 'Yahoo', manual: 'ידני' };
@@ -36,7 +63,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     const status = $('priceStatus');
     const state = portfolio();
     const symbols = Object.keys(state.instruments || {});
-    if (!symbols.length && !raw().fx) { status.textContent = 'אין אחזקות לרענון.'; return; }
+    if (!symbols.length) { status.textContent = ''; return; }
     status.textContent = 'מרענן מחירים…';
     try {
       const { market, report } = await MarketData.refresh(state, raw().market || { quotes: {}, fx: {}, status: {} }, { symbols, force: true });
@@ -102,6 +129,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     $('txForm').reset();
     $('txErrors').textContent = '';
     $('txForm').elements.date.value = E.todayIso();
+    openTx(false);
     render();
   }
 
@@ -174,15 +202,39 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     $('riskBody').innerHTML = rows.join('') || '<tr><td colspan="5">–</td></tr>';
   }
 
-  function renderKpis(r) {
-    const cells = [
-      ['שווי התיק (₪)', r.totalIls === null ? 'חסר מחיר' : ils(r.totalIls)],
-      ['מזומן (₪)', r.cashIls === null ? 'חסר שער דולר' : ils(r.cashIls)],
-      ['רווח ממומש', ils(r.summary.byCurrency.ILS.net + Math.round(r.summary.byCurrency.USD.net * (r.usdIls || 0)))],
-      ['עסקאות סגורות', String(r.summary.closed)],
-      ['שיעור הצלחה', pct(r.summary.winRate)],
-    ];
-    $('portKpis').innerHTML = cells.map(([l, v]) => `<article class="card kpi"><span class="kpi-label">${l}</span><strong class="kpi-value">${v}</strong></article>`).join('');
+  // פילוח תיק: value, cash in each currency, profit not yet realized, and the dollar rate typed in its card (old site).
+  function renderHoldingsKpis(r) {
+    const unreal = { USD: 0, ILS: 0 };
+    let known = true;
+    for (const h of r.holdings) { if (h.unrealized === null) known = false; else unreal[h.currency] += h.unrealized; }
+    const valueNote = r.totalIls !== null ? 'כולל מזומן' : (r.missingPrices.length ? 'חסר מחיר: ' + r.missingPrices.map(esc).join(', ') : 'חסר שער דולר');
+    const rate = raw().fx?.USDILS?.rate ?? marketOf().fx?.USDILS?.rate ?? '';
+    $('portKpis').innerHTML =
+      kpi('שווי תיק (₪)', r.totalIls === null ? DASH : ils(r.totalIls), valueNote) +
+      kpi('מזומן', both(r.cash), r.cash.USD < 0 ? 'מזומן דולרי שלילי: חסרה המרת מט״ח?' : 'נגזר מכל הפעולות') +
+      kpi('רווח שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
+      kpi('שער דולר (USDILS)', `<input class="kpi-input" id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" value="${rate}" placeholder="3.70" aria-label="שער דולר" />`, 'שקלים לדולר');
+  }
+  // לוג השקעות: the old log's five cards.
+  function renderLogKpis(r) {
+    const s = r.summary, u = s.byCurrency.USD, i = s.byCurrency.ILS;
+    $('logKpis').innerHTML =
+      kpi('רווח נטו בעסקאות סגורות', both({ USD: u.net, ILS: i.net }), 'אחרי כל העמלות') +
+      kpi('אחוז הצלחה', s.winRate === null ? DASH : fmtNum.format(s.winRate) + '%', s.closed ? `${(u.wins || 0) + (i.wins || 0)} מתוך ${s.closed} עסקאות סגורות ברווח` : 'אין עדיין עסקאות סגורות') +
+      kpi('הצלחה לפי חלקים', s.legWinRate === null ? DASH : fmtNum.format(s.legWinRate) + '%', s.legs ? `${s.legWins} מתוך ${s.legs} מכירות ברווח` : 'אין עדיין מכירות') +
+      kpi('עמלות ששולמו', both({ USD: u.fees, ILS: i.fees }, false), `${s.trades} עסקאות · ${s.symbols} ניירות`) +
+      kpi('ממוצע ימי החזקה', s.avgDaysClosed === null ? DASH : s.avgDaysClosed.toFixed(1), s.open ? s.open + ' עסקאות פתוחות לא נכללות' : 'עסקאות סגורות');
+  }
+  // תנועות כספיות: cash in each currency, net deposits, opening capital when there is one.
+  function renderCash(r) {
+    const open = r.openingCapital || {};
+    $('cashKpis').innerHTML =
+      kpi('מזומן בשקלים', ils(r.cash.ILS), 'אחרי כל הפעולות') +
+      kpi('מזומן בדולרים', usd(r.cash.USD), r.cash.USD < 0 ? 'שלילי: נרשמו קניות בלי המרת מט״ח' : 'אחרי קניות, מכירות והמרות') +
+      kpi('הפקדות נטו', ils(r.netDeposits?.ILS ?? 0), 'הפקדות פחות משיכות') +
+      (open.ILS || open.USD ? kpi('הון פתיחה', both(open), 'עלות אחזקות מלפני תחילת התיעוד') : '');
+    const moves = (raw().transactions || []).filter(t => ['deposit', 'withdrawal', 'fx', 'dividend', 'fee'].includes(t.type));
+    $('cashBody').innerHTML = ledgerRows(moves) || '<tr><td colspan="4" class="note">אין עדיין תנועות כספיות. רשום הפקדות ומשיכות כדי שהמזומן יחושב.</td></tr>';
   }
 
   function renderHoldings(r) {
@@ -192,32 +244,41 @@ export function createPortfolioView({ getStore, setStore, persist }) {
       <td class="num">${h.valueIls === null ? 'חסר מחיר' : ils(h.valueIls)}</td>
       <td class="num">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
       <td class="num">${pct(h.weight)}</td></tr>`).join('');
-    $('holdingsBody').innerHTML = rows || '<tr><td colspan="7">אין אחזקות פתוחות.</td></tr>';
-    $('priceBody').innerHTML = r.holdings.map(h => `<tr><td>${esc(h.symbol)}</td><td><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" /></td><td>${h.currency}</td></tr>`).join('')
-      || '<tr><td colspan="3">אין אחזקות.</td></tr>';
-    $('usdIls').value = raw().fx?.USDILS?.rate ?? '';
-    $('cashLine').textContent = `מזומן: ${usd(r.cash.USD)} · ${ils(r.cash.ILS)}` + (r.cashIls === null ? ' · לחישוב השקלי נדרש שער דולר.' : '');
+    $('holdingsBody').innerHTML = rows || '<tr><td colspan="7" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות בלוג.</td></tr>';
   }
 
   function renderTrades(r) {
+    const money = (v, cur) => (v === null || v === undefined ? DASH : cur === 'USD' ? usd(v) : ils(v));
     $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
-      <td>${esc(t.symbol)}</td><td>${t.startDate}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
-      <td class="num">${t.net === null ? '–' : (t.currency === 'USD' ? usd(t.net) : ils(t.net))}</td>
-      <td class="num">${t.currency === 'USD' ? usd(t.fees) : ils(t.fees)}</td><td class="num">${t.days}</td></tr>`).join('')
-      || '<tr><td colspan="6">אין עסקאות עדיין.</td></tr>';
+      <td>${esc(t.symbol)}</td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
+      <td class="num">${t.days}</td><td class="num">${money(t.net, t.currency)}</td><td class="num">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="note">עדיין אין עסקאות. כל קנייה ומכירה שתרשום כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 
-  function renderLedger() {
-    const list = (raw().transactions || []).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-    $('ledgerBody').innerHTML = list.map(t => {
+  function ledgerRows(list) {
+    return list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map(t => {
       const detail = t.type === 'buy' || t.type === 'sell'
         ? `${esc(t.symbol)} · ${t.qty} × ${t.price}`
-        : t.type === 'fx' ? `${t.from} ${t.amount} · שער ${t.rate}` : `${t.currency} ${t.amount}`;
+        : t.type === 'fx' ? `${t.from} ${t.amount} · שער ${t.rate}` : `${t.currency} ${t.amount}${t.symbol ? ' · ' + esc(t.symbol) : ''}`;
       return `<tr><td>${t.date}</td><td>${TYPE_LABEL[t.type] || t.type}</td><td>${detail}${t.note ? ' · ' + esc(t.note) : ''}</td>
         <td><button type="button" class="subtle" data-tx-delete="${t.id}">מחק</button></td></tr>`;
-    }).join('') || '<tr><td colspan="4">אין תנועות.</td></tr>';
+    }).join('');
+  }
+  function renderLedger() {
+    $('ledgerBody').innerHTML = ledgerRows(raw().transactions || []) || '<tr><td colspan="4" class="note">עדיין אין פעולות.</td></tr>';
   }
 
+  let txOpener = null;
+  function openTx(type) {
+    if (type === false) { if (!$('txPanel').hidden) { $('txPanel').hidden = true; txOpener?.focus?.(); } return; }
+    txOpener = document.activeElement;
+    $('txType').value = type || 'buy';
+    $('txForm').elements.date.value = $('txForm').elements.date.value || E.todayIso();
+    $('txErrors').textContent = '';
+    syncFormFields();
+    $('txPanel').hidden = false;
+    $('txType').focus();
+  }
   function syncFormFields() {
     const type = $('txType').value;
     const trade = type === 'buy' || type === 'sell';
@@ -230,12 +291,23 @@ export function createPortfolioView({ getStore, setStore, persist }) {
 
   function render() {
     const r = computeNow();
-    renderKpis(r);
-    renderHoldings(r);
-    renderTrades(r);
-    renderLedger();
-    renderPerformance(r);
-    renderRisk(r);
+    document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === view)));
+    document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
+    $('portfolioTitle').textContent = VIEW_TITLE[view];
+    $('portfolioSub').textContent = VIEW_SUB[view];
+    if (view === 'log') {
+      renderLogKpis(r);
+      document.querySelectorAll('[data-log-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.logMode === logMode)));
+      $('logTrades').hidden = logMode !== 'trades';
+      $('logActions').hidden = logMode !== 'actions';
+      renderTrades(r);
+      renderLedger();
+    } else if (view === 'holdings') {
+      renderHoldingsKpis(r);
+      renderHoldings(r);
+      renderRisk(r);
+    } else if (view === 'performance') renderPerformance(r);
+    else if (view === 'cash') renderCash(r);
   }
 
 
@@ -300,14 +372,16 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     renderImport();
   }
 
-  function bind() {
+  // The tab bar tells the app, which keeps the menu and the address in step (see app.js).
+  let onTab = v => setView(v);
+  function bind(opts = {}) {
+    if (opts.onTab) onTab = opts.onTab;
     $('txType').addEventListener('change', syncFormFields);
     $('txSave').addEventListener('click', saveTx);
     $('txForm').elements.date.value = E.todayIso();
     syncFormFields();
-    $('priceBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
     $('holdingsBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
-    $('usdIls').addEventListener('change', e => setFx(e.target.value));
+    $('portKpis').addEventListener('change', e => { if (e.target.id === 'usdIls') setFx(e.target.value); });
     $('refreshPrices').addEventListener('click', refreshPrices);
     $('importConfirm').addEventListener('click', confirmImport);
     $('importCancel').addEventListener('click', cancelImport);
@@ -316,7 +390,17 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     refreshPrices();
     $('snapAdd').addEventListener('click', addSnapshot);
     $('perfBody').addEventListener('click', e => { const b = e.target.closest('[data-snap-delete]'); if (b) deleteSnapshot(b.dataset.snapDelete); });
-    $('ledgerBody').addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
+    for (const id of ['ledgerBody', 'cashBody']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
+    $('portTabs').addEventListener('click', e => { const b = e.target.closest('[data-port-tab]'); if (b) onTab(b.dataset.portTab); });
+    $('portfolioView').addEventListener('click', e => {
+      const m = e.target.closest('[data-log-mode]');
+      if (m) { logMode = m.dataset.logMode; render(); return; }
+      const o = e.target.closest('[data-tx-open]');
+      if (o) openTx(o.dataset.txOpen);
+    });
+    $('txClose').addEventListener('click', () => openTx(false));
+    document.addEventListener('pointerdown', e => { if (!$('txPanel').hidden && !$('txPanel').contains(e.target) && !e.target.closest('[data-tx-open]')) openTx(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('txPanel').hidden) { e.preventDefault(); openTx(false); } });
   }
 
   // The whole investments screen as one Excel file, downloaded.
@@ -332,5 +416,5 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return { render, bind, portfolio, importFile, exportXlsx };
+  return { render, bind, portfolio, importFile, exportXlsx, setView, view: () => view };
 }

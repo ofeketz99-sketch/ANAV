@@ -152,14 +152,14 @@
 
         <div id="budMain" hidden>
           <div class="import-actions"><button type="button" class="btn-ghost" id="budUndo" disabled>ביטול פעולה אחרונה</button></div>
-          <nav class="inv-chips" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
+          <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
-            <button type="button" role="tab" data-tab="all" aria-selected="false">כל החיובים</button>
+            <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
             <button type="button" role="tab" data-tab="fixed" aria-selected="false">קבועים ותשלומים</button>
             <button type="button" role="tab" data-tab="months" aria-selected="false">חודשים</button>
             <button type="button" role="tab" data-tab="cards" aria-selected="false">לפי כרטיס</button>
-            <button type="button" role="tab" data-tab="labels" aria-selected="false">סיווגים</button>
             <button type="button" role="tab" data-tab="insights" aria-selected="false">מסקנות</button>
+            <button type="button" role="tab" data-tab="labels" aria-selected="false">סיווגים</button>
           </nav>
 
           <div id="budMonthPanel">
@@ -253,9 +253,17 @@
       <section id="portfolioView" aria-labelledby="portfolioTitle" hidden>
         <div class="page-head">
           <p class="eyebrow">השקעות</p>
-          <h1 id="portfolioTitle">תיק השקעות</h1>
-          <p class="sub">עסקאות, אחזקות ומזומן. נכסים במטבע המקור, הכול מוצג גם בשקלים. מחירים מוזנים ידנית עד חיבור נתוני השוק.</p>
+          <h1 id="portfolioTitle">לוג השקעות</h1>
+          <p class="sub" id="portfolioSub"></p>
         </div>
+        <nav class="area-tabs" id="portTabs" role="tablist" aria-label="תצוגות ההשקעות">
+          <button type="button" role="tab" data-port-tab="log" aria-selected="true">לוג השקעות</button>
+          <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">פילוח תיק</button>
+          <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים</button>
+          <button type="button" role="tab" data-port-tab="cash" aria-selected="false">תנועות כספיות</button>
+          <button type="button" role="tab" data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
+          <button type="button" role="tab" data-port-tab="boards" aria-selected="false">לוחות וגרפים</button>
+        </nav>
 
         <section class="card import-card" id="importPanel" aria-labelledby="importTitle" hidden>
           <div class="float-head"><h2 id="importTitle">ייבוא מאקסל: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
@@ -263,85 +271,106 @@
           <div id="importSheets"></div>
           <div class="import-actions"><button type="button" id="importConfirm" class="btn-ghost"><i data-icon="check"></i> ייבוא</button> <span class="note" id="importStatus" role="status"></span></div>
         </section>
-        <section class="kpis" id="portKpis" aria-label="סיכום התיק"></section>
 
-        <div class="grid-2">
+        <div class="port-panel" data-port-panel="log">
+          <section class="kpis" id="logKpis" aria-label="סיכום העסקאות"></section>
           <section class="card">
-            <h2>עסקה או תנועה חדשה</h2>
-            <form id="txForm" class="fields" autocomplete="off">
-              <label>סוג<select name="type" id="txType">
-                <option value="buy">קנייה</option><option value="sell">מכירה</option><option value="deposit">הפקדה לחשבון</option>
-                <option value="withdrawal">משיכה מהחשבון</option><option value="fx">המרת מטבע</option><option value="dividend">דיבידנד</option><option value="fee">עמלה או ריבית</option>
-              </select></label>
-              <label>תאריך<input name="date" type="date" required /></label>
-              <div class="tx-trade" id="txTrade">
-                <label>סימול<input name="symbol" type="text" maxlength="20" placeholder="AAPL" /></label>
-                <label>שוק<select name="market"><option value="US">ארה״ב</option><option value="TASE">ת״א</option><option value="CRYPTO">קריפטו</option></select></label>
-                <label>כמות<input name="qty" type="number" min="0" step="any" inputmode="decimal" /></label>
-                <label>מחיר ליחידה<input name="price" type="number" min="0" step="any" inputmode="decimal" /></label>
-                <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
-                <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
-                <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <div class="card-head">
+              <div class="seg" role="group" aria-label="מה להציג">
+                <button type="button" data-log-mode="trades" aria-pressed="true">עסקאות</button>
+                <button type="button" data-log-mode="actions" aria-pressed="false">פעולות</button>
               </div>
-              <div class="tx-cash" id="txCash" hidden>
-                <label class="cash-symbol">סימול (לדיבידנד או עמלה, אופציונלי)<input name="cashSymbol" type="text" maxlength="20" /></label>
-                <label>מטבע<select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option></select></label>
-                <label>סכום<input name="amount" type="number" min="0" step="any" inputmode="decimal" /></label>
-                <label>המרה: שער (₪ לדולר)<input name="rate" type="number" min="0" step="any" inputmode="decimal" /></label>
-              </div>
-              <label>הערה<input name="note" type="text" maxlength="200" /></label>
-            </form>
-            <p class="note" id="txErrors" role="alert"></p>
-            <button type="button" id="txSave" class="btn-ghost">שמור</button>
-          </section>
-
-          <section class="card">
-            <h2>מחירים ושער</h2>
-            <p class="sub">מחיר ידני לכל סימול, ושער דולר/שקל לחישוב הערך בשקלים. קריפטו ודולר מתעדכנים לבד; מניות דורשות את שרת האתר.</p>
-            <div class="price-actions"><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
-            <p class="note" id="priceStatus" role="status"></p>
-            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>מחיר</th><th>מטבע</th></tr></thead><tbody id="priceBody"></tbody></table></div>
-            <label class="fx-row">שער דולר/שקל<input id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" /></label>
+              <button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button>
+            </div>
+            <div class="table-wrap" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
+            <div class="table-wrap" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
           </section>
         </div>
 
-        <section class="card">
-          <h2>אחזקות ומזומן</h2>
-          <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>שווי (₪)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
-          <p class="note" id="cashLine"></p>
-        </section>
+        <div class="port-panel" data-port-panel="holdings" hidden>
+          <section class="kpis" id="portKpis" aria-label="סיכום התיק"></section>
+          <section class="card">
+            <div class="card-head"><h2>אחזקות</h2><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
+            <p class="sub">מחיר ידני לכל סימול בעמודת המחיר. קריפטו ודולר מתעדכנים לבד; מניות דורשות את שרת האתר.</p>
+            <p class="note" id="priceStatus" role="status"></p>
+            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>שווי (₪)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
+          </section>
+          <section class="card">
+            <h2>סיכון פתוח</h2>
+            <p class="sub">כמה כל אחזקה תפסיד אם יגיע הסטופ שלה עכשיו, כולל עמלת המכירה. אחזקה בלי סטופ מופיעה בנפרד ולא נספרת כאפס.</p>
+            <p class="note" id="riskSummary"></p>
+            <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>סטופ</th><th>מחיר ייחוס</th><th>הפסד בסטופ (₪)</th><th>אחוז מהתיק</th></tr></thead><tbody id="riskBody"></tbody></table></div>
+          </section>
+        </div>
 
-        <section class="card">
-          <h2>סיכון פתוח</h2>
-          <p class="sub">כמה כל אחזקה תפסיד אם יגיע הסטופ שלה עכשיו, כולל עמלת המכירה. אחזקה בלי סטופ מופיעה בנפרד ולא נספרת כאפס.</p>
-          <p class="note" id="riskSummary"></p>
-          <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>סטופ</th><th>מחיר ייחוס</th><th>הפסד בסטופ (₪)</th><th>אחוז מהתיק</th></tr></thead><tbody id="riskBody"></tbody></table></div>
-        </section>
+        <div class="port-panel" data-port-panel="performance" hidden>
+          <section class="card">
+            <h2>שווי החשבון לפי תאריך</h2>
+            <p class="sub">שווי החשבון בשקלים בתאריך נתון, מהדוח של הברוקר. התשואה היומית מנטרלת הפקדות ומשיכות באותו יום.</p>
+            <div class="snap-add">
+              <input id="snapDate" type="date" aria-label="תאריך השווי" />
+              <input id="snapValue" type="number" min="0" step="any" inputmode="decimal" placeholder="שווי (₪)" aria-label="שווי החשבון (₪)" />
+              <button type="button" id="snapAdd" class="btn-ghost">הוסף שווי</button>
+            </div>
+            <p class="note" id="snapError" role="alert"></p>
+            <p class="note" id="perfSummary"></p>
+            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (₪)</th><th>הפקדות נטו (₪)</th><th>רווח (₪)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
+          </section>
+        </div>
 
-        <section class="card">
-          <h2>ביצועים: שווי החשבון לפי תאריך</h2>
-          <p class="sub">שווי החשבון בשקלים בתאריך נתון, מהדוח של הברוקר. התשואה היומית מנטרלת הפקדות ומשיכות באותו יום.</p>
-          <div class="snap-add">
-            <input id="snapDate" type="date" aria-label="תאריך השווי" />
-            <input id="snapValue" type="number" min="0" step="any" inputmode="decimal" placeholder="שווי (₪)" aria-label="שווי החשבון (₪)" />
-            <button type="button" id="snapAdd" class="btn-ghost">הוסף שווי</button>
-          </div>
-          <p class="note" id="snapError" role="alert"></p>
-          <p class="note" id="perfSummary"></p>
-          <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (₪)</th><th>הפקדות נטו (₪)</th><th>רווח (₪)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
-        </section>
+        <div class="port-panel" data-port-panel="cash" hidden>
+          <section class="kpis" id="cashKpis" aria-label="סיכום המזומן"></section>
+          <section class="card">
+            <div class="card-head"><h2>תנועות כספיות</h2>
+              <div class="quick-add">
+                <button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button>
+                <button type="button" class="btn-ghost" data-tx-open="withdrawal">+ משיכה</button>
+                <button type="button" class="btn-ghost" data-tx-open="fx">+ המרת מט״ח</button>
+                <button type="button" class="btn-ghost" data-tx-open="dividend">+ דיבידנד</button>
+                <button type="button" class="btn-ghost" data-tx-open="fee">+ עמלה</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="cashBody"></tbody></table></div>
+          </section>
+        </div>
 
-        <section class="card">
-          <h2>עסקאות סגורות ופתוחות</h2>
-          <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>התחלה</th><th>סטטוס</th><th>נטו</th><th>עמלות</th><th>ימים</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
-        </section>
+        <div class="port-panel" data-port-panel="analysis" hidden>
+          <section class="card"><h2>ניתוח עסקאות</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
+        </div>
+        <div class="port-panel" data-port-panel="boards" hidden>
+          <section class="card"><h2>לוחות וגרפים</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
+        </div>
 
-        <section class="card">
-          <h2>כל התנועות</h2>
-          <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>סוג</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
+        <section class="float-panel card tx-panel" id="txPanel" role="dialog" aria-modal="true" aria-labelledby="txTitle" hidden>
+          <div class="float-head"><h2 id="txTitle">פעולה חדשה</h2><button type="button" class="icon-btn" id="txClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+          <form id="txForm" class="fields" autocomplete="off">
+            <label>סוג<select name="type" id="txType">
+              <option value="buy">קנייה</option><option value="sell">מכירה</option><option value="deposit">הפקדה</option>
+              <option value="withdrawal">משיכה</option><option value="fx">המרת מט״ח</option><option value="dividend">דיבידנד</option><option value="fee">עמלה</option>
+            </select></label>
+            <label>תאריך<input name="date" type="date" required /></label>
+            <div class="tx-trade" id="txTrade">
+              <label>סימול<input name="symbol" type="text" maxlength="20" placeholder="AAPL" /></label>
+              <label>שוק<select name="market"><option value="US">ארה״ב</option><option value="TASE">ת״א</option><option value="CRYPTO">קריפטו</option></select></label>
+              <label>כמות<input name="qty" type="number" min="0" step="any" inputmode="decimal" /></label>
+              <label>מחיר ליחידה<input name="price" type="number" min="0" step="any" inputmode="decimal" /></label>
+              <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
+              <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
+              <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /></label>
+            </div>
+            <div class="tx-cash" id="txCash" hidden>
+              <label class="cash-symbol">סימול (לדיבידנד או עמלה, אופציונלי)<input name="cashSymbol" type="text" maxlength="20" /></label>
+              <label>מטבע<select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option></select></label>
+              <label>סכום<input name="amount" type="number" min="0" step="any" inputmode="decimal" /></label>
+              <label>המרה: שער (₪ לדולר)<input name="rate" type="number" min="0" step="any" inputmode="decimal" /></label>
+            </div>
+            <label>הערה<input name="note" type="text" maxlength="200" /></label>
+          </form>
+          <p class="note" id="txErrors" role="alert"></p>
+          <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמור</button></div>
         </section>
       </section>
-    </main>
+      </main>
 
     <aside class="sidebar" id="sidebar" aria-label="ניווט">
       <nav class="tree">
@@ -350,21 +379,32 @@
           <ul>
             <li><a class="tree-item" href="#mortgage" data-calc="mortgage"><i class="ico" data-icon="house"></i>משכנתא</a></li>
             <li><a class="tree-item" href="#savings" data-calc="savings"><i class="ico" data-icon="piggy-bank"></i>חיסכון</a></li>
+            <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה ב־S&amp;P 500</a></li>
             <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico" data-icon="landmark"></i>הלוואה</a></li>
+            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
           <summary><span>השקעות</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#portfolio" data-view="portfolio"><i class="ico" data-icon="briefcase"></i>תיק השקעות</a></li>
-            <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה במדד S&amp;P 500</a></li>
+            <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>לוג השקעות</a></li>
+            <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>פילוח תיק</a></li>
+            <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים</a></li>
+            <li><a class="tree-item" href="#portfolio/cash" data-view="portfolio" data-sub="cash"><i class="ico" data-icon="arrow-left-right"></i>תנועות כספיות</a></li>
+            <li><a class="tree-item" href="#portfolio/analysis" data-view="portfolio" data-sub="analysis"><i class="ico" data-icon="arrow-up-down"></i>ניתוח עסקאות</a></li>
+            <li><a class="tree-item" href="#portfolio/boards" data-view="portfolio" data-sub="boards"><i class="ico" data-icon="sliders-horizontal"></i>לוחות וגרפים</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
-          <summary><span>תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
+          <summary><span>ניהול תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
-            <li><a class="tree-item" href="#budgets" data-view="budgets"><i class="ico" data-icon="file-spreadsheet"></i>ניהול תקציב</a></li>
+            <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
+            <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
+            <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>קבועים ותשלומים</a></li>
+            <li><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="arrow-up-down"></i>חודשים</a></li>
+            <li><a class="tree-item" href="#budgets/cards" data-view="budgets" data-sub="cards"><i class="ico" data-icon="circle-dollar-sign"></i>לפי כרטיס</a></li>
+            <li><a class="tree-item" href="#budgets/insights" data-view="budgets" data-sub="insights"><i class="ico" data-icon="info"></i>מסקנות</a></li>
+            <li><a class="tree-item" href="#budgets/labels" data-view="budgets" data-sub="labels"><i class="ico" data-icon="sliders-horizontal"></i>סיווגים</a></li>
           </ul>
         </details>
       </nav>

@@ -82,7 +82,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
   function renderSummary(s, rows) {
     const t = B.summary(rows, s.settings);
     const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${ils(v)}`).join(' · ');
-    const kpi = (label, value) => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
+    const kpi = (label, value) => `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
     $('budSummary').innerHTML =
       kpi('סך החודש', ils(t.total)) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
   }
@@ -330,14 +330,14 @@ export function createBudgetView({ getStore, setStore, persist }) {
     if (empty) { $('budBody').innerHTML = ''; $('budSummary').innerHTML = ''; return; }
     $('budTabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $('budMonthPanel').hidden = tab !== 'month';
-    $('budAllPanel').hidden = tab !== 'all';
+    $('budAllPanel').hidden = tab !== 'charges';
     $('budFixedPanel').hidden = tab !== 'fixed';
     $('budMonthsPanel').hidden = tab !== 'months';
     $('budCardsPanel').hidden = tab !== 'cards';
     $('budLabelsPanel').hidden = tab !== 'labels';
     $('budInsightsPanel').hidden = tab !== 'insights';
     if (tab === 'month') renderMonth(s);
-    else if (tab === 'all') renderAll(s);
+    else if (tab === 'charges') renderAll(s);
     else if (tab === 'months') renderMonthsTab(s);
     else if (tab === 'cards') renderCards(s);
     else if (tab === 'labels') renderLabels(s);
@@ -452,12 +452,16 @@ export function createBudgetView({ getStore, setStore, persist }) {
   }
   function cancelImport() { pending = null; renderImport(); }
 
-  function bind() {
+  // The old site's screens of the budget area, in its order (98-area-shell.js). The tab bar tells the app, which keeps
+  // the menu and the address in step.
+  const VIEWS = ['month', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
+  let onTab = v => setView(v);
+  function setView(v) { tab = VIEWS.includes(v) ? v : 'month'; render(); }
+  function bind(opts = {}) {
+    if (opts.onTab) onTab = opts.onTab;
     $('budTabs').addEventListener('click', e => {
       const b = e.target.closest('[data-tab]');
-      if (!b) return;
-      tab = b.dataset.tab;
-      render();
+      if (b) onTab(b.dataset.tab);
     });
     $('budBody').addEventListener('change', onSelectChange);
     $('budMonth').addEventListener('change', e => { month = e.target.value; render(); });
@@ -486,7 +490,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     $('budNewCatBtn').addEventListener('click', onNewCat);
     $('budMonthsPanel').addEventListener('click', e => {
       const b = e.target.closest('[data-open-month]');
-      if (b) { month = b.dataset.openMonth; tab = 'month'; render(); }
+      if (b) { month = b.dataset.openMonth; onTab('month'); }
     });
     $('budMonthsPanel').addEventListener('change', e => {
       if (e.target.id === 'budCmpA') ui.cmpA = e.target.value;
@@ -495,5 +499,5 @@ export function createBudgetView({ getStore, setStore, persist }) {
     });
   }
 
-  return { render, bind };
+  return { render, bind, setView, view: () => tab };
 }

@@ -54,17 +54,26 @@ document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventLis
 
 // ── Magnetic KPI cards (fine pointer only, not with reduced motion) ──
 const canMagnet = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-function bindMagnet(card) {
-  card.addEventListener('pointermove', e => {
-    const r = card.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    const nx = (x - r.width / 2) / (r.width / 2), ny = (y - r.height / 2) / (r.height / 2);
-    card.style.setProperty('--mx', x + 'px');
-    card.style.setProperty('--my', y + 'px');
-    card.classList.add('is-moving');
-    card.style.transform = `perspective(900px) translate3d(${nx * 3}px, ${ny * 3 - 1}px, 0) rotateX(${-ny * 1.6}deg) rotateY(${nx * 1.6}deg)`;
+// Every summary card with data-magnetic (calculators, investments, cash), including cards drawn later: one listener for all.
+let magnetCard = null;
+function magnetMove(card, e) {
+  const r = card.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const nx = (x - r.width / 2) / (r.width / 2), ny = (y - r.height / 2) / (r.height / 2);
+  card.style.setProperty('--mx', x + 'px');
+  card.style.setProperty('--my', y + 'px');
+  card.classList.add('is-moving');
+  card.style.transform = `perspective(900px) translate3d(${nx * 3}px, ${ny * 3 - 1}px, 0) rotateX(${-ny * 1.6}deg) rotateY(${nx * 1.6}deg)`;
+}
+function magnetLeave(card) { card.classList.remove('is-moving'); card.style.transform = ''; }
+if (canMagnet) {
+  document.addEventListener('pointermove', e => {
+    const card = e.target.closest?.('[data-magnetic]') || null;
+    if (magnetCard && magnetCard !== card) magnetLeave(magnetCard);
+    magnetCard = card;
+    if (card) magnetMove(card, e);
   });
-  card.addEventListener('pointerleave', () => { card.classList.remove('is-moving'); card.style.transform = ''; });
+  document.addEventListener('pointerleave', () => { if (magnetCard) magnetLeave(magnetCard); magnetCard = null; });
 }
 
 // ── Calculator screens ────────────────────────────────────────
@@ -174,7 +183,6 @@ function render() {
   $('kpis').innerHTML = res.kpis.map(([label, v]) =>
     `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
   ).join('');
-  if (canMagnet) document.querySelectorAll('#kpis [data-magnetic]').forEach(bindMagnet);
   $('chartTitle').textContent = res.series ? 'לאורך זמן' : 'לאן הולך הכסף?';
   $('flowToggle').hidden = current !== 'budget';
   $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
@@ -369,43 +377,80 @@ function openCalc(key) {
   showView('calc');
   current = key;
   buildForm(key);
-  document.querySelectorAll('[data-calc]').forEach(a => {
-    const on = a.dataset.calc === key;
-    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  });
+  markMenu('calc', key);
   render();
 }
 document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
-  history.replaceState(null, '', '#' + a.dataset.calc);
-  openCalc(a.dataset.calc);
+  go('#' + a.dataset.calc);
 }));
 $('calcForm').addEventListener('input', render);
 $('flowToggle').addEventListener('click', () => { store.budgetFlowMode = store.budgetFlowMode !== true; render(); });
 window.addEventListener('resize', render);
-// ── Views: the calculators, or the investments screen (תיק השקעות) ──
+
+// ── Areas, as in the old site (98-area-shell.js): the calculators, investments (six screens) and budget management
+// (seven screens). One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
+// old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist });
-portfolioView.bind();
-$('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const budgetView = createBudgetView({ getStore: () => store, setStore: s => { store = s; }, persist });
-budgetView.bind();
+portfolioView.bind({ onTab: v => go('#portfolio/' + v) });
+budgetView.bind({ onTab: v => go('#budgets/' + v) });
+$('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
+const SHELL_KEY = 'anav.shell.v1';
+const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
+const BUDGET_VIEWS = ['month', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
+function readShell() {
+  try { const v = JSON.parse(localStorage.getItem(SHELL_KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; }
+}
+function saveShell(patch) {
+  try { localStorage.setItem(SHELL_KEY, JSON.stringify({ ...readShell(), ...patch })); } catch (_) { /* no storage */ }
+}
 function showView(name) {
   $('calcView').hidden = name !== 'calc';
   $('portfolioView').hidden = name !== 'portfolio';
   $('budgetsView').hidden = name !== 'budgets';
-  document.querySelectorAll('[data-view]').forEach(a => { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+// Exactly one item in the menu is the current page.
+function markMenu(area, key) {
+  document.querySelectorAll('.tree-item').forEach(a => {
+    const on = area === 'calc' ? a.dataset.calc === key : a.dataset.view === area && a.dataset.sub === key;
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+function route() {
+  const [head, sub] = (location.hash || '').slice(1).split('/');
+  const shell = readShell();
+  if (head === 'portfolio') {
+    const v = PORT_VIEWS.includes(sub) ? sub : (PORT_VIEWS.includes(shell.view) ? shell.view : 'log');
+    showView('portfolio'); markMenu('portfolio', v);
+    portfolioView.setView(v);
+    saveShell({ area: 'invest', view: v });
+  } else if (head === 'budgets') {
+    const v = BUDGET_VIEWS.includes(sub) ? sub : (BUDGET_VIEWS.includes(shell.budgetView) ? shell.budgetView : 'month');
+    showView('budgets'); markMenu('budgets', v);
+    budgetView.setView(v);
+    saveShell({ area: 'budget', budgetView: v });
+  } else {
+    openCalc(head || 'mortgage');
+    saveShell({ area: 'calc' });
+  }
+}
+function go(hash) {
+  if (location.hash !== hash) history.replaceState(null, '', hash);
+  route();
 }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
-  const view = a.dataset.view;
-  history.replaceState(null, '', '#' + view);
-  showView(view);
-  if (view === 'portfolio') portfolioView.render();
-  else if (view === 'budgets') budgetView.render();
+  go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
 }));
-if ((location.hash || '') === '#portfolio') { showView('portfolio'); portfolioView.render(); }
-else if ((location.hash || '') === '#budgets') { showView('budgets'); budgetView.render(); }
-else openCalc((location.hash || '#mortgage').slice(1));
+window.addEventListener('hashchange', route);
+// No address: the area the old site was last on.
+if (!location.hash) {
+  const shell = readShell();
+  if (shell.area === 'invest') history.replaceState(null, '', '#portfolio');
+  else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
+}
+route();
 backupReminder();
 
 // ── Backup and restore (same file format as the old app) ──
@@ -449,9 +494,7 @@ $('importFile').addEventListener('change', async e => {
   e.target.value = '';
   if (!file) return;
   setPanel(menuPanel, menuBtn, false);
-  history.replaceState(null, '', '#portfolio');
-  showView('portfolio');
-  portfolioView.render();
+  go('#portfolio/log');
   await portfolioView.importFile(file);
 });
 

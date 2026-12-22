@@ -39,6 +39,9 @@ const ease = {
   drop: t => (t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.035 * Math.sin(Math.PI * (t - 0.7) / 0.3)),
   back: t => 1 + 2.3 * (t - 1) ** 3 + 1.3 * (t - 1) ** 2,
 };
+// How long every movement here takes, against the times written below: one place to make them all slower or faster.
+const PACE = 1.35;
+const play = (el, frames, { duration, delay = 0, ...rest }) => el.animate(frames, { ...rest, duration: duration * PACE, delay: delay * PACE });
 const REST = { x: 0, y: 0, s: 1, r: 0 };
 // One flight, sampled into keyframes: a curved line (bend, px), its own easing and its own opacity curve.
 function fly(el, from, to, { dur, delay = 0, easing = ease.out, bend = 0, opacity = () => 1, fill = 'backwards' }) {
@@ -52,15 +55,15 @@ function fly(el, from, to, { dur, delay = 0, easing = ease.out, bend = 0, opacit
       opacity: Math.max(0, Math.min(1, opacity(t))),
     };
   });
-  return el.animate(frames, { duration: dur, delay, fill });
+  return play(el, frames, { duration: dur, delay, fill });
 }
 const appear = t => t * 3;
 // What is written in a box melts into a blur and comes out of one, so the box itself can change its shape under it.
 const BLUR = 'blur(8px)', SHARP = 'blur(0px)';
 const insides = el => (el.matches('.card') ? [...el.children].filter(c => c.getClientRects().length) : [el]);
-const melt = (el, { dur, delay = 0 }) => insides(el).forEach(c => c.animate(
+const melt = (el, { dur, delay = 0 }) => insides(el).forEach(c => play(c, 
   [{ filter: SHARP, ...(c !== el && { opacity: 1 }) }, { filter: BLUR, ...(c !== el && { opacity: 0 }) }], { duration: dur, delay, easing: 'ease-in', fill: 'both' }));
-const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => c.animate(
+const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => play(c, 
   [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
@@ -121,10 +124,10 @@ function drawCharts(root, delay) {
   for (const path of root.querySelectorAll('.chart .chart-line')) {
     if (!path.getClientRects().length) continue;
     const len = path.getTotalLength(), dash = `${len} ${len}`;
-    out.push(path.animate([{ strokeDasharray: dash, strokeDashoffset: len }, { strokeDasharray: dash, strokeDashoffset: 0 }], { duration: 420, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }));
+    out.push(play(path, [{ strokeDasharray: dash, strokeDashoffset: len }, { strokeDasharray: dash, strokeDashoffset: 0 }], { duration: 420, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }));
   }
   for (const bar of root.querySelectorAll('.bar-fill')) {
-    out.push(bar.animate([{ width: '0%' }, { width: bar.style.width }], { duration: 300, delay: delay + rand(0, 60), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
+    out.push(play(bar, [{ width: '0%' }, { width: bar.style.width }], { duration: 300, delay: delay + rand(0, 60), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
   }
   return out;
 }
@@ -133,7 +136,7 @@ function spark(layer, at, origin, delay, dur) {
   dot.className = 'motion-spark';
   Object.assign(dot.style, { left: at.x - origin.left + 'px', top: at.y - origin.top + 'px' });
   layer.append(dot);
-  dot.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.6 }, { transform: 'scale(0)', opacity: 0 }], { duration: dur, delay, easing: 'ease-in-out', fill: 'both' });
+  play(dot, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.6 }, { transform: 'scale(0)', opacity: 0 }], { duration: dur, delay, easing: 'ease-in-out', fill: 'both' });
 }
 
 // How each kind leaves. Returns the moment (ms) the screen is clear.
@@ -192,16 +195,16 @@ const TOGETHER = {
       const g = pairs.get(u);
       if (!g) return [fly(u.el, { s: 0.94 }, {}, { dur: 180, delay: 120, opacity: t => t * 1.5 }), ...clearUp(u.el, { dur: 190, delay: 120 })];
       melt(g.el, { dur: 110 });
-      g.el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.36 }, { opacity: 0, offset: 0.56 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
-      return [u.el.animate([{ transform: over(g.rect, u.rect), opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.48 }, { transform: 'none', opacity: 1 }], { ...timing, fill: 'backwards' }),
+      play(g.el, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.36 }, { opacity: 0, offset: 0.56 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
+      return [play(u.el, [{ transform: over(g.rect, u.rect), opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.48 }, { transform: 'none', opacity: 1 }], { ...timing, fill: 'backwards' }),
         ...clearUp(u.el, { dur: 170, delay: 150 })];
     });
   },
   // Cards turn over, from the menu's side outwards.
   flip(units, ghosts, { box }) {
     const turn = d => `perspective(1400px) rotateY(${d}deg)`, lag = r => 90 * (box.right - r.right) / box.width + 40 * Math.max(0, r.top - box.top) / innerHeight;
-    for (const g of ghosts) g.el.animate([{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 110, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
-    return units.map(u => u.el.animate([{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 200, delay: 110 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
+    for (const g of ghosts) play(g.el, [{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 110, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
+    return units.map(u => play(u.el, [{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 200, delay: 110 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
   },
 };
 
@@ -264,7 +267,7 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
   const separate = !!ARRIVE[kind] || !!leaving;
   if (separate) {
     const arrive = ARRIVE[kind] || ARRIVE.sequence;
-    clear = leaving ? run.enterAt - now : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
+    clear = leaving ? (run.enterAt - now) / PACE : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
     if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
       entering.push(arrive(u, clear, scene));
@@ -298,7 +301,7 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
   entering.push(...drawCharts(root, clear + charts));
   // The arrivals end by themselves; only the pictures of the old page are taken away. `run` stays, so that the next
   // transition can cancel an arrival still running on a slow computer before it measures the boxes.
-  run = { layer, entering, enterAt: now + clear, separate, timer: setTimeout(() => layer.remove(), end) };
+  run = { layer, entering, enterAt: now + clear * PACE, separate, timer: setTimeout(() => layer.remove(), end * PACE) };
 }
 
 // ── A list drawn again after a change: new rows grow in, removed ones shrink away, the rest slide to their places ──

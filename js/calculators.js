@@ -46,6 +46,30 @@ export const CALCS = {
       };
     },
   },
+  index: {
+    title: 'מחשבון השקעה במדד', subtitle: 'סימולציה להשקעה ארוכת טווח ב־S&P 500.',
+    fields: [
+      ['goal', 'יעד תיק השקעות', 1000, 1000000, 25000, 500000, '₪'],
+      ['initial', 'השקעה התחלתית', 0, 500000, 5000, 30000, '₪'],
+      ['monthly', 'השקעה חודשית', 0, 15000, 250, 1500, '₪'],
+      ['years', 'משך ההשקעה', 1, 80, 1, 20, 'שנים'],
+      ['rate', 'תשואה שנתית נומינלית', -5, 15, 0.5, 7, '%'],
+      ['fees', 'דמי ניהול שנתיים', 0, 2, 0.05, 0.2, '%'],
+      ['inflation', 'אינפלציה שנתית', 0, 6, 0.25, 2.5, '%'],
+    ],
+    compute(s) {
+      if (s.years <= 0) return null;
+      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years, inflation: s.inflation }, s.rate, s.fees, [], s.goal);
+      const gain = r.value - r.contributed;
+      const real = r.value / Math.pow(1 + s.inflation / 100, s.years);
+      return {
+        kpis: [['שווי תיק משוער', r.value], ['סך ההפקדות', r.contributed], ['רווח / הפסד נומינלי', gain],
+          ['שווי בכסף של היום', real], ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
+        series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
+        table: yearly(r.monthlySeries, (start, end) => ['רווח בשנה', end - start]),
+      };
+    },
+  },
   loan: {
     title: 'מחשבון הלוואה', subtitle: 'חישוב החזר וריבית לפי שפיצר.',
     fields: [

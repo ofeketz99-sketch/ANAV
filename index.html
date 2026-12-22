@@ -53,10 +53,12 @@
       <div class="grid-2">
         <section class="card">
           <h2>נתונים</h2>
-          <form id="calcForm" class="fields" autocomplete="off"></form>
-          <label class="lock-row" id="lockRow" hidden><input type="checkbox" id="lockGoal" /> נעל את היעד וחשב את ההפקדה החודשית</label>
+          <form id="calcForm" class="sliders" autocomplete="off"></form>
           <p class="note" id="formNote" role="status"></p>
-          <button type="button" id="resetBtn" class="btn-ghost reset-btn">איפוס לברירת מחדל</button>
+          <div class="form-actions">
+            <button type="button" id="resetBtn" class="btn-ghost"><i data-icon="rotate-ccw"></i> איפוס לברירות המחדל</button>
+            <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
+          </div>
         </section>
         <section class="card">
           <div class="chart-head"><h2 id="chartTitle">לאורך זמן</h2><button type="button" class="btn-ghost" id="flowToggle" aria-pressed="false" hidden>תזרים</button></div>
@@ -69,11 +71,7 @@
         <p class="sub">הפקדה חודשית חדשה מחליפה את הקודמת מאותו חודש והלאה. הפקדה חד־פעמית מתווספת באותו חודש.</p>
         <div class="planned-add">
           <select id="plannedKind" aria-label="סוג השינוי"><option value="monthly">שינוי הפקדה חודשית</option><option value="once">הפקדה חד־פעמית</option></select>
-          <input id="plannedYear" type="number" min="1" max="80" value="1" aria-label="שנה בחיסכון" />
-          <span>שנה</span>
-          <input id="plannedMonth" type="number" min="1" max="12" value="1" aria-label="חודש בשנה" />
-          <span>חודש</span>
-          <input id="plannedAmount" type="number" min="0" max="10000000" step="250" value="3000" aria-label="סכום (₪)" />
+          <div class="sliders planned-sliders" id="plannedSliders"></div>
           <button type="button" id="plannedAdd" class="btn-ghost">הוסף שינוי</button>
         </div>
         <p class="note" id="plannedError" role="alert"></p>
@@ -89,19 +87,6 @@
         </div>
         <p class="note" id="scenarioMessage" role="status"></p>
         <div class="table-wrap"><table class="table"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
-      </section>
-
-      <section class="float-panel card pocket" id="calcPanel" aria-label="מחשבון כיס" hidden>
-        <div class="float-head"><h2>מחשבון כיס</h2><button type="button" class="icon-btn" id="calcClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
-        <input id="pocketDisplay" class="pocket-display" type="text" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="תרגיל חשבוני" placeholder="0" />
-        <p class="note" id="pocketError" role="status"></p>
-        <div class="pocket-keys" id="pocketKeys">
-          <button data-pk="C">C</button><button data-pk="(">(</button><button data-pk=")">)</button><button data-pk="/">÷</button>
-          <button data-pk="7">7</button><button data-pk="8">8</button><button data-pk="9">9</button><button data-pk="*">×</button>
-          <button data-pk="4">4</button><button data-pk="5">5</button><button data-pk="6">6</button><button data-pk="-">−</button>
-          <button data-pk="1">1</button><button data-pk="2">2</button><button data-pk="3">3</button><button data-pk="+">+</button>
-          <button data-pk="0">0</button><button data-pk=".">.</button><button data-pk="back">⌫</button><button data-pk="=" class="pocket-eq">=</button>
-        </div>
       </section>
 
       <section class="card notes" aria-label="פנקס">
@@ -139,7 +124,7 @@
             <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
             <input type="file" id="budFile" accept=".xlsx" multiple hidden />
           </div>
-          <div id="budImport" hidden>
+          <div id="budImport" data-fold hidden>
             <ul id="budImportList"></ul>
             <div class="import-actions">
               <button type="button" id="budConfirm" class="btn-ghost" disabled>ייבוא</button>
@@ -185,7 +170,7 @@
               <input type="search" id="budAllSearch" placeholder="חיפוש בית עסק או קטגוריה" aria-label="חיפוש" />
             </div>
             <div class="note" id="budAllTotal"></div>
-            <div class="import-actions" id="budAllBulk" hidden></div>
+            <div class="import-actions" id="budAllBulk" data-fold hidden></div>
             <div class="card table-wrap">
               <table class="table">
                 <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th>תאריך</th><th>בית עסק</th><th>סכום</th><th>שוטף או חד״פ</th><th>צורך</th><th>קטגוריה</th><th>תת קטגוריה</th><th>מצב</th><th></th></tr></thead>
@@ -265,7 +250,7 @@
           <button type="button" role="tab" data-port-tab="boards" aria-selected="false">לוחות וגרפים</button>
         </nav>
 
-        <section class="card import-card" id="importPanel" aria-labelledby="importTitle" hidden>
+        <section class="card import-card" id="importPanel" data-fold aria-labelledby="importTitle" hidden>
           <div class="float-head"><h2 id="importTitle">ייבוא מאקסל: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
           <p class="sub">כל גיליון מזוהה לפי הכותרות שלו. שורה שכבר יובאה לא תיובא שוב. שום דבר לא נשמר לפני האישור.</p>
           <div id="importSheets"></div>
@@ -282,8 +267,8 @@
               </div>
               <button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button>
             </div>
-            <div class="table-wrap" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
-            <div class="table-wrap" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
+            <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
+            <div class="table-wrap reveal" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
           </section>
         </div>
 
@@ -420,6 +405,19 @@
         <p class="note">שינוי סכום באחד היעדים מעדכן את החיסכון הראשי בתקציב. שינוי ידני של החיסכון הראשי לא משנה את היעדים.</p>
       </section>
 
+      <section class="float-panel card pocket" id="calcPanel" aria-label="מחשבון כיס" hidden>
+        <div class="float-head"><h2>מחשבון כיס</h2><button type="button" class="icon-btn" id="calcClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <input id="pocketDisplay" class="pocket-display" type="text" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="תרגיל חשבוני" placeholder="0" />
+        <p class="note" id="pocketError" role="status"></p>
+        <div class="pocket-keys" id="pocketKeys">
+          <button data-pk="C">C</button><button data-pk="(">(</button><button data-pk=")">)</button><button data-pk="/">÷</button>
+          <button data-pk="7">7</button><button data-pk="8">8</button><button data-pk="9">9</button><button data-pk="*">×</button>
+          <button data-pk="4">4</button><button data-pk="5">5</button><button data-pk="6">6</button><button data-pk="-">−</button>
+          <button data-pk="1">1</button><button data-pk="2">2</button><button data-pk="3">3</button><button data-pk="+">+</button>
+          <button data-pk="0">0</button><button data-pk=".">.</button><button data-pk="back">⌫</button><button data-pk="=" class="pocket-eq">=</button>
+        </div>
+      </section>
+
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
         <div class="float-head"><h2>הגדרות ונתונים</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="settings-list">
@@ -434,6 +432,7 @@
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json" hidden />
           <input type="file" id="importFile" accept=".xlsx" hidden />
+          <label class="motion-pick">מעבר בין דפים <select id="transitionPick"></select></label>
           <p class="note" id="saveStatus" role="status"></p>
         </div>
       </section>

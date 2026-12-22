@@ -1,9 +1,13 @@
-// App wiring: the look switch, the sidebar, the magnetic KPI cards, and the calculators (one renderer for all).
+// App wiring: the menu, the panels, and the calculators (one renderer for all). Motion is in motion.js, the menu's spine in spine.js.
 import { CALCS } from './calculators.js';
 import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
-import { solveMonthly } from './finance.js';
+import { scaleOf, clamp } from './slider-scale.js';
+import { createSliderField, paintRange } from './slider-field.js';
+import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
+import { KINDS, getKind, setKind, pageTransition, rearrange, initMagnet, initMarkers } from './motion.js';
+import { createSpines } from './spine.js';
 import { createPortfolioView } from './portfolio-view.js';
 import { createBudgetView } from './budget-view.js';
 import { budgetFlowChart } from './budget-flow.js';
@@ -52,78 +56,168 @@ document.addEventListener('pointerdown', e => {
 });
 document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventListener('click', () => setPanel(menuPanel, menuBtn, false)));
 
-// ── Magnetic KPI cards (fine pointer only, not with reduced motion) ──
-const canMagnet = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Every summary card with data-magnetic (calculators, investments, cash), including cards drawn later: one listener for all.
-let magnetCard = null;
-function magnetMove(card, e) {
-  const r = card.getBoundingClientRect();
-  const x = e.clientX - r.left, y = e.clientY - r.top;
-  const nx = (x - r.width / 2) / (r.width / 2), ny = (y - r.height / 2) / (r.height / 2);
-  card.style.setProperty('--mx', x + 'px');
-  card.style.setProperty('--my', y + 'px');
-  card.classList.add('is-moving');
-  card.style.transform = `perspective(900px) translate3d(${nx * 3}px, ${ny * 3 - 1}px, 0) rotateX(${-ny * 1.6}deg) rotateY(${nx * 1.6}deg)`;
-}
-function magnetLeave(card) { card.classList.remove('is-moving'); card.style.transform = ''; }
-if (canMagnet) {
-  document.addEventListener('pointermove', e => {
-    const card = e.target.closest?.('[data-magnetic]') || null;
-    if (magnetCard && magnetCard !== card) magnetLeave(magnetCard);
-    magnetCard = card;
-    if (card) magnetMove(card, e);
-  });
-  document.addEventListener('pointerleave', () => { if (magnetCard) magnetLeave(magnetCard); magnetCard = null; });
-}
+// ── Motion ────────────────────────────────────────────────────
+initMagnet();
+initMarkers();
+const spines = createSpines(document.querySelector('.tree'));
+$('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
+$('transitionPick').value = getKind();
+$('transitionPick').addEventListener('change', e => setKind(e.target.value));
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
 const defaultsOf = c => Object.fromEntries(c.fields.map(f => [f[0], f[5]]));
 // The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
-let store = adoptOldKeys(loadSaved() || buildData({}));
+let store = adoptGoalLocks(adoptOldKeys(loadSaved() || buildData({})));
 const values = {};
 for (const [key, c] of Object.entries(CALCS)) {
   values[key] = { ...defaultsOf(c), ...(store.values?.[key] || {}) };
 }
+let persistTimer = 0;
+// While a slider moves, the state is saved once it rests (it holds the whole budget too, so it is large).
+function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persist, 250); }
+window.addEventListener('pagehide', () => { if (persistTimer) persist(); });
 function persist() {
+  clearTimeout(persistTimer); persistTimer = 0;
   const { version, values: stored, ...preserved } = store;
   store = buildData(Object.fromEntries(Object.keys(CALCS).map(k => [k, values[k]])), preserved);
   saveSaved(store);
 }
 
+// ── The sliders. Each value has a default (its own, or one the user kept: store.resetPoints, the old site's key) ──
+let sliders = new Map(); // field → its slider, for the open calculator
+const customDefault = (key, id) => { const v = store.resetPoints?.[key]?.[id]; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
+const defaultOf = (key, f) => clamp(customDefault(key, f[0]) ?? f[5], f[2], f[3]);
+const patchTab = (part, key, value) => { store[part] = { ...store[part], [key]: value }; };
+// The equity cannot be more than the price.
+const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equity' ? Math.min(f[3], Math.max(1, v.price)) : f[3]);
+
 function buildForm(key) {
-  const c = CALCS[key], form = $('calcForm');
-  const locked = goalLocked(key);
-  form.innerHTML = c.fields.map(([name, label, min, max, step, , unit]) =>
-    `<label>${label} (${unit})<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${values[key][name]}" inputmode="decimal"${locked && name === 'monthly' ? ' readonly' : ''} /></label>`
-  ).join('');
-  if (key === 'budget') form.insertAdjacentHTML('beforeend', '<div class="form-actions"><button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button></div>');
-  $('lockRow').hidden = !GOAL_CALCS.includes(key);
-  $('lockGoal').checked = locked;
+  const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
+  const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : c.fields;
+  sliders = new Map();
+  form.replaceChildren(...fields.map(f => {
+    const [id, label, min, max, , , unit] = f;
+    const s = createSliderField(
+      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value' },
+      { change: (v, how) => changeValue(id, v, how), settle: endStep, keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
+    sliders.set(id, s);
+    return s.el;
+  }));
+  if (saving) sliders.get('goal').el.insertAdjacentHTML('afterend', `<div class="goal-options" id="goalOptions" data-fold hidden><div>
+    <span class="goal-ask" id="goalAsk">מה לחשב לפי היעד?</span>
+    <div class="inv-chips" role="group" aria-labelledby="goalAsk">${SOLVE_CHOICES.map(([id, label]) => `<button type="button" class="inv-chip" data-solve="${id}">${label}</button>`).join('')}</div>
+    <p class="goal-feedback" id="goalFeedback" role="status"></p></div></div>`);
+  if (key === 'budget') sliders.get('savings').el.insertAdjacentHTML('beforeend', '<button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button>');
+  if (saving) buildPlannedSliders();
 }
-
-// ── Goal lock (נעילת יעד): with the goal fixed, the monthly deposit is solved from the same future-value formula ──
-const GOAL_CALCS = ['savings', 'index'];
-const goalLocked = key => GOAL_CALCS.includes(key) && !!store.goalLocks?.[key];
-
-function readForm(key) {
-  const out = {};
-  for (const f of CALCS[key].fields) {
-    const v = parseFloat($('calcForm').elements[f[0]].value);
-    out[f[0]] = Number.isFinite(v) ? v : values[key][f[0]];
+// Everything the sliders show, from the state.
+function syncForm(smooth) {
+  const plan = planOf(store, current), pinned = pinnedOf(store, current);
+  for (const f of CALCS[current].fields) {
+    const id = f[0], s = sliders.get(id), top = topOf(current, f);
+    s.setMax(Math.min(scaleOf(current, f).hi, top), top);
+    s.set(values[current][id], { smooth });
+    s.setDefault(Math.min(defaultOf(current, f), top), customDefault(current, id) !== null);
+    if (GOAL_CALCS.includes(current)) s.setState(plan.locked && id === plan.solve ? 'computed' : pinned.includes(id) || (plan.locked && id === 'goal') ? 'locked' : 'free');
   }
-  return out;
+  const locks = pinned.length + (plan.locked ? 1 : 0);
+  $('unlockBtn').hidden = !locks;
+  $('unlockBtn').textContent = `שחרור כל הנעילות (${locks})`;
+  if (!GOAL_CALCS.includes(current)) return;
+  $('goalOptions').hidden = !plan.locked;
+  $('goalOptions').querySelectorAll('[data-solve]').forEach(b => { b.disabled = pinned.includes(b.dataset.solve); b.setAttribute('aria-pressed', String(b.dataset.solve === plan.solve)); });
 }
+
+// ── Locks: a value held still, or the goal held and one value solved for it (goal-lock.js) ──
+const goalLocked = key => planOf(store, key).locked;
+const feeOf = key => (key === 'index' ? values.index.fees : 0);
+function applyGoal() {
+  const plan = planOf(store, current);
+  if (!plan.locked) return;
+  const r = solveGoal({ fields: CALCS[current].fields, values: values[current], solve: plan.solve, pinned: pinnedOf(store, current), events: eventsOf(current), fee: feeOf(current) });
+  if (r.field && r.field !== plan.solve) patchTab('goalPlans', current, { ...plan, solve: r.field });
+  if (r.field) values[current] = { ...values[current], [r.field]: r.value };
+  const note = $('goalFeedback');
+  note.textContent = r.message;
+  note.dataset.tone = r.reached ? 'good' : 'warn';
+}
+const manualsOf = key => Object.fromEntries(SOLVE_CHOICES.map(([id]) => [id, values[key][id]]));
+function toggleGoal() {
+  const plan = planOf(store, current), locked = !plan.locked;
+  pushUndo();
+  patchTab('goalManuals', current, locked ? manualsOf(current) : null);
+  patchTab('goalPlans', current, { ...plan, locked });
+  render({ smooth: true });
+}
+function togglePin(id) {
+  const pinned = pinnedOf(store, current);
+  pushUndo();
+  patchTab('goalPinned', current, pinned.includes(id) ? pinned.filter(x => x !== id) : [...pinned, id]);
+  render({ smooth: true });
+}
+$('unlockBtn').addEventListener('click', () => {
+  pushUndo();
+  patchTab('goalPinned', current, []);
+  patchTab('goalManuals', current, null);
+  patchTab('goalPlans', current, { ...planOf(store, current), locked: false });
+  render();
+});
+// Another value is solved: the one solved until now goes back to what it was.
+$('calcForm').addEventListener('click', e => {
+  const b = e.target.closest('[data-solve]');
+  if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const plan = planOf(store, current), before = store.goalManuals?.[current]?.[plan.solve];
+  pushUndo();
+  if (Number.isFinite(before)) values[current] = { ...values[current], [plan.solve]: before };
+  patchTab('goalPlans', current, { ...plan, solve: b.dataset.solve });
+  render({ smooth: true });
+});
+$('calcForm').addEventListener('submit', e => e.preventDefault());
+// The value now becomes the default; asked again at that same value, the original default returns.
+function keepDefault(id) {
+  const f = CALCS[current].fields.find(x => x[0] === id), v = values[current][id];
+  const { [id]: was, ...rest } = store.resetPoints?.[current] || {};
+  patchTab('resetPoints', current, was === v || v === f[5] ? rest : { ...rest, [id]: v });
+  persist();
+  syncForm();
+}
+function changeValue(id, v, how) {
+  const f = CALCS[current].fields.find(x => x[0] === id), next = { ...values[current], [id]: clamp(v, f[2], topOf(current, f)) };
+  if (current === 'mortgage') next.equity = Math.min(next.equity, next.price);
+  pushUndo(id, how);
+  values[current] = next;
+  if (goalLocked(current) && store.goalManuals?.[current]) patchTab('goalManuals', current, { ...store.goalManuals[current], [id]: next[id] });
+  if (how === 'drag' || how === 'key') { sliders.get(id).set(next[id]); renderSoon(); } else render({ smooth: true });
+}
+let renderFrame = 0;
+function renderSoon() { if (!renderFrame) renderFrame = requestAnimationFrame(() => { renderFrame = 0; render({ soon: true }); }); }
 
 // ── Undo (ביטול פעולה אחרונה): each change of a calculator's inputs is one step, up to 50 ──
 const undoStack = [];
 const undoBtn = $('undoBtn');
+const LOCK_PARTS = ['goalPlans', 'goalPinned', 'goalManuals'];
+// One drag, or a quick run of arrow presses on one slider, is one step.
+let openStep = null;
+function endStep() { if (openStep) openStep.until = performance.now(); }
+function pushUndo(id = '', how = '') {
+  const now = performance.now(), tag = current + '.' + id;
+  const same = id && openStep?.tag === tag && now < openStep.until;
+  if (!same) {
+    undoStack.push({ key: current, before: { ...values[current] }, locks: LOCK_PARTS.map(p => store[p]?.[current]) });
+    if (undoStack.length > 50) undoStack.shift();
+    updateUndo();
+  }
+  openStep = { tag, until: how === 'drag' ? Infinity : how === 'key' ? now + 700 : 0 };
+}
 function undo() {
   const step = undoStack.pop();
   if (!step) return;
+  openStep = null;
   values[step.key] = step.before;
+  step.locks?.forEach((v, i) => patchTab(LOCK_PARTS[i], step.key, v));
   persist();
-  if (step.key === current) { buildForm(current); render(); }
+  if (step.key === current) render({ smooth: true });
   updateUndo();
   $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
@@ -147,25 +241,18 @@ $('excelBtn').addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   // On the budget screen its own undo handles Ctrl+Z (budget-view.js), so the calculators' undo stays put.
   if (!$('budgetsView').hidden) return;
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !document.activeElement?.matches('textarea, input:not([type=range])')) {
     e.preventDefault(); undo();
   }
 });
 
-function render() {
+// smooth: the sliders glide to their new values (a reset, an undo, a typed value); soon: a slider is moving.
+function render({ smooth = false, soon = false } = {}) {
   const c = CALCS[current];
-  const s = readForm(current);
-  if (goalLocked(current)) {
-    s.monthly = solveMonthly(s, s.rate, current === 'index' ? s.fees : 0);
-    $('calcForm').elements.monthly.value = s.monthly;
-  }
-  if (JSON.stringify(s) !== JSON.stringify(values[current])) {
-    undoStack.push({ key: current, before: { ...values[current] } });
-    if (undoStack.length > 50) undoStack.shift();
-    updateUndo();
-  }
-  values[current] = s;
-  persist();
+  applyGoal();
+  const s = values[current];
+  syncForm(smooth);
+  if (soon) persistSoon(); else persist();
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
   renderNotes();
@@ -180,9 +267,7 @@ function render() {
     return;
   }
   $('formNote').textContent = '';
-  $('kpis').innerHTML = res.kpis.map(([label, v]) =>
-    `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
-  ).join('');
+  drawKpis(res.kpis);
   $('chartTitle').textContent = res.series ? 'לאורך זמן' : 'לאן הולך הכסף?';
   $('flowToggle').hidden = current !== 'budget';
   $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
@@ -206,8 +291,23 @@ function render() {
   }
 }
 
-// Balance per year as SVG. The scale starts at zero.
+// The result cards stay in place while their numbers change, so a slider can move without the cards being rebuilt.
+function drawKpis(kpis) {
+  const cards = [...$('kpis').querySelectorAll('.kpi')];
+  if (cards.length === kpis.length) {
+    kpis.forEach(([label, v], i) => { cards[i].children[0].textContent = label; cards[i].children[1].textContent = show(v); });
+    return;
+  }
+  $('kpis').innerHTML = kpis.map(([label, v]) =>
+    `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
+  ).join('');
+}
+
+// Balance per year as SVG. The scale starts at zero. With the same number of points the line bends to its new shape (CSS).
+let lastChart = null;
+new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(...lastChart); }).observe($('chart'));
 function drawChart(monthly, maxY) {
+  lastChart = [monthly, maxY];
   const box = $('chart');
   const w = box.clientWidth || 520, h = box.clientHeight || 260;
   const pad = { l: 56, r: 12, t: 12, b: 28 };
@@ -219,17 +319,25 @@ function drawChart(monthly, maxY) {
   const y = v => pad.t + (1 - v / top) * (h - pad.t - pad.b);
   const line = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   const area = `${line} L${x(points.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
-  const grid = [0, 0.25, 0.5, 0.75, 1].map(f => {
+  const marks = [0, 0.25, 0.5, 0.75, 1], text = f => fmt.format(Math.round(top * f / 1000)) + 'k';
+  const svg = box.querySelector('svg.balance');
+  if (svg?.getAttribute('viewBox') === `0 0 ${w} ${h}`) {
+    svg.querySelector('.chart-area').setAttribute('d', area);
+    svg.querySelector('.chart-line').setAttribute('d', line);
+    svg.querySelectorAll('text').forEach((t, i) => { t.textContent = text(marks[i]); });
+    return;
+  }
+  const grid = marks.map(f => {
     const yy = y(top * f).toFixed(1);
     return `<line x1="${pad.l}" x2="${w - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--chart-grid)"/>` +
-      `<text x="${pad.l - 8}" y="${yy}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${fmt.format(Math.round(top * f / 1000))}k</text>`;
+      `<text x="${pad.l - 8}" y="${yy}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
   }).join('');
-  box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף לאורך זמן">
+  box.innerHTML = `<svg class="balance" viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף לאורך זמן">
     <defs><linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="var(--accent)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
     </linearGradient></defs>
-    ${grid}<path d="${area}" fill="url(#fillG)"/>
-    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${grid}<path class="chart-area" d="${area}" fill="url(#fillG)"/>
+    <path class="chart-line" d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
   </svg>`;
 }
 
@@ -240,7 +348,7 @@ const eventsOf = key => (GOAL_CALCS.includes(key) ? (store.events?.[key] || []) 
 const scenariosOf = key => (store.scenarios?.[key] || []);
 function renderScenarios() {
   const list = scenariosOf(current), c = CALCS[current];
-  const kpiLabels = (c.compute(readForm(current)) || { kpis: [] }).kpis.map(([label]) => label);
+  const kpiLabels = (c.compute(values[current]) || { kpis: [] }).kpis.map(([label]) => label);
   const rows = list.map(rec => {
     const r = c.compute(rec.values);
     const cells = kpiLabels.map((_, i) => `<td class="num">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
@@ -250,37 +358,60 @@ function renderScenarios() {
   $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+const rowKey = tr => tr.querySelector('[data-scenario-load]')?.dataset.scenarioLoad || '';
 $('scenarioSave').addEventListener('click', () => {
   const name = $('scenarioName').value.trim();
   if (!name) { $('scenarioMessage').textContent = 'יש להזין שם לתרחיש.'; return; }
   const list = scenariosOf(current);
   if (list.length >= MAX_SCENARIOS) { $('scenarioMessage').textContent = 'אפשר לשמור עד 12 תרחישים למחשבון.'; return; }
-  store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current] }}] };
+  store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current] },
+    lockState: GOAL_CALCS.includes(current) ? { ...planOf(store, current), pinned: pinnedOf(store, current), manuals: store.goalManuals?.[current] || null } : undefined }] };
   persist();
   $('scenarioName').value = '';
   $('scenarioMessage').textContent = 'התרחיש נשמר.';
-  renderScenarios();
+  rearrange($('scenarioBody'), renderScenarios, rowKey);
 });
 $('scenarioBody').addEventListener('click', e => {
   const load = e.target.closest('[data-scenario-load]'), del = e.target.closest('[data-scenario-delete]');
   if (load) {
     const rec = scenariosOf(current).find(r => r.id === load.dataset.scenarioLoad);
     if (!rec) return;
-    undoStack.push({ key: current, before: { ...values[current] } }); updateUndo();
+    pushUndo();
     values[current] = { ...defaultsOf(CALCS[current]), ...rec.values };
-    persist(); buildForm(current); render();
+    // The scenario's own locks, or none: a lock left on from before would change its numbers.
+    if (GOAL_CALCS.includes(current)) {
+      const l = rec.lockState || {};
+      patchTab('goalPlans', current, { locked: l.locked === true, solve: l.solve || 'monthly' });
+      patchTab('goalPinned', current, Array.isArray(l.pinned) ? l.pinned : []);
+      patchTab('goalManuals', current, l.manuals || null);
+    }
+    render({ smooth: true });
     $('scenarioMessage').textContent = 'התרחיש נטען.';
   } else if (del) {
     store.scenarios = { ...(store.scenarios || {}), [current]: scenariosOf(current).filter(r => r.id !== del.dataset.scenarioDelete) };
-    persist(); renderScenarios();
+    persist(); rearrange($('scenarioBody'), renderScenarios, rowKey);
   }
 });
 
 // ── Planned deposits: a list of dated changes, fed into the same futureValue as the chart ──
+// Their year, month and amount are set on sliders too.
+const planned = {};
+function buildPlannedSliders() {
+  const years = Math.max(1, Math.ceil(values[current].years));
+  const make = (id, label, unit, min, max, hi, step, value) => createSliderField({ id, label, unit, min, max, scale: { lo: min, hi, step }, value },
+    { change: (v, how) => planned[id].set(how === 'type' ? Math.round(v) : v, { smooth: how === 'type' }) });
+  planned.plannedYear = make('plannedYear', 'שנה בחיסכון', 'שנה', 1, years, years, 1, 1);
+  planned.plannedMonth = make('plannedMonth', 'חודש בשנה', 'חודש', 1, 12, 12, 1, 1);
+  planned.plannedAmount = make('plannedAmount', 'סכום', '₪', 0, 10000000, 50000, 250, 3000);
+  $('plannedSliders').replaceChildren(...Object.values(planned).map(s => s.el));
+}
 function renderPlanned() {
   const on = GOAL_CALCS.includes(current);
   $('planned').hidden = !on;
   if (!on) return;
+  const years = Math.max(1, Math.ceil(values[current].years));
+  if (planned.plannedYear.value > years) planned.plannedYear.set(years);
+  planned.plannedYear.setMax(years);
   const list = eventsOf(current);
   const label = e => {
     const y = Math.floor((e.month - 1) / 12) + 1, m = ((e.month - 1) % 12) + 1;
@@ -292,14 +423,14 @@ function renderPlanned() {
     : '<li class="note">אין שינויים מתוכננים.</li>';
 }
 $('plannedAdd').addEventListener('click', () => {
-  const year = Number($('plannedYear').value), month = Number($('plannedMonth').value), amount = Number($('plannedAmount').value);
+  const year = planned.plannedYear.value, month = planned.plannedMonth.value, amount = planned.plannedAmount.value;
   const years = values[current].years;
-  if (!Number.isInteger(year) || year < 1 || year > years) { $('plannedError').textContent = 'השנה חייבת להיות בתוך משך החיסכון.'; return; }
+  if (!Number.isInteger(year) || year < 1 || (year - 1) * 12 + month > Math.round(years * 12)) { $('plannedError').textContent = 'השנה חייבת להיות בתוך משך החיסכון.'; return; }
   if (!Number.isInteger(month) || month < 1 || month > 12) { $('plannedError').textContent = 'החודש חייב להיות בין 1 ל-12.'; return; }
   if (!Number.isFinite(amount) || amount < 0) { $('plannedError').textContent = 'הסכום חייב להיות מספר חיובי.'; return; }
   store.events = { ...(store.events || {}), [current]: [...eventsOf(current), { month: (year - 1) * 12 + month, type: $('plannedKind').value, amount }] };
   $('plannedError').textContent = '';
-  persist(); renderPlanned(); render();
+  rearrange($('plannedList'), () => render({ smooth: true }));
 });
 $('plannedList').addEventListener('click', e => {
   const b = e.target.closest('[data-planned-delete]');
@@ -307,21 +438,18 @@ $('plannedList').addEventListener('click', e => {
   const sorted = eventsOf(current).slice().sort((a, b2) => a.month - b2.month);
   sorted.splice(Number(b.dataset.plannedDelete), 1);
   store.events = { ...(store.events || {}), [current]: sorted };
-  persist(); renderPlanned(); render();
+  rearrange($('plannedList'), () => render({ smooth: true }));
 });
 
-// ── Lock and reset: the goal lock per calculator (savings, index), and back to the calculator's defaults ──
-$('lockGoal').addEventListener('change', e => {
-  store.goalLocks = { ...(store.goalLocks || {}), [current]: e.target.checked };
-  persist();
-  buildForm(current);
-  render();
-});
+// Reset: every free value glides to its default. Locked values and planned deposits stay, as in the old site.
 $('resetBtn').addEventListener('click', () => {
-  if (!confirm('לאפס את נתוני המחשבון לברירות המחדל?')) return;
-  undoStack.push({ key: current, before: { ...values[current] } }); updateUndo();
-  values[current] = defaultsOf(CALCS[current]);
-  persist(); buildForm(current); render();
+  const plan = planOf(store, current), pinned = pinnedOf(store, current), next = { ...values[current] };
+  for (const f of CALCS[current].fields) if (!pinned.includes(f[0]) && !(plan.locked && (f[0] === 'goal' || f[0] === plan.solve))) next[f[0]] = defaultOf(current, f);
+  if (current === 'mortgage') next.equity = Math.min(next.equity, next.price);
+  pushUndo();
+  values[current] = next;
+  if (plan.locked) patchTab('goalManuals', current, { ...manualsOf(current), [plan.solve]: store.goalManuals?.[current]?.[plan.solve] });
+  render({ smooth: true });
   $('saveStatus').textContent = 'המחשבון אופס. אפשר לבטל בכפתור ביטול.';
 });
 
@@ -366,6 +494,11 @@ document.querySelectorAll('[data-notes-mode]').forEach(b => b.addEventListener('
 // Horizontal bars for a list of [label, value] pairs. Widths are relative to the largest value.
 function drawBars(items) {
   const top = Math.max(1, ...items.map(([, v]) => Math.abs(v)));
+  const fills = $('chart').querySelectorAll('.bar-fill');
+  if (fills.length === items.length) {
+    items.forEach(([, v], i) => { fills[i].style.width = (100 * Math.abs(v) / top).toFixed(1) + '%'; $('chart').querySelectorAll('.bar-value')[i].textContent = money(v); });
+    return;
+  }
   $('chart').innerHTML = `<div class="bars">${items.map(([label, v]) =>
     `<div class="bar-row"><span class="bar-label">${label}</span><span class="bar-track"><span class="bar-fill" style="width:${(100 * Math.abs(v) / top).toFixed(1)}%"></span></span><span class="bar-value">${money(v)}</span></div>`
   ).join('')}</div>`;
@@ -384,9 +517,8 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
   e.preventDefault();
   go('#' + a.dataset.calc);
 }));
-$('calcForm').addEventListener('input', render);
 $('flowToggle').addEventListener('click', () => { store.budgetFlowMode = store.budgetFlowMode !== true; render(); });
-window.addEventListener('resize', render);
+window.addEventListener('resize', () => { if (!$('calcView').hidden) render(); });
 
 // ── Areas, as in the old site (98-area-shell.js): the calculators, investments (six screens) and budget management
 // (seven screens). One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
@@ -416,6 +548,7 @@ function markMenu(area, key) {
     const on = area === 'calc' ? a.dataset.calc === key : a.dataset.view === area && a.dataset.sub === key;
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  spines.update();
 }
 function route() {
   const [head, sub] = (location.hash || '').slice(1).split('/');
@@ -436,21 +569,22 @@ function route() {
   }
 }
 function go(hash) {
-  if (location.hash !== hash) history.replaceState(null, '', hash);
-  route();
+  if (location.hash === hash) { route(); return; }
+  history.replaceState(null, '', hash);
+  pageTransition($('main'), route);
 }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
 }));
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => pageTransition($('main'), route));
 // No address: the area the old site was last on.
 if (!location.hash) {
   const shell = readShell();
   if (shell.area === 'invest') history.replaceState(null, '', '#portfolio');
   else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
 }
-route();
+pageTransition($('main'), route, { first: true });
 backupReminder();
 
 // ── Backup and restore (same file format as the old app) ──
@@ -477,7 +611,7 @@ $('restoreFile').addEventListener('change', async e => {
     const { version, values: incoming, ...rest } = mergeRestore(store, data);
     const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
     for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
-    store = buildData({}, rest);
+    store = adoptGoalLocks(buildData({}, rest));
     persist();
     undoStack.length = 0; updateUndo();
     openCalc(current);
@@ -512,10 +646,11 @@ function saveAlloc(items, syncBudget) {
   if (syncBudget && Math.abs(values.budget.savings - total) >= 0.005) {
     undoStack.push({ key: 'budget', before: { ...values.budget } });
     if (undoStack.length > 50) undoStack.shift();
+    openStep = null;
     updateUndo();
     values.budget = { ...values.budget, savings: total };
     persist();
-    if (current === 'budget') { buildForm('budget'); render(); }
+    if (current === 'budget') render({ smooth: true });
   } else persist();
 }
 function renderAllocSummary(items) {
@@ -544,6 +679,7 @@ function renderAlloc() {
       </div>
     </div>`;
   }).join('') || '<p class="note">לא הוגדרו יעדים. הוסף יעד והזן את סכום החיסכון החודשי שלו.</p>';
+  $('allocList').querySelectorAll('[type=range]').forEach(r => paintRange(r));
   $('allocAdd').disabled = items.length >= ALLOC.MAX_GOALS;
 }
 // An amount typed or slid: held to what is free for that goal, saved, and the other goals' limits follow.
@@ -559,10 +695,11 @@ function setAllocAmount(id, value) {
   }
   for (const x of items) {
     const max = String(ALLOC.remaining(items, x.id, ALLOC_LIMIT));
-    document.querySelectorAll(`[data-alloc-amount="${x.id}"], [data-alloc-slider="${x.id}"]`).forEach(el => { el.max = max; });
+    document.querySelectorAll(`[data-alloc-amount="${x.id}"], [data-alloc-slider="${x.id}"]`).forEach(el => { el.max = max; if (el.type === 'range') paintRange(el); });
   }
   renderAllocSummary(items);
 }
+const allocKey = el => el.dataset.allocRow || '';
 function openAlloc(open) {
   if (open) {
     allocOpener = document.activeElement;
@@ -581,17 +718,17 @@ document.addEventListener('click', e => {
     const r = ALLOC.add(allocItems());
     if (r.error) return;
     saveAlloc(r.items, false);
-    renderAlloc();
+    rearrange($('allocList'), renderAlloc, allocKey);
     $('allocList').querySelector('.alloc-row:last-child [data-alloc-name]')?.focus();
     return;
   }
   if (e.target.closest('#allocReset')) {
     if (!confirm('למחוק את כל יעדי החיסכון ולאפס את החיסכון הראשי לאפס?')) return;
     saveAlloc([], true);
-    return renderAlloc();
+    return rearrange($('allocList'), renderAlloc, allocKey);
   }
   const rm = e.target.closest('[data-alloc-remove]');
-  if (rm) { saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove)), true); renderAlloc(); }
+  if (rm) { saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove)), true); rearrange($('allocList'), renderAlloc, allocKey); }
 });
 document.addEventListener('input', e => {
   const n = e.target.closest('[data-alloc-name]');

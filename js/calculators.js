@@ -35,9 +35,9 @@ export const CALCS = {
       ['rate', 'תשואה שנתית', 0, 12, 0.25, 3.5, '%'],
       ['goal', 'יעד החיסכון', 1000, 50000000, 25000, 500000, '₪'],
     ],
-    compute(s) {
+    compute(s, events = []) {
       if (s.years <= 0) return null;
-      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years }, s.rate, 0, [], s.goal);
+      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years }, s.rate, 0, events, s.goal);
       return {
         kpis: [['שווי בסוף התקופה', r.value], ['סך הפקדות', r.contributed], ['רווח', r.value - r.contributed],
           ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
@@ -57,9 +57,9 @@ export const CALCS = {
       ['fees', 'דמי ניהול שנתיים', 0, 2, 0.05, 0.2, '%'],
       ['inflation', 'אינפלציה שנתית', 0, 6, 0.25, 2.5, '%'],
     ],
-    compute(s) {
+    compute(s, events = []) {
       if (s.years <= 0) return null;
-      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years, inflation: s.inflation }, s.rate, s.fees, [], s.goal);
+      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years, inflation: s.inflation }, s.rate, s.fees, events, s.goal);
       const gain = r.value - r.contributed;
       const real = r.value / Math.pow(1 + s.inflation / 100, s.years);
       return {

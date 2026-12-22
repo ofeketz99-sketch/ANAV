@@ -111,7 +111,7 @@ undoBtn.addEventListener('click', undo);
 $('printBtn').addEventListener('click', () => window.print());
 $('excelBtn').addEventListener('click', () => {
   try {
-    const bytes = exportWorkbook(store, CALCS, values, (key, v) => CALCS[key].compute(v));
+    const bytes = exportWorkbook(store, CALCS, values, (key, v) => CALCS[key].compute(v, eventsOf(key)));
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a');
     link.href = url;
@@ -147,7 +147,8 @@ function render() {
   $('pageSub').textContent = c.subtitle;
   renderNotes();
   renderScenarios();
-  const res = c.compute(s);
+  renderPlanned();
+  const res = c.compute(s, eventsOf(current));
   if (!res) {
     $('formNote').textContent = 'בדוק את הנתונים: הערכים חייבים להיות חיוביים ומתאימים לטווח.';
     $('kpis').innerHTML = '';
@@ -206,6 +207,8 @@ function drawChart(monthly, maxY) {
 
 // ── Scenarios (תרחישים): saved inputs per calculator, compared on their results. Same shape as the old app. ──
 const MAX_SCENARIOS = 12;
+// Planned deposits (שינויים עתידיים בהפקדות) per calculator: [{ month, type: 'monthly'|'once', amount }], month 1 = first month.
+const eventsOf = key => (GOAL_CALCS.includes(key) ? (store.events?.[key] || []) : []);
 const scenariosOf = key => (store.scenarios?.[key] || []);
 function renderScenarios() {
   const list = scenariosOf(current), c = CALCS[current];
@@ -243,6 +246,40 @@ $('scenarioBody').addEventListener('click', e => {
     store.scenarios = { ...(store.scenarios || {}), [current]: scenariosOf(current).filter(r => r.id !== del.dataset.scenarioDelete) };
     persist(); renderScenarios();
   }
+});
+
+// ── Planned deposits: a list of dated changes, fed into the same futureValue as the chart ──
+function renderPlanned() {
+  const on = GOAL_CALCS.includes(current);
+  $('planned').hidden = !on;
+  if (!on) return;
+  const list = eventsOf(current);
+  const label = e => {
+    const y = Math.floor((e.month - 1) / 12) + 1, m = ((e.month - 1) % 12) + 1;
+    return `${e.type === 'monthly' ? 'הפקדה חודשית חדשה' : 'הפקדה חד־פעמית'}: ${money(e.amount)} · שנה ${y}, חודש ${m}`;
+  };
+  $('plannedList').innerHTML = list.length
+    ? list.slice().sort((a, b) => a.month - b.month).map((e, i) =>
+        `<li>${escapeHtml(label(e))} <button type="button" class="subtle" data-planned-delete="${i}">מחק</button></li>`).join('')
+    : '<li class="note">אין שינויים מתוכננים.</li>';
+}
+$('plannedAdd').addEventListener('click', () => {
+  const year = Number($('plannedYear').value), month = Number($('plannedMonth').value), amount = Number($('plannedAmount').value);
+  const years = values[current].years;
+  if (!Number.isInteger(year) || year < 1 || year > years) { $('plannedError').textContent = 'השנה חייבת להיות בתוך משך החיסכון.'; return; }
+  if (!Number.isInteger(month) || month < 1 || month > 12) { $('plannedError').textContent = 'החודש חייב להיות בין 1 ל-12.'; return; }
+  if (!Number.isFinite(amount) || amount < 0) { $('plannedError').textContent = 'הסכום חייב להיות מספר חיובי.'; return; }
+  store.events = { ...(store.events || {}), [current]: [...eventsOf(current), { month: (year - 1) * 12 + month, type: $('plannedKind').value, amount }] };
+  $('plannedError').textContent = '';
+  persist(); renderPlanned(); render();
+});
+$('plannedList').addEventListener('click', e => {
+  const b = e.target.closest('[data-planned-delete]');
+  if (!b) return;
+  const sorted = eventsOf(current).slice().sort((a, b2) => a.month - b2.month);
+  sorted.splice(Number(b.dataset.plannedDelete), 1);
+  store.events = { ...(store.events || {}), [current]: sorted };
+  persist(); renderPlanned(); render();
 });
 
 // ── Lock and reset: the goal lock per calculator (savings, index), and back to the calculator's defaults ──

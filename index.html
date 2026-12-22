@@ -65,6 +65,22 @@
         </section>
       </div>
 
+      <section class="card" id="planned" aria-labelledby="plannedTitle" hidden>
+        <h2 id="plannedTitle">שינויים עתידיים בהפקדות</h2>
+        <p class="sub">הפקדה חודשית חדשה מחליפה את הקודמת מאותו חודש והלאה. הפקדה חד־פעמית מתווספת באותו חודש.</p>
+        <div class="planned-add">
+          <select id="plannedKind" aria-label="סוג השינוי"><option value="monthly">שינוי הפקדה חודשית</option><option value="once">הפקדה חד־פעמית</option></select>
+          <input id="plannedYear" type="number" min="1" max="80" value="1" aria-label="שנה בחיסכון" />
+          <span>שנה</span>
+          <input id="plannedMonth" type="number" min="1" max="12" value="1" aria-label="חודש בשנה" />
+          <span>חודש</span>
+          <input id="plannedAmount" type="number" min="0" max="10000000" step="250" value="3000" aria-label="סכום (₪)" />
+          <button type="button" id="plannedAdd" class="btn-ghost">הוסף שינוי</button>
+        </div>
+        <p class="note" id="plannedError" role="alert"></p>
+        <ul class="planned-list" id="plannedList"></ul>
+      </section>
+
       <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
         <h2 id="scenariosTitle">תרחישים</h2>
         <p class="sub">שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.</p>

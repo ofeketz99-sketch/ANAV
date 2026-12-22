@@ -6,7 +6,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const motionOff = () => reduced.matches || document.hidden;
 
 // ── The chosen transition: random by default ──
-export const KINDS = { random: 'אקראי', slide: 'החלקה לצד', depth: 'צלילה לעומק', morph: 'שינוי צורה', wipe: 'קו סורק', cascade: 'מפל', flip: 'היפוך כרטיסים', scatter: 'פיזור מהמרכז', gather: 'איסוף לנקודה', sequence: 'אחד אחד', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
+export const KINDS = { random: 'אקראי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', sequence: 'אחד אחד', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
 const KIND_KEY = 'anav.transition';
 export function getKind() {
   try { const k = localStorage.getItem(KIND_KEY); return Object.hasOwn(KINDS, k) ? k : 'random'; } catch (_) { return 'random'; }
@@ -35,6 +35,8 @@ const ease = {
   in: t => t ** 2.6,
   inOut: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
   out: t => 1 - (1 - t) ** 3.4,
+  // A fall that ends with one small bounce.
+  drop: t => (t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.035 * Math.sin(Math.PI * (t - 0.7) / 0.3)),
   back: t => 1 + 2.3 * (t - 1) ** 3 + 1.3 * (t - 1) ** 2,
 };
 const REST = { x: 0, y: 0, s: 1, r: 0 };
@@ -42,7 +44,7 @@ const REST = { x: 0, y: 0, s: 1, r: 0 };
 function fly(el, from, to, { dur, delay = 0, easing = ease.out, bend = 0, opacity = () => 1, fill = 'backwards' }) {
   const a = { ...REST, ...from }, b = { ...REST, ...to };
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-  const steps = 16;
+  const steps = easing === ease.drop ? 40 : 16;
   const frames = Array.from({ length: steps + 1 }, (_, i) => {
     const t = i / steps, e = easing(t), arc = bend * Math.sin(Math.PI * Math.min(1, e)), mix = k => a[k] + (b[k] - a[k]) * e;
     return {
@@ -53,10 +55,16 @@ function fly(el, from, to, { dur, delay = 0, easing = ease.out, bend = 0, opacit
   return el.animate(frames, { duration: dur, delay, fill });
 }
 const appear = t => t * 3;
-const vanishLate = t => (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45);
+// What is written in a box melts into a blur and comes out of one, so the box itself can change its shape under it.
+const BLUR = 'blur(16px)', SHARP = 'blur(0px)';
+const insides = el => (el.matches('.card') ? [...el.children].filter(c => c.getClientRects().length) : [el]);
+const melt = (el, { dur, delay = 0 }) => insides(el).forEach(c => c.animate(
+  [{ filter: SHARP, ...(c !== el && { opacity: 1 }) }, { filter: BLUR, ...(c !== el && { opacity: 0 }) }], { duration: dur, delay, easing: 'ease-in', fill: 'both' }));
+const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => c.animate(
+  [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
-const CONTAINERS = '#calcView, #portfolioView, #budgetsView, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budCardsPanel, #budLabelsPanel, #budInsightsPanel, #budInsights';
+const CONTAINERS = '#calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budCardsPanel, #budLabelsPanel, #budInsightsPanel, #budInsights';
 const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr';
 const onScreen = r => r.bottom > 0 && r.top < innerHeight;
 const centre = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -98,14 +106,7 @@ function partsOf({ el }) {
   if (!el.matches('.card') || el.matches('.kpi')) return [];
   return [...el.querySelectorAll(PARTS)].filter(p => { const r = p.getBoundingClientRect(); return r.width && onScreen(r); }).slice(0, 26);
 }
-// The objects of a box drift apart as it leaves, and settle one after another as it arrives.
-// Table rows only fade and shrink: they sit in a scroller.
-function partsOut(unit, delay, dur) {
-  for (const p of partsOf(unit)) {
-    const to = p.matches('tr') ? { s: 0.96 } : { x: rand(-70, 70), y: rand(-50, 50), r: rand(-10, 10), s: rand(0.6, 0.9) };
-    fly(p, {}, to, { dur, delay: delay + rand(0, 80), easing: ease.in, opacity: t => 1 - t * 0.9, fill: 'both' });
-  }
-}
+// The objects of a box settle one after another as it arrives. Table rows only fade and shrink: they sit in a scroller.
 function partsIn(unit, delay) {
   const parts = partsOf(unit), order = shuffle(parts.map((_, i) => i));
   return parts.map((p, i) => {
@@ -137,14 +138,15 @@ function spark(layer, at, origin, delay, dur) {
 
 // How each kind leaves. Returns the moment (ms) the screen is clear.
 const LEAVE = {
-  scatter(ghosts, { stage }) {
+  // Every box falls off the screen at its own moment and its own speed; then the page stays empty for a breath.
+  cascade(ghosts) {
+    let last = 0;
     for (const g of ghosts) {
-      const c = centre(g.rect), d = rand(0, 130);
-      const to = { x: rand(stage.left, stage.right) - c.x, y: rand(stage.top, stage.bottom) - c.y, r: rand(-26, 26), s: rand(0.2, 0.45) };
-      fly(g.el, {}, to, { dur: 430, delay: d, easing: ease.inOut, bend: rand(-120, 120), opacity: vanishLate, fill: 'both' });
-      partsOut(g, d, 380);
+      const delay = rand(0, 260), dur = rand(380, 640);
+      last = Math.max(last, delay + dur);
+      fly(g.el, {}, { y: innerHeight - g.rect.top + 60, r: rand(-9, 9) }, { dur, delay, easing: t => t ** 2.2, fill: 'both' });
     }
-    return 520;
+    return last + 220;
   },
   gather(ghosts, { from }) {
     for (const g of ghosts) {
@@ -161,7 +163,7 @@ const LEAVE = {
 };
 // How each kind arrives, one box at a time.
 const ARRIVE = {
-  scatter: (u, delay, { middle }) => { const c = centre(u.rect); return fly(u.el, { x: middle.x - c.x, y: middle.y - c.y, s: 0.06, r: rand(-22, 22) }, {}, { dur: 620, delay: delay + rand(0, 150), easing: ease.back, bend: rand(-60, 60), opacity: appear }); },
+  cascade: (u, delay) => fly(u.el, { y: -u.rect.bottom - 40, r: rand(-3, 3) }, {}, { dur: rand(620, 1050), delay: delay + rand(0, 480), easing: ease.drop }),
   gather: (u, delay, { to }) => { const c = centre(u.rect); return fly(u.el, { x: to.x - c.x, y: to.y - c.y, s: 0.03, r: rand(-30, 30) }, {}, { dur: 600, delay: delay + rand(0, 170), bend: rand(-130, 130), opacity: appear }); },
   sequence: (u, delay, { order, step }) => fly(u.el, { y: 22, s: 0.9 }, {}, { dur: 320, delay: delay + order.get(u) * step, easing: ease.back, opacity: t => t * 2 }),
 };
@@ -178,50 +180,22 @@ function pairUp(units, ghosts) {
   }
   return { pairs, left };
 }
-const byPlace = (a, b) => a.rect.top - b.rect.top || b.rect.right - a.rect.right;
 // Kinds where the old page and the new one move together. Each returns the animations of the new boxes.
 const TOGETHER = {
-  // Down the menu the page moves on (to the left, as one reads); up the menu it comes back.
-  slide(units, ghosts, { forward, box }) {
-    const d = (forward ? 1 : -1) * Math.min(420, box.width * 0.3), lag = r => 110 * Math.max(0, r.top - box.top) / innerHeight;
-    for (const g of ghosts) fly(g.el, {}, { x: d }, { dur: 360, delay: lag(g.rect), easing: ease.inOut, opacity: t => 1 - t * 1.25, fill: 'both' });
-    return units.map(u => fly(u.el, { x: -d }, {}, { dur: 560, delay: 120 + lag(u.rect), opacity: t => t * 1.8 }));
-  },
-  // One camera: the old page passes by, the new one comes up from behind it.
-  depth(units, ghosts, { middle }) {
-    const from = (r, k) => { const c = centre(r); return { x: (c.x - middle.x) * k, y: (c.y - middle.y) * k, s: 1 + k }; };
-    for (const g of ghosts) fly(g.el, {}, from(g.rect, 0.2), { dur: 400, easing: ease.inOut, opacity: t => 1 - t * 1.3, fill: 'both' });
-    return units.map(u => fly(u.el, from(u.rect, -0.14), {}, { dur: 600, delay: 130, opacity: t => t * 1.7 }));
-  },
   // Every box becomes the box that takes its place.
   morph(units, ghosts) {
     const { pairs, left } = pairUp(units, ghosts);
     const over = (a, b) => { const p = centre(a), q = centre(b); return `translate(${p.x - q.x}px, ${p.y - q.y}px) scale(${a.width / b.width}, ${a.height / b.height})`; };
-    const timing = { duration: 540, easing: 'cubic-bezier(.45, 0, .1, 1)' };
-    for (const g of left) fly(g.el, {}, { s: 0.94 }, { dur: 260, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' });
-    return units.map(u => {
+    const timing = { duration: 760, easing: 'cubic-bezier(.45, 0, .1, 1)' };
+    for (const g of left) { melt(g.el, { dur: 260 }); fly(g.el, {}, { s: 0.94 }, { dur: 340, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }); }
+    return units.flatMap(u => {
       const g = pairs.get(u);
-      if (!g) return fly(u.el, { s: 0.94 }, {}, { dur: 380, delay: 200, opacity: t => t * 1.5 });
-      g.el.animate([{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.6 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
-      return u.el.animate([{ transform: over(g.rect, u.rect), opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: 'none', opacity: 1 }], { ...timing, fill: 'backwards' });
+      if (!g) return [fly(u.el, { s: 0.94 }, {}, { dur: 420, delay: 300, opacity: t => t * 1.5 }), ...clearUp(u.el, { dur: 460, delay: 300 })];
+      melt(g.el, { dur: 270 });
+      g.el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.36 }, { opacity: 0, offset: 0.56 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
+      return [u.el.animate([{ transform: over(g.rect, u.rect), opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.48 }, { transform: 'none', opacity: 1 }], { ...timing, fill: 'backwards' }),
+        ...clearUp(u.el, { dur: 420, delay: 400 })];
     });
-  },
-  // A line of light crosses the page; behind it the page is already the new one.
-  wipe(units, ghosts, { box, layer, origin }) {
-    const all = 640, part = r => ({ delay: all * (box.right - r.right) / box.width, duration: all * r.width / box.width });
-    const beam = document.createElement('i');
-    beam.className = 'motion-beam';
-    beam.style.left = box.right - origin.left + 'px';
-    layer.append(beam);
-    beam.animate([{ transform: 'none', opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.9 }, { transform: `translateX(${-box.width}px)`, opacity: 0 }], { duration: all, fill: 'both' });
-    for (const g of ghosts) g.el.animate([{ clipPath: 'inset(-40px 0 -40px -40px)' }, { clipPath: 'inset(-40px 100% -40px -40px)' }], { ...part(g.rect), fill: 'both' });
-    return units.map(u => u.el.animate([{ clipPath: 'inset(-40px -40px -40px 100%)' }, { clipPath: 'inset(-40px -40px -40px 0)' }], { ...part(u.rect), fill: 'backwards' }));
-  },
-  // The old boxes fall away, the new ones drop into place from the top down.
-  cascade(units, ghosts) {
-    const lag = n => Math.min(55, 380 / Math.max(1, n));
-    [...ghosts].sort(byPlace).reverse().forEach((g, i) => fly(g.el, {}, { y: 150, r: rand(-3, 3) }, { dur: 300, delay: i * lag(ghosts.length) * 0.5, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
-    return [...units].sort(byPlace).map((u, i) => fly(u.el, { y: -90 }, {}, { dur: 520, delay: 220 + i * lag(units.length), opacity: t => t * 2 }));
   },
   // Cards turn over, from the menu's side outwards.
   flip(units, ghosts, { box }) {
@@ -244,7 +218,7 @@ reduced.addEventListener('change', finish);
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
  * `replay`: the same page again, to show what the chosen transition looks like. */
 export function pageTransition(root, apply, { first = false, replay = false } = {}) {
-  const kind = first ? 'scatter' : nextKind();
+  const kind = first ? 'sequence' : nextKind();
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
   if (motionOff() || kind === 'none') { finish(); apply(); toTop(); return; }
 
@@ -257,8 +231,7 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
   if (!leaving) { layer.className = 'motion-layer'; layer.setAttribute('aria-hidden', 'true'); layer.inert = true; document.body.append(layer); }
   const origin = layer.getBoundingClientRect();
   const view = () => [...root.children].find(v => !v.hidden);
-  const place = () => [...document.querySelectorAll('.tree-item')].findIndex(a => a.getAttribute('aria-current') === 'page');
-  const oldPlace = place(), oldView = view(), old = first || leaving ? [] : collect(root);
+  const oldView = view(), old = first || leaving ? [] : collect(root);
   const text = new Map(old.map(u => [u.el, u.el.textContent]));
   let ghosts = old.map(u => ghostOf(u, layer, origin));
 
@@ -282,40 +255,47 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
 
   const box = root.getBoundingClientRect();
   const stage = { left: box.left + 60, right: box.right - 60, top: Math.max(90, box.top), bottom: innerHeight - 60 };
-  const middle = { x: (box.left + box.right) / 2, y: (stage.top + stage.bottom) / 2 };
   const side = x => ({ x, y: rand(stage.top + 60, stage.bottom - 60) });
   const [from, to] = shuffle([side(stage.left), side(stage.right)]);
   const step = Math.min(65, 380 / Math.max(1, units.length));
-  const scene = { box, layer, origin, forward: place() >= oldPlace, stage, middle, from, to, step, order: new Map(shuffle(units).map((u, i) => [u, i])) };
+  const scene = { box, from, to, step, order: new Map(shuffle(units).map((u, i) => [u, i])) };
 
-  let clear = 0, end;
+  let clear = 0, end, charts = 320;
   const separate = !!ARRIVE[kind] || !!leaving;
   if (separate) {
     const arrive = ARRIVE[kind] || ARRIVE.sequence;
     clear = leaving ? run.enterAt - now : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
     if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 120, 520); spark(layer, to, origin, Math.max(0, clear - 160), 560); }
-    for (const u of units) entering.push(arrive(u, clear, scene), ...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 160)));
+    for (const u of units) {
+      entering.push(arrive(u, clear, scene));
+      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 160)));
+    }
     end = clear + 1000;
+    if (arrive === ARRIVE.cascade) charts = 600;
   } else if (TOGETHER[kind]) {
     entering.push(...TOGETHER[kind](units, ghosts, scene));
     end = 1000;
+    if (kind === 'morph') charts = 450;
   } else {
     // Each new box takes the place of the old box nearest to it, at its own random moment.
     const { pairs, left } = pairUp(units, ghosts);
-    const swapOut = (g, d) => (kind === 'pop'
-      ? fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 230, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.5 - t * 1.5, fill: 'both' })
-      : fly(g.el, {}, { s: 0.985, y: -6 }, { dur: 380, delay: d, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }));
+    const pop = kind === 'pop';
+    const swapOut = (g, d) => {
+      melt(g.el, { dur: pop ? 220 : 620, delay: d });
+      if (pop) fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 280, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.8 - t * 1.8, fill: 'both' });
+      else fly(g.el, {}, {}, { dur: 760, delay: d, opacity: t => 1.5 - t * 1.5, fill: 'both' });
+    };
     for (const u of units) {
-      const d = rand(0, 340);
+      const d = rand(0, pop ? 340 : 260);
       if (pairs.get(u)) swapOut(pairs.get(u), d);
-      entering.push(kind === 'pop'
-        ? fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 420, delay: d + 170, easing: ease.back, opacity: appear })
-        : fly(u.el, { s: 0.985, y: 8 }, {}, { dur: 460, delay: d + 90, opacity: t => t * 1.2 }));
+      if (pop) entering.push(fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 460, delay: d + 200, easing: ease.back, opacity: appear }), ...clearUp(u.el, { dur: 480, delay: d + 260 }));
+      else entering.push(fly(u.el, {}, {}, { dur: 700, delay: d + 420, opacity: t => t * 1.4 }), ...clearUp(u.el, { dur: 900, delay: d + 460 }));
     }
     for (const g of left) swapOut(g, rand(0, 260));
-    end = 950;
+    charts = pop ? 420 : 760;
+    end = 1100;
   }
-  entering.push(...drawCharts(root, clear + 320));
+  entering.push(...drawCharts(root, clear + charts));
   // The arrivals end by themselves; only the pictures of the old page are taken away. `run` stays, so that the next
   // transition can cancel an arrival still running on a slow computer before it measures the boxes.
   run = { layer, entering, enterAt: now + clear, separate, timer: setTimeout(() => layer.remove(), end) };
@@ -341,6 +321,63 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
     list.append(el);
     fly(el, {}, { s: 0.9, x: 40 }, { dur: 240, easing: ease.in, opacity: t => 1 - t, fill: 'both' }).finished.then(() => el.remove(), () => el.remove());
   }
+}
+
+// ── Magnetism: what is read or pressed leans towards a pointer near it, and springs back. The result cards, the buttons
+// and the menu's items; never a chart, a form's fields or a table. Things move by whole screen pixels only, without
+// turning or growing: anything else makes the browser smooth their text, which looked like a blur on every hover ──
+const PULL = [ // selector, reach outside the box (px), strongest pull (px)
+  ['.main .kpi:not(:has(input))', 60, 13],
+  ['.topbar .icon-btn, .main .btn-primary', 38, 10],
+  ['.main .btn-ghost:not(:disabled), .tree-item', 6, 5],
+];
+export function initMagnet() {
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const bodies = new Map(); // element → its spring
+  let mouse = null, dirty = false, frame = 0, last = 0;
+  const release = b => Object.assign(b, { tx: 0, ty: 0 });
+  function aim() {
+    const near = new Set();
+    for (const [selector, reach, pull] of PULL) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (el.closest('.motion-layer')) continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !onScreen(r)) continue;
+        const b = bodies.get(el) || { x: 0, y: 0, sx: 0, sy: 0 }, left = r.left - b.sx, top = r.top - b.sy;
+        const gap = Math.hypot(Math.max(left - mouse.x, 0, mouse.x - left - r.width), Math.max(top - mouse.y, 0, mouse.y - top - r.height));
+        if (gap > reach) continue;
+        const lean = (at, size) => Math.max(-1, Math.min(1, at / (size / 2))) * pull * (1 - gap / reach);
+        bodies.set(el, Object.assign(b, { tx: lean(mouse.x - left - r.width / 2, r.width), ty: lean(mouse.y - top - r.height / 2, r.height) }));
+        near.add(el);
+      }
+    }
+    for (const [el, b] of bodies) if (!near.has(el)) release(b);
+  }
+  function tick(now) {
+    const k = 1 - Math.exp(-Math.min(50, now - last) / 85), dpr = devicePixelRatio || 1, whole = v => Math.round(v * dpr) / dpr;
+    last = now;
+    if (dirty) { dirty = false; if (mouse && !motionOff()) aim(); else bodies.forEach(release); }
+    let busy = false;
+    for (const [el, b] of bodies) {
+      b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
+      const moving = Math.abs(b.tx - b.x) + Math.abs(b.ty - b.y) > 0.1;
+      if (!el.isConnected || (!moving && !b.tx && !b.ty)) { el.style.translate = ''; bodies.delete(el); continue; }
+      busy = busy || moving;
+      const sx = whole(b.x), sy = whole(b.y);
+      if (sx !== b.sx || sy !== b.sy) { b.sx = sx; b.sy = sy; el.style.translate = `${sx}px ${sy}px`; }
+    }
+    frame = busy || dirty ? requestAnimationFrame(tick) : 0;
+  }
+  const wake = () => { dirty = true; if (!frame) { last = performance.now() - 16; frame = requestAnimationFrame(tick); } };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' || motionOff()) return;
+    mouse = { x: e.clientX, y: e.clientY };
+    // A soft light in the card under the pointer (CSS, --lx and --ly).
+    const card = e.target.closest?.('.main .card');
+    if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--lx', Math.round(mouse.x - r.left) + 'px'); card.style.setProperty('--ly', Math.round(mouse.y - r.top) + 'px'); }
+    wake();
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { mouse = null; wake(); });
 }
 
 // ── The filled marker of a tab bar or a switch: one shape that slides to the chosen button ──

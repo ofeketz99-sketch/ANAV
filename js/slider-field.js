@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 const THUMB = 16; // of a plain range input
 const EDGE = 14;  // the room the curved edge needs inside the box
 const plain = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-export const withUnit = (v, unit) => (unit === '₪' ? '₪' + plain(v) : unit === '%' ? plain(v) + '%' : `${plain(v)} ${unit}`);
+export const withUnit = (v, unit) => (unit === '₪' || unit === '$' ? unit + plain(v) : unit === '%' ? plain(v) + '%' : `${plain(v)} ${unit}`);
 // Fills any range input up to its thumb.
 export function paintRange(el, value = Number(el.value)) {
   const min = Number(el.min), max = Number(el.max), f = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
@@ -18,7 +18,7 @@ export function paintRange(el, value = Number(el.value)) {
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/></svg>';
 
 /**
- * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal' }
+ * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', extra?: HTML shown beside the name }
  * on: { change(value, 'drag' | 'key' | 'type' | 'default'), settle?, keep?(), lock?() }
  */
 export function createSliderField(spec, on) {
@@ -35,9 +35,9 @@ export function createSliderField(spec, on) {
       <input type="range" id="range-${id}" min="0" max="${STEPS}" step="any" />
       <div class="slider-head" dir="rtl">
         <label for="range-${id}">${label}</label>
-        <span class="slider-tools">${spec.lock ? tool('tool-lock', LOCK + (spec.lock === 'goal' ? '<span></span>' : '')) : ''}${def === undefined ? '' : tool('tool-keep', icon('bookmark')) + tool('tool-back', icon('rotate-ccw'))}</span>
+        <span class="slider-tools">${spec.lock ? tool('tool-lock', LOCK + (spec.lock === 'goal' ? '<span></span>' : '')) : ''}${on.keep ? tool('tool-keep', icon('bookmark')) : ''}${def === undefined ? '' : tool('tool-back', icon('rotate-ccw'))}</span>${spec.extra || ''}
         <span class="slider-badge" aria-hidden="true"></span>
-        <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>
+        <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' || unit === 'R' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>
       </div>
     </div>`;
   const $ = s => el.querySelector(s);
@@ -215,6 +215,7 @@ export function createSliderField(spec, on) {
     setDefault(v, custom) {
       def = v;
       drawRest();
+      if (!keepBtn) return;
       const same = Math.abs(value - def) < 1e-9;
       keepBtn.classList.toggle('is-on', custom);
       keepBtn.disabled = same && !custom;

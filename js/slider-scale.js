@@ -9,6 +9,10 @@ const SLIDERS = {
     price: { lo: 800000, hi: 5000000, step: 50000 }, equity: { lo: 0, hi: 5000000, step: 25000 },
     rate: { lo: 1, hi: 10, step: 0.1 }, years: { lo: 5, hi: 30, step: 1 }, extra: { lo: 0, hi: 5000, step: 100 },
   },
+  position: {
+    account: { log: true }, risk: { log: true, step: 0.05 }, riskAmt: { log: true }, stop: { log: true, step: 0.05 }, tpPct: { log: true }, maxPosAmt: { log: true },
+    entry: { lo: 0.1, hi: 3000, log: true, sig: 3 }, stopPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 }, tpPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 },
+  },
   savings: { goal: { lo: 10000, hi: 10000000, step: 1000, log: true } },
 };
 export function scaleOf(calc, field) {
@@ -24,12 +28,12 @@ export function toPos({ lo, hi, log }, v) {
   const at = log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo);
   return STEPS * clamp(at, 0, 1);
 }
-// Round values only: multiples of the step, or two significant digits on a log slider.
-export function fromPos({ lo, hi, step, log }, pos) {
+// Round values only: multiples of the step, or two significant digits (`sig`) on a log slider.
+export function fromPos({ lo, hi, step, log, sig = 2 }, pos) {
   const at = clamp(pos / STEPS, 0, 1);
   if (at === 0 || at === 1) return at ? hi : lo;
   const v = log ? lo * (hi / lo) ** at : lo + (hi - lo) * at;
-  const grain = log ? Math.max(step, 10 ** (Math.floor(Math.log10(v)) - 1)) : step;
+  const grain = log ? Math.max(step, 10 ** (Math.floor(Math.log10(v)) - sig + 1)) : step;
   return clamp(tidy(Math.round(v / grain) * grain), lo, hi);
 }
 // One arrow press: the next round value in that direction (from 6.33 up by 0.25: 6.5).

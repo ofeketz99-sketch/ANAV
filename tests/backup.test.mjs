@@ -81,3 +81,15 @@ test('the old site keys are taken once, and never over data that is already here
   assert.deepEqual(out.portfolio, { mine: 1 });
   assert.equal(out.allocation, undefined);
 });
+
+test('a position keeps its choices that are not numbers when a file is restored', () => {
+  const fields = { position: CALCS.position.fields };
+  const out = clampValues({ position: { account: 5e9, market: 'TASE', fractional: true, stopBy: 'price', symbol: 'ABC' } }, fields);
+  assert.equal(out.position.account, 1000000);
+  assert.deepEqual([out.position.market, out.position.fractional, out.position.stopBy, out.position.symbol], ['TASE', true, 'price', 'ABC']);
+});
+test('a whole-site file brings the growth screen too', () => {
+  const growth = { version: 1, p: { start: 5000 }, favs: [] };
+  const data = parseBackup(JSON.stringify({ format: 'anav-site-backup', version: 1, calculators: calcPart, extras: { prefs: { 'anav.growth.v1': growth } } }));
+  assert.deepEqual(data.growth, growth);
+});

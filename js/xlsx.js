@@ -92,7 +92,7 @@ export function exportWorkbook(store, CALCS, values, compute) {
   for (const [key, c] of Object.entries(CALCS)) {
     const v = values[key] || {};
     const rows = [[c.title], ['נתון', 'ערך', 'יחידה']];
-    for (const [name, label, , , , , unit] of c.fields) rows.push([label, v[name], unit]);
+    for (const [name, label, , , , , unit] of c.fields) if (!c.shows || c.shows(v, name)) rows.push([label, v[name], c.unitOf?.(v, unit) ?? unit]);
     rows.push([], ['תוצאה', 'ערך']);
     const res = compute(key, v);
     if (res) {

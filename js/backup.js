@@ -38,8 +38,8 @@ export function backupText(data, now = new Date()) {
 
 // The parts the old site keeps under their own keys (anav.budget.v1, anav.portfolio.v1, anav.allocation.planner.v1).
 // Here they live in the same saved state, under these names.
-export const PARTS = ['budget', 'portfolio', 'allocation'];
-const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1' };
+export const PARTS = ['budget', 'portfolio', 'allocation', 'growth'];
+const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1', growth: 'anav.growth.v1' };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Checks a backup file (the calculators' file or a whole-site file) and returns its data, or throws a Hebrew message.
@@ -63,6 +63,8 @@ export function parseBackup(text) {
   }
   const planner = site.extras?.planner;
   if (isObj(planner) && Array.isArray(planner.items)) data.allocation = planner;
+  const growth = site.extras?.prefs?.[OLD_KEYS.growth];
+  if (isObj(growth)) data.growth = growth;
   return data;
 }
 
@@ -88,13 +90,14 @@ export function adoptOldKeys(data, storage = globalThis.localStorage) {
   return out;
 }
 
-// Clamps each value to its field's range, as the old restore does. Unknown fields are kept as they are.
+// Clamps each value to its field's range, as the old restore does. Choices that are not numbers (the position's
+// market, its symbol, the way each value is set) are kept as they are.
 export function clampValues(values, fieldsByCalc) {
   const out = {};
   for (const [key, inputs] of Object.entries(values)) {
     const fields = fieldsByCalc[key];
     if (!fields || !inputs || typeof inputs !== 'object') { out[key] = inputs; continue; }
-    out[key] = {};
+    out[key] = Object.fromEntries(Object.entries(inputs).filter(([, v]) => typeof v === 'string' || typeof v === 'boolean'));
     for (const [name, , min, max, , fallback] of fields) {
       const v = Number(inputs[name]);
       out[key][name] = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;

@@ -90,7 +90,7 @@ export function createPortfolioView({ getStore, setStore, persist }) {
       const rate = Number(f.fxRate.value);
       if (f.fxRate.value && rate > 0) base.fxRate = rate;
       const stop = Number(f.stop.value);
-      if (type === 'buy' && stop > 0) base.tradePlan = { stop };
+      if (type === 'buy' && stop > 0) base.tradePlan = planTarget > 0 ? { stop, target: planTarget } : { stop };
       // The market is kept on the instrument, not on the trade.
       base.market = f.market.value;
     } else if (type === 'fx') {
@@ -268,8 +268,27 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     $('ledgerBody').innerHTML = ledgerRows(raw().transactions || []) || '<tr><td colspan="4" class="note">עדיין אין פעולות.</td></tr>';
   }
 
-  let txOpener = null;
+  let txOpener = null, planTarget = 0;
+  // A buy planned in the position calculator: the form opens filled, and is saved only by its own button.
+  function openBuy(plan) {
+    $('txForm').reset();
+    const f = $('txForm').elements;
+    openTx('buy');
+    for (const k of ['symbol', 'market', 'qty', 'price', 'stop', 'fee', 'fxRate', 'note']) f[k].value = plan[k] ?? '';
+    planTarget = plan.target;
+    (plan.symbol ? f.qty : f.symbol).focus();
+  }
+  // What the position calculator reads from here.
+  function summary() {
+    const r = computeNow(), rate = Number(marketOf().fx?.USDILS?.rate);
+    return { accountIls: r.totalIls === null ? null : r.totalIls / 100, usdIls: rate > 0 ? rate : null, missingPrices: r.missingPrices || [] };
+  }
+  function instrument(symbol) {
+    const known = symbol && portfolio().instruments[symbol];
+    return known ? { market: known.market, price: Number(marketOf().quotes[symbol]?.price) || null } : {};
+  }
   function openTx(type) {
+    planTarget = 0;
     if (type === false) { if (!$('txPanel').hidden) { $('txPanel').hidden = true; txOpener?.focus?.(); } return; }
     txOpener = document.activeElement;
     $('txType').value = type || 'buy';
@@ -416,5 +435,5 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return { render, bind, portfolio, importFile, exportXlsx, setView, view: () => view };
+  return { render, bind, portfolio, openBuy, summary, instrument, importFile, exportXlsx, setView, view: () => view };
 }

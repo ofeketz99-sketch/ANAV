@@ -54,11 +54,16 @@
       <div class="grid-2">
         <section class="card">
           <h2>נתונים</h2>
+          <div id="positionSetup" class="pos-setup" hidden></div>
           <form id="calcForm" class="sliders" autocomplete="off"></form>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
             <button type="button" id="resetBtn" class="btn-ghost"><i data-icon="rotate-ccw"></i> איפוס לברירות המחדל</button>
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
+            <span id="positionActions" class="form-actions" hidden>
+              <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
+              <button type="button" id="positionLog" class="btn-primary" title="פותח טופס קנייה ממולא. נשמר רק אחרי שמירה בטופס">נכנסתי, לרשום בלוג</button>
+            </span>
           </div>
         </section>
         <section class="card">
@@ -91,7 +96,7 @@
       </section>
 
       <section class="card" id="schedule">
-        <h2>טבלה שנתית</h2>
+        <h2 id="scheduleTitle">טבלה שנתית</h2>
         <div class="table-wrap">
           <table class="table">
             <thead id="scheduleHead"></thead>
@@ -100,6 +105,8 @@
         </div>
       </section>
       </div>
+
+      <section id="growthView" aria-labelledby="growthTitle" hidden></section>
 
       <section id="budgetsView" aria-labelledby="budgetsTitle" hidden>
         <div class="page-head">
@@ -356,6 +363,8 @@
             <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה ב־S&amp;P 500</a></li>
             <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico" data-icon="landmark"></i>הלוואה</a></li>
             <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
+            <li><a class="tree-item" href="#position" data-calc="position"><i class="ico" data-icon="arrow-up-down"></i>כניסה לפוזיציה</a></li>
+            <li><a class="tree-item" href="#growth" data-calc="growth"><i class="ico" data-icon="trending-up"></i>צמיחת תיק</a></li>
           </ul>
         </details>
         <details class="tree-group" open>

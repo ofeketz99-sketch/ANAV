@@ -1,6 +1,8 @@
 // The calculators: their fields (name, label, min, max, step, default, unit) and what each one computes.
 // Values and defaults come from ANAV-OLD scripts/src/05-config.js. The maths is in finance.js.
 import { schedule, futureValue } from './finance.js';
+import { positionMarkets, positionModeFields } from './position.js';
+import { computePosition } from './position-view.js';
 
 export const loanTermYears = s => (Number.isFinite(s?.months) ? s.months / 12 : (Number.isFinite(s?.years) ? s.years : 5));
 
@@ -113,6 +115,30 @@ export const CALCS = {
         table: yearly(r.monthlySeries, (start, end) => ['קרן ששולמה בשנה', start - end]),
       };
     },
+  },
+  // Units '$' are prices in the paper's own currency (unitOf). The risk, the stop, the target and the cap can each be set
+  // in more than one way; `shows` tells which field of each is on screen.
+  position: {
+    title: 'מחשבון כניסה לפוזיציה', subtitle: 'כמה יחידות לקנות, לפי הסכום שמוכנים להפסיד. הכמות מעוגלת כלפי מטה, בלי מס ופער מחירים.',
+    fields: [
+      ['account', 'גודל תיק', 1000, 1000000, 1000, 100000, '₪'],
+      ['risk', 'סיכון לעסקה', 0.1, 50, 0.1, 1, '%'],
+      ['riskAmt', 'סכום בסיכון', 10, 500000, 10, 1000, '₪'],
+      ['entry', 'מחיר כניסה', 0.1, 1000000, 0.01, 100, '$'],
+      ['stop', 'מרחק לסטופ', 0.1, 50, 0.1, 5, '%'],
+      ['stopPrice', 'מחיר סטופ', 0.01, 1000000, 0.01, 95, '$'],
+      ['rr', 'יחס רווח לסיכון', 0.5, 10, 0.5, 2, 'R'],
+      ['tpPct', 'תשואה ביעד', 0.1, 1000, 0.1, 10, '%'],
+      ['tpPrice', 'מחיר יעד', 0.01, 1000000, 0.01, 110, '$'],
+      ['maxPos', 'תקרת פוזיציה', 1, 100, 1, 25, '%'],
+      ['maxPosAmt', 'תקרה בשקלים', 100, 1000000, 100, 25000, '₪'],
+      ['fee', 'עמלה לכל צד', 0, 100, 0.5, 7.5, '$'],
+      ['fx', 'שער דולר', 1, 10, 0.01, 3.6, '₪'],
+    ],
+    extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '' },
+    shows: (s, id) => (positionModeFields(s)[id] ?? true) && (id !== 'fx' || positionMarkets[s.market]?.cur !== 'ILS'),
+    unitOf: (s, unit) => (unit === '$' ? positionMarkets[s.market]?.sign || '$' : unit),
+    compute: computePosition,
   },
 };
 

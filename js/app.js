@@ -6,7 +6,7 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, getKind, setKind, pageTransition, rearrange, initMarkers } from './motion.js';
+import { KINDS, getKind, setKind, pageTransition, rearrange, initMagnet, initMarkers } from './motion.js';
 import { createSpines } from './spine.js';
 import { initBackdrop } from './backdrop.js';
 import { createPortfolioView } from './portfolio-view.js';
@@ -14,6 +14,9 @@ import { createBudgetView } from './budget-view.js';
 import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
+import { positionPlan, positionModes, positionModeValue } from './position.js';
+import { positionSetup, modeSwitch, positionNote } from './position-view.js';
+import { createGrowthView } from './growth-view.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -59,6 +62,7 @@ document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventLis
 
 // ── Motion ────────────────────────────────────────────────────
 initBackdrop(document.querySelector('.bg-art'), $('backdropPick'));
+initMagnet();
 initMarkers();
 const spines = createSpines(document.querySelector('.tree'));
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
@@ -70,7 +74,12 @@ function showTransition() { pageTransition($('main'), () => {}, { replay: true }
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
-const defaultsOf = c => Object.fromEntries(c.fields.map(f => [f[0], f[5]]));
+const defaultsOf = c => ({ ...c.extras, ...Object.fromEntries(c.fields.map(f => [f[0], f[5]])) });
+// The fields on screen: the position calculator shows one of several ways to set the same thing.
+const fieldsNow = key => CALCS[key].fields.filter(f => !CALCS[key].shows || CALCS[key].shows(values[key], f[0]));
+const unitNow = (key, f) => CALCS[key].unitOf?.(values[key], f[6]) ?? f[6];
+const formShape = key => key + '|' + fieldsNow(key).map(f => f[0] + unitNow(key, f)).join();
+let builtShape = '';
 // The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
 let store = adoptGoalLocks(adoptOldKeys(loadSaved() || buildData({})));
 const values = {};
@@ -98,12 +107,13 @@ const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equi
 
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
-  const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : c.fields;
+  const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key);
+  builtShape = formShape(key);
   sliders = new Map();
   form.replaceChildren(...fields.map(f => {
-    const [id, label, min, max, , , unit] = f;
+    const [id, label, min, max] = f, unit = unitNow(key, f);
     const s = createSliderField(
-      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value' },
+      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', extra: key === 'position' ? modeSwitch(values.position, id) : '' },
       { change: (v, how) => changeValue(id, v, how), settle: endStep, keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
     sliders.set(id, s);
     return s.el;
@@ -114,11 +124,15 @@ function buildForm(key) {
     <p class="goal-feedback" id="goalFeedback" role="status"></p></div></div>`);
   if (key === 'budget') sliders.get('savings').el.insertAdjacentHTML('beforeend', '<button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button>');
   if (saving) buildPlannedSliders();
+  $('positionActions').hidden = key !== 'position';
+  $('positionSetup').hidden = key !== 'position';
 }
 // Everything the sliders show, from the state.
 function syncForm(smooth) {
+  if (formShape(current) !== builtShape) buildForm(current);
+  if (current === 'position') syncPosition();
   const plan = planOf(store, current), pinned = pinnedOf(store, current);
-  for (const f of CALCS[current].fields) {
+  for (const f of fieldsNow(current)) {
     const id = f[0], s = sliders.get(id), top = topOf(current, f);
     s.setMax(Math.min(scaleOf(current, f).hi, top), top);
     s.set(values[current][id], { smooth });
@@ -272,10 +286,11 @@ function render({ smooth = false, soon = false } = {}) {
   }
   $('formNote').textContent = '';
   drawKpis(res.kpis);
-  $('chartTitle').textContent = res.series ? 'לאורך זמן' : 'לאן הולך הכסף?';
+  $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
   $('flowToggle').hidden = current !== 'budget';
   $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
   $('flowToggle').textContent = store.budgetFlowMode === true ? 'סרגלים' : 'תזרים';
+  $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   if (res.series) {
     drawChart(res.series, res.seriesMax);
     $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (₪)</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
@@ -286,11 +301,12 @@ function render({ smooth = false, soon = false } = {}) {
     // A calculator without a time series (the budget): a bar chart of its parts and a two-column table.
     const parts = res.table.map(([, , label, val]) => [label, val]);
     // Budget: bars by default, the flow ribbon when switched on (store.budgetFlowMode, the old saved field).
-    if (current === 'budget' && store.budgetFlowMode === true) $('chart').innerHTML = budgetFlowChart(parts, values.budget.income, money);
+    if (res.chart) $('chart').innerHTML = res.chart;
+    else if (current === 'budget' && store.budgetFlowMode === true) $('chart').innerHTML = budgetFlowChart(parts, values.budget.income, money);
     else drawBars(parts);
     $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1]}</th></tr>`;
     $('scheduleBody').innerHTML = res.table.map(([, , label, val]) =>
-      `<tr><td>${label}</td><td class="num">${money(val)}</td></tr>`
+      `<tr><td>${label}</td><td class="num"><bdi>${show(val)}</bdi></td></tr>`
     ).join('');
   }
 }
@@ -298,12 +314,16 @@ function render({ smooth = false, soon = false } = {}) {
 // The result cards stay in place while their numbers change, so a slider can move without the cards being rebuilt.
 function drawKpis(kpis) {
   const cards = [...$('kpis').querySelectorAll('.kpi')];
-  if (cards.length === kpis.length) {
-    kpis.forEach(([label, v], i) => { cards[i].children[0].textContent = label; cards[i].children[1].textContent = show(v); });
+  if (cards.length === kpis.length && kpis.every(([, , note], i) => !!note === !!cards[i].children[2])) {
+    kpis.forEach(([label, v, note], i) => {
+      cards[i].children[0].textContent = label;
+      cards[i].children[1].textContent = show(v);
+      if (cards[i].children[2]) cards[i].children[2].innerHTML = note || '';
+    });
     return;
   }
-  $('kpis').innerHTML = kpis.map(([label, v]) =>
-    `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
+  $('kpis').innerHTML = kpis.map(([label, v, note]) =>
+    `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`
   ).join('');
 }
 
@@ -495,6 +515,54 @@ document.querySelectorAll('[data-notes-mode]').forEach(b => b.addEventListener('
   renderNotes();
 }));
 
+// ── Position calculator: its market, symbol and the way each value is set; the account size comes from the investments,
+// and a planned entry opens the log's buy form, filled. Nothing is saved there until the form is ──
+function setPosition(patch) {
+  pushUndo();
+  values.position = { ...values.position, ...patch };
+  render({ smooth: true });
+}
+function syncPosition() {
+  const box = $('positionSetup'), s = values.position, shape = [s.market, s.symbol, s.fractional].join('|');
+  if (box.dataset.shape === shape) return;
+  box.dataset.shape = shape;
+  const focus = document.activeElement?.closest('#positionSetup [data-pos-market]')?.dataset.posMarket;
+  box.innerHTML = positionSetup(s);
+  if (focus) box.querySelector(`[data-pos-market="${focus}"]`)?.focus();
+}
+$('positionSetup').addEventListener('click', e => { const b = e.target.closest('[data-pos-market]'); if (b && b.dataset.posMarket !== values.position.market) setPosition({ market: b.dataset.posMarket }); });
+$('positionSetup').addEventListener('change', e => {
+  if (e.target.id === 'posFractional') setPosition({ fractional: e.target.checked });
+  if (e.target.id !== 'posSymbol') return;
+  const symbol = e.target.value.trim().toUpperCase();
+  if (symbol && !/^[A-Z0-9.\-]{1,12}$/.test(symbol)) { $('formNote').textContent = 'סימול לא תקין: אותיות באנגלית ומספרים.'; return; }
+  const known = portfolioView.instrument(symbol), entry = CALCS.position.fields.find(f => f[0] === 'entry');
+  setPosition({ symbol, ...(known.market ? { market: known.market } : {}), ...(known.price ? { entry: clamp(known.price, entry[2], entry[3]) } : {}) });
+});
+// Another way to set a value starts from what it is now.
+$('calcForm').addEventListener('click', e => {
+  const b = e.target.closest('[data-pos-mode]');
+  if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const g = positionModes[b.dataset.posMode], id = g.modes.find(m => m[0] === b.dataset.val)[1], f = CALCS.position.fields.find(x => x[0] === id);
+  const v = positionModeValue(positionPlan(values.position), id);
+  setPosition({ [g.key]: b.dataset.val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
+  document.querySelector(`[data-pos-mode="${b.dataset.posMode}"][data-val="${b.dataset.val}"]`)?.focus();
+});
+$('positionFill').addEventListener('click', () => {
+  const c = portfolioView.summary(), at = id => CALCS.position.fields.find(f => f[0] === id), patch = {};
+  if (c.accountIls > 0) patch.account = clamp(Math.round(c.accountIls), at('account')[2], at('account')[3]);
+  if (c.usdIls > 0) patch.fx = clamp(Number(c.usdIls.toFixed(4)), at('fx')[2], at('fx')[3]);
+  if (Object.keys(patch).length) setPosition(patch);
+  const missing = c.missingPrices.length ? `חסר מחיר ל־${c.missingPrices.join(', ')}, ולכן שווי התיק לא ידוע.` : 'אין עדיין שווי לתיק באזור ההשקעות.';
+  $('formNote').textContent = patch.account ? '' : missing + (patch.fx ? ' שער הדולר עודכן.' : '');
+});
+$('positionLog').addEventListener('click', () => {
+  const s = values.position, p = positionPlan(s), round = v => Number(v.toFixed(v >= 1 ? 4 : 8));
+  if (!(p.qty > 0)) { $('formNote').textContent = 'אין כמות לקנייה בנתונים האלה, ולכן אין מה לרשום.'; return; }
+  go('#portfolio/log');
+  portfolioView.openBuy({ symbol: s.symbol, market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur === 'USD' ? s.fx : '', note: positionNote(p) });
+});
+
 // Horizontal bars for a list of [label, value] pairs. Widths are relative to the largest value.
 function drawBars(items) {
   const top = Math.max(1, ...items.map(([, v]) => Math.abs(v)));
@@ -531,6 +599,7 @@ const portfolioView = createPortfolioView({ getStore: () => store, setStore: s =
 const budgetView = createBudgetView({ getStore: () => store, setStore: s => { store = s; }, persist });
 portfolioView.bind({ onTab: v => go('#portfolio/' + v) });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
+const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); } });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const SHELL_KEY = 'anav.shell.v1';
 const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
@@ -545,6 +614,7 @@ function showView(name) {
   $('calcView').hidden = name !== 'calc';
   $('portfolioView').hidden = name !== 'portfolio';
   $('budgetsView').hidden = name !== 'budgets';
+  $('growthView').hidden = name !== 'growth';
 }
 // Exactly one item in the menu is the current page.
 function markMenu(area, key) {
@@ -567,6 +637,10 @@ function route() {
     showView('budgets'); markMenu('budgets', v);
     budgetView.setView(v);
     saveShell({ area: 'budget', budgetView: v });
+  } else if (head === 'growth') {
+    showView('growth'); markMenu('calc', 'growth');
+    growthView.render();
+    saveShell({ area: 'calc' });
   } else {
     openCalc(head || 'mortgage');
     saveShell({ area: 'calc' });
@@ -582,6 +656,8 @@ document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click'
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
 }));
 window.addEventListener('hashchange', () => pageTransition($('main'), route));
+// A shared link of the growth screen (?tool=growth&…) opens it with its numbers.
+if (growthView.fromLink(location.search)) history.replaceState(null, '', location.pathname + '#growth');
 // No address: the area the old site was last on.
 if (!location.hash) {
   const shell = readShell();
@@ -618,7 +694,7 @@ $('restoreFile').addEventListener('change', async e => {
     store = adoptGoalLocks(buildData({}, rest));
     persist();
     undoStack.length = 0; updateUndo();
-    openCalc(current);
+    if (location.hash === '#growth') growthView.render(); else openCalc(current);
     $('saveStatus').textContent = 'הגיבוי שוחזר';
   } catch (err) {
     alert('לא ניתן לשחזר: ' + err.message);

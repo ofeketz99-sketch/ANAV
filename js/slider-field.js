@@ -96,7 +96,7 @@ export function createSliderField(spec, on) {
     if (motionOff() || Math.abs(to - shown) < 1e-9) { draw(to); return; }
     const from = toPos(scale, shown), end = toPos(scale, to), start = performance.now(), first = shown;
     const step = now => {
-      const t = clamp((now - start) / 460, 0, 1), e = 1 - (1 - t) ** 4;
+      const t = clamp((now - start) / 240, 0, 1), e = 1 - (1 - t) ** 4;
       if (t >= 1) { draw(to); return; }
       const pos = from + (end - from) * e;
       draw(from === end ? first + (to - first) * e : fromPos(scale, pos));

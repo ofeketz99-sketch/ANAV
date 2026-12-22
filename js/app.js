@@ -6,7 +6,7 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, getKind, setKind, pageTransition, rearrange, initMagnet, initMarkers } from './motion.js';
+import { KINDS, getKind, setKind, pageTransition, rearrange, initTilt, initMarkers } from './motion.js';
 import { createSpines } from './spine.js';
 import { initBackdrop } from './backdrop.js';
 import { createPortfolioView } from './portfolio-view.js';
@@ -62,7 +62,7 @@ document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventLis
 
 // ── Motion ────────────────────────────────────────────────────
 initBackdrop(document.querySelector('.bg-art'), $('backdropPick'));
-initMagnet();
+initTilt();
 initMarkers();
 const spines = createSpines(document.querySelector('.tree'));
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');

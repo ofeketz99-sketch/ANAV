@@ -73,9 +73,9 @@ function createSpine(list) {
       const size = 34; // about the length of a branch
       if (was >= 0 && i >= 0) {
         const share = (t, k) => k * size / t;
-        runAlong(`${back(was)}L${start(i)}${out(i)}`, (t, k) => [0, share(t, k)], (t, k) => [1 - share(t, k), 1], 420 + Math.min(220, Math.abs(ys[i] - ys[was])), rest);
-      } else if (i >= 0) runAlong(`M${start(i)}${out(i)}`, () => [0, 0], (t, k) => [1 - k, 1], 380, rest);
-      else runAlong(`M${start(was)}${out(was)}`, (t, k) => [1 - k, 1], () => [1, 1], 220, rest);
+        runAlong(`${back(was)}L${start(i)}${out(i)}`, (t, k) => [0, share(t, k)], (t, k) => [1 - share(t, k), 1], 200 + Math.min(100, Math.abs(ys[i] - ys[was]) / 2), rest);
+      } else if (i >= 0) runAlong(`M${start(i)}${out(i)}`, () => [0, 0], (t, k) => [1 - k, 1], 180, rest);
+      else runAlong(`M${start(was)}${out(was)}`, (t, k) => [1 - k, 1], () => [1, 1], 110, rest);
     },
   };
 }

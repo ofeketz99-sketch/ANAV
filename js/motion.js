@@ -56,7 +56,7 @@ function fly(el, from, to, { dur, delay = 0, easing = ease.out, bend = 0, opacit
 }
 const appear = t => t * 3;
 // What is written in a box melts into a blur and comes out of one, so the box itself can change its shape under it.
-const BLUR = 'blur(16px)', SHARP = 'blur(0px)';
+const BLUR = 'blur(8px)', SHARP = 'blur(0px)';
 const insides = el => (el.matches('.card') ? [...el.children].filter(c => c.getClientRects().length) : [el]);
 const melt = (el, { dur, delay = 0 }) => insides(el).forEach(c => c.animate(
   [{ filter: SHARP, ...(c !== el && { opacity: 1 }) }, { filter: BLUR, ...(c !== el && { opacity: 0 }) }], { duration: dur, delay, easing: 'ease-in', fill: 'both' }));
@@ -112,7 +112,7 @@ function partsIn(unit, delay) {
   return parts.map((p, i) => {
     const row = p.matches('tr');
     const from = row ? { s: 0.97 } : { x: rand(-22, 22), y: rand(8, 26), s: 0.94 };
-    return fly(p, from, {}, { dur: 380, delay: delay + 90 + Math.min(260, row ? i * 16 : order[i] * 14), opacity: t => t * 1.8 });
+    return fly(p, from, {}, { dur: 180, delay: delay + 20 + Math.min(80, (row ? i : order[i]) * 5), opacity: t => t * 1.8 });
   });
 }
 // Charts draw themselves once, when their page opens.
@@ -121,10 +121,10 @@ function drawCharts(root, delay) {
   for (const path of root.querySelectorAll('.chart .chart-line')) {
     if (!path.getClientRects().length) continue;
     const len = path.getTotalLength(), dash = `${len} ${len}`;
-    out.push(path.animate([{ strokeDasharray: dash, strokeDashoffset: len }, { strokeDasharray: dash, strokeDashoffset: 0 }], { duration: 900, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }));
+    out.push(path.animate([{ strokeDasharray: dash, strokeDashoffset: len }, { strokeDasharray: dash, strokeDashoffset: 0 }], { duration: 420, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' }));
   }
   for (const bar of root.querySelectorAll('.bar-fill')) {
-    out.push(bar.animate([{ width: '0%' }, { width: bar.style.width }], { duration: 650, delay: delay + rand(0, 160), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
+    out.push(bar.animate([{ width: '0%' }, { width: bar.style.width }], { duration: 300, delay: delay + rand(0, 60), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
   }
   return out;
 }
@@ -138,34 +138,34 @@ function spark(layer, at, origin, delay, dur) {
 
 // How each kind leaves. Returns the moment (ms) the screen is clear.
 const LEAVE = {
-  // Every box falls off the screen at its own moment and its own speed; then the page stays empty for a breath.
+  // Every box falls off the screen at its own moment and its own speed; the new ones start as the last are leaving.
   cascade(ghosts) {
     let last = 0;
     for (const g of ghosts) {
-      const delay = rand(0, 260), dur = rand(380, 640);
+      const delay = rand(0, 60), dur = rand(140, 200);
       last = Math.max(last, delay + dur);
       fly(g.el, {}, { y: innerHeight - g.rect.top + 60, r: rand(-9, 9) }, { dur, delay, easing: t => t ** 2.2, fill: 'both' });
     }
-    return last + 220;
+    return last - 50;
   },
   gather(ghosts, { from }) {
     for (const g of ghosts) {
       const c = centre(g.rect);
-      fly(g.el, {}, { x: from.x - c.x, y: from.y - c.y, s: 0.03, r: rand(-40, 40) }, { dur: 420, delay: rand(0, 150), easing: ease.in, bend: rand(-140, 140), opacity: t => (t < 0.8 ? 1 : (1 - t) * 5), fill: 'both' });
+      fly(g.el, {}, { x: from.x - c.x, y: from.y - c.y, s: 0.03, r: rand(-40, 40) }, { dur: 160, delay: rand(0, 40), easing: ease.in, bend: rand(-140, 140), opacity: t => (t < 0.8 ? 1 : (1 - t) * 5), fill: 'both' });
     }
-    return 540;
+    return 170;
   },
   sequence(ghosts) {
-    const step = Math.min(60, 340 / Math.max(1, ghosts.length));
-    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 190, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
-    return ghosts.length * step + 170;
+    const step = Math.min(16, 90 / Math.max(1, ghosts.length));
+    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 90, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
+    return ghosts.length * step + 50;
   },
 };
 // How each kind arrives, one box at a time.
 const ARRIVE = {
-  cascade: (u, delay) => fly(u.el, { y: -u.rect.bottom - 40, r: rand(-3, 3) }, {}, { dur: rand(620, 1050), delay: delay + rand(0, 480), easing: ease.drop }),
-  gather: (u, delay, { to }) => { const c = centre(u.rect); return fly(u.el, { x: to.x - c.x, y: to.y - c.y, s: 0.03, r: rand(-30, 30) }, {}, { dur: 600, delay: delay + rand(0, 170), bend: rand(-130, 130), opacity: appear }); },
-  sequence: (u, delay, { order, step }) => fly(u.el, { y: 22, s: 0.9 }, {}, { dur: 320, delay: delay + order.get(u) * step, easing: ease.back, opacity: t => t * 2 }),
+  cascade: (u, delay) => fly(u.el, { y: -u.rect.bottom - 40, r: rand(-3, 3) }, {}, { dur: rand(220, 310), delay: delay + rand(0, 90), easing: ease.drop }),
+  gather: (u, delay, { to }) => { const c = centre(u.rect); return fly(u.el, { x: to.x - c.x, y: to.y - c.y, s: 0.03, r: rand(-30, 30) }, {}, { dur: 240, delay: delay + rand(0, 50), bend: rand(-130, 130), opacity: appear }); },
+  sequence: (u, delay, { order, step }) => fly(u.el, { y: 22, s: 0.9 }, {}, { dur: 180, delay: delay + order.get(u) * step, easing: ease.back, opacity: t => t * 2 }),
 };
 
 // Each new box with the old box nearest to it; `left` are old boxes nobody took.
@@ -186,22 +186,22 @@ const TOGETHER = {
   morph(units, ghosts) {
     const { pairs, left } = pairUp(units, ghosts);
     const over = (a, b) => { const p = centre(a), q = centre(b); return `translate(${p.x - q.x}px, ${p.y - q.y}px) scale(${a.width / b.width}, ${a.height / b.height})`; };
-    const timing = { duration: 760, easing: 'cubic-bezier(.45, 0, .1, 1)' };
-    for (const g of left) { melt(g.el, { dur: 260 }); fly(g.el, {}, { s: 0.94 }, { dur: 340, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }); }
+    const timing = { duration: 320, easing: 'cubic-bezier(.45, 0, .1, 1)' };
+    for (const g of left) { melt(g.el, { dur: 110 }); fly(g.el, {}, { s: 0.94 }, { dur: 150, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }); }
     return units.flatMap(u => {
       const g = pairs.get(u);
-      if (!g) return [fly(u.el, { s: 0.94 }, {}, { dur: 420, delay: 300, opacity: t => t * 1.5 }), ...clearUp(u.el, { dur: 460, delay: 300 })];
-      melt(g.el, { dur: 270 });
+      if (!g) return [fly(u.el, { s: 0.94 }, {}, { dur: 180, delay: 120, opacity: t => t * 1.5 }), ...clearUp(u.el, { dur: 190, delay: 120 })];
+      melt(g.el, { dur: 110 });
       g.el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.36 }, { opacity: 0, offset: 0.56 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
       return [u.el.animate([{ transform: over(g.rect, u.rect), opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.48 }, { transform: 'none', opacity: 1 }], { ...timing, fill: 'backwards' }),
-        ...clearUp(u.el, { dur: 420, delay: 400 })];
+        ...clearUp(u.el, { dur: 170, delay: 150 })];
     });
   },
   // Cards turn over, from the menu's side outwards.
   flip(units, ghosts, { box }) {
-    const turn = d => `perspective(1400px) rotateY(${d}deg)`, lag = r => 260 * (box.right - r.right) / box.width + 120 * Math.max(0, r.top - box.top) / innerHeight;
-    for (const g of ghosts) g.el.animate([{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 230, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
-    return units.map(u => u.el.animate([{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 440, delay: 230 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
+    const turn = d => `perspective(1400px) rotateY(${d}deg)`, lag = r => 90 * (box.right - r.right) / box.width + 40 * Math.max(0, r.top - box.top) / innerHeight;
+    for (const g of ghosts) g.el.animate([{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 110, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
+    return units.map(u => u.el.animate([{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 200, delay: 110 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
   },
 };
 
@@ -249,7 +249,7 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
       ghosts = ghosts.filter(x => x !== g);
       units = units.filter(x => x !== u);
       const dy = g.rect.top - u.rect.top;
-      if (Math.abs(dy) > 1) entering.push(fly(u.el, { y: dy }, {}, { dur: 420 }));
+      if (Math.abs(dy) > 1) entering.push(fly(u.el, { y: dy }, {}, { dur: 220 }));
     }
   }
 
@@ -257,43 +257,43 @@ export function pageTransition(root, apply, { first = false, replay = false } = 
   const stage = { left: box.left + 60, right: box.right - 60, top: Math.max(90, box.top), bottom: innerHeight - 60 };
   const side = x => ({ x, y: rand(stage.top + 60, stage.bottom - 60) });
   const [from, to] = shuffle([side(stage.left), side(stage.right)]);
-  const step = Math.min(65, 380 / Math.max(1, units.length));
+  const step = Math.min(20, 120 / Math.max(1, units.length));
   const scene = { box, from, to, step, order: new Map(shuffle(units).map((u, i) => [u, i])) };
 
-  let clear = 0, end, charts = 320;
+  let clear = 0, end, charts = 100;
   const separate = !!ARRIVE[kind] || !!leaving;
   if (separate) {
     const arrive = ARRIVE[kind] || ARRIVE.sequence;
     clear = leaving ? run.enterAt - now : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
-    if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 120, 520); spark(layer, to, origin, Math.max(0, clear - 160), 560); }
+    if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
       entering.push(arrive(u, clear, scene));
-      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 160)));
+      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60)));
     }
-    end = clear + 1000;
-    if (arrive === ARRIVE.cascade) charts = 600;
+    end = clear + 300;
+    if (arrive === ARRIVE.cascade) charts = 200;
   } else if (TOGETHER[kind]) {
     entering.push(...TOGETHER[kind](units, ghosts, scene));
-    end = 1000;
-    if (kind === 'morph') charts = 450;
+    end = 400;
+    if (kind === 'morph') charts = 160;
   } else {
     // Each new box takes the place of the old box nearest to it, at its own random moment.
     const { pairs, left } = pairUp(units, ghosts);
     const pop = kind === 'pop';
     const swapOut = (g, d) => {
-      melt(g.el, { dur: pop ? 220 : 620, delay: d });
-      if (pop) fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 280, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.8 - t * 1.8, fill: 'both' });
-      else fly(g.el, {}, {}, { dur: 760, delay: d, opacity: t => 1.5 - t * 1.5, fill: 'both' });
+      melt(g.el, { dur: pop ? 100 : 160, delay: d });
+      if (pop) fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 130, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.8 - t * 1.8, fill: 'both' });
+      else fly(g.el, {}, {}, { dur: 200, delay: d, opacity: t => 1.5 - t * 1.5, fill: 'both' });
     };
     for (const u of units) {
-      const d = rand(0, pop ? 340 : 260);
+      const d = rand(0, pop ? 90 : 60);
       if (pairs.get(u)) swapOut(pairs.get(u), d);
-      if (pop) entering.push(fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 460, delay: d + 200, easing: ease.back, opacity: appear }), ...clearUp(u.el, { dur: 480, delay: d + 260 }));
-      else entering.push(fly(u.el, {}, {}, { dur: 700, delay: d + 420, opacity: t => t * 1.4 }), ...clearUp(u.el, { dur: 900, delay: d + 460 }));
+      if (pop) entering.push(fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 220, delay: d + 80, easing: ease.back, opacity: appear }), ...clearUp(u.el, { dur: 200, delay: d + 100 }));
+      else entering.push(fly(u.el, {}, {}, { dur: 220, delay: d + 100, opacity: t => t * 1.4 }), ...clearUp(u.el, { dur: 240, delay: d + 110 }));
     }
-    for (const g of left) swapOut(g, rand(0, 260));
-    charts = pop ? 420 : 760;
-    end = 1100;
+    for (const g of left) swapOut(g, rand(0, 60));
+    charts = pop ? 140 : 160;
+    end = 350;
   }
   entering.push(...drawCharts(root, clear + charts));
   // The arrivals end by themselves; only the pictures of the old page are taken away. `run` stays, so that the next
@@ -310,61 +310,65 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
   for (const el of list.children) {
     const key = keyOf(el), was = before.get(key);
     before.delete(key);
-    if (!was) { fly(el, { s: 0.92, y: -10 }, {}, { dur: 420, easing: ease.back, opacity: t => t * 2 }); continue; }
+    if (!was) { fly(el, { s: 0.92, y: -10 }, {}, { dur: 220, easing: ease.back, opacity: t => t * 2 }); continue; }
     const dy = was.rect.top - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 1) fly(el, { y: dy }, {}, { dur: 380 });
+    if (Math.abs(dy) > 1) fly(el, { y: dy }, {}, { dur: 220 });
   }
   if (list.matches('tbody')) return; // a removed table row has no place to be shown outside its table; the rest close the gap
   for (const { el, rect } of before.values()) {
     el.classList.add('is-leaving');
     Object.assign(el.style, { top: rect.top - box.top + 'px', width: rect.width + 'px' });
     list.append(el);
-    fly(el, {}, { s: 0.9, x: 40 }, { dur: 240, easing: ease.in, opacity: t => 1 - t, fill: 'both' }).finished.then(() => el.remove(), () => el.remove());
+    fly(el, {}, { s: 0.9, x: 40 }, { dur: 140, easing: ease.in, opacity: t => 1 - t, fill: 'both' }).finished.then(() => el.remove(), () => el.remove());
   }
 }
 
-// ── Magnetism: what is read or pressed leans towards a pointer near it, and springs back. The result cards, the buttons
-// and the menu's items; never a chart, a form's fields or a table. Things move by whole screen pixels only, without
-// turning or growing: anything else makes the browser smooth their text, which looked like a blur on every hover ──
-const PULL = [ // selector, reach outside the box (px), strongest pull (px)
-  ['.main .kpi:not(:has(input))', 60, 13],
-  ['.topbar .icon-btn, .main .btn-primary', 38, 10],
-  ['.main .btn-ghost:not(:disabled), .tree-item', 6, 5],
+// ── Tilt: the box under the pointer, and only it, turns its face to the pointer, as if pressed into the page at that spot.
+// It never leaves its place, so it cannot touch its neighbours. Never a chart, a form's fields or a table ──
+const TILT = [ // selector, how deep the pressed edge sinks (px)
+  ['.main .kpi:not(:has(input))', 16],
+  ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled), .tree-item', 4],
 ];
-export function initMagnet() {
+const MAX_TURN = 9; // degrees
+export function initTilt() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  const bodies = new Map(); // element → its spring
-  let mouse = null, dirty = false, frame = 0, last = 0;
-  const release = b => Object.assign(b, { tx: 0, ty: 0 });
+  const bodies = new Map(); // element → its turn now (x, y, z) and the one it goes to (tx, ty, tz)
+  const all = TILT.map(([selector]) => selector).join(', ');
+  let mouse = null, over = null, dirty = false, frame = 0, last = 0;
+  // The box's place at rest: measured without its turn, so that an edge sinking away from the pointer does not end the hover.
+  function restRect(el) {
+    const was = el.style.transform;
+    el.style.transform = '';
+    const r = el.getBoundingClientRect();
+    el.style.transform = was;
+    return r;
+  }
+  const inside = r => mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
   function aim() {
-    const near = new Set();
-    for (const [selector, reach, pull] of PULL) {
-      for (const el of document.querySelectorAll(selector)) {
-        if (el.closest('.motion-layer')) continue;
-        const r = el.getBoundingClientRect();
-        if (!r.width || !onScreen(r)) continue;
-        const b = bodies.get(el) || { x: 0, y: 0, sx: 0, sy: 0 }, left = r.left - b.sx, top = r.top - b.sy;
-        const gap = Math.hypot(Math.max(left - mouse.x, 0, mouse.x - left - r.width), Math.max(top - mouse.y, 0, mouse.y - top - r.height));
-        if (gap > reach) continue;
-        const lean = (at, size) => Math.max(-1, Math.min(1, at / (size / 2))) * pull * (1 - gap / reach);
-        bodies.set(el, Object.assign(b, { tx: lean(mouse.x - left - r.width / 2, r.width), ty: lean(mouse.y - top - r.height / 2, r.height) }));
-        near.add(el);
-      }
-    }
-    for (const [el, b] of bodies) if (!near.has(el)) release(b);
+    bodies.forEach(b => Object.assign(b, { tx: 0, ty: 0, tz: 0 }));
+    if (!mouse || motionOff()) { over = null; return; }
+    const hit = document.elementFromPoint(mouse.x, mouse.y);
+    const el = hit?.closest(all) || (over?.isConnected && over.parentElement.contains(hit) && inside(restRect(over)) ? over : null);
+    over = el;
+    if (!el) return;
+    const r = restRect(el), depth = TILT.find(([selector]) => el.matches(selector))[1];
+    const at = (p, start, size) => Math.max(-1, Math.min(1, (p - start - size / 2) / (size / 2)));
+    const turn = size => Math.min(MAX_TURN, Math.atan(depth / (size / 2)) * 180 / Math.PI);
+    const b = bodies.get(el) || { x: 0, y: 0, z: 0 };
+    bodies.set(el, Object.assign(b, { tx: -at(mouse.y, r.top, r.height) * turn(r.height), ty: at(mouse.x, r.left, r.width) * turn(r.width), tz: -depth / 2 }));
   }
   function tick(now) {
-    const k = 1 - Math.exp(-Math.min(50, now - last) / 85), dpr = devicePixelRatio || 1, whole = v => Math.round(v * dpr) / dpr;
+    const k = 1 - Math.exp(-Math.min(50, now - last) / 45);
     last = now;
-    if (dirty) { dirty = false; if (mouse && !motionOff()) aim(); else bodies.forEach(release); }
+    if (dirty) { dirty = false; aim(); }
     let busy = false;
     for (const [el, b] of bodies) {
-      b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
-      const moving = Math.abs(b.tx - b.x) + Math.abs(b.ty - b.y) > 0.1;
-      if (!el.isConnected || (!moving && !b.tx && !b.ty)) { el.style.translate = ''; bodies.delete(el); continue; }
+      b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.z += (b.tz - b.z) * k;
+      const moving = Math.abs(b.tx - b.x) + Math.abs(b.ty - b.y) + Math.abs(b.tz - b.z) > 0.05;
+      // At rest nothing is left on the box, so its text is drawn sharp again.
+      if (!el.isConnected || (!moving && !b.tz)) { el.style.transform = ''; bodies.delete(el); continue; }
       busy = busy || moving;
-      const sx = whole(b.x), sy = whole(b.y);
-      if (sx !== b.sx || sy !== b.sy) { b.sx = sx; b.sy = sy; el.style.translate = `${sx}px ${sy}px`; }
+      el.style.transform = `perspective(700px) translateZ(${b.z.toFixed(2)}px) rotateX(${b.x.toFixed(2)}deg) rotateY(${b.y.toFixed(2)}deg)`;
     }
     frame = busy || dirty ? requestAnimationFrame(tick) : 0;
   }
@@ -377,6 +381,7 @@ export function initMagnet() {
     if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--lx', Math.round(mouse.x - r.left) + 'px'); card.style.setProperty('--ly', Math.round(mouse.y - r.top) + 'px'); }
     wake();
   }, { passive: true });
+  document.addEventListener('scroll', () => { if (mouse) wake(); }, { passive: true, capture: true });
   document.documentElement.addEventListener('pointerleave', () => { mouse = null; wake(); });
 }
 

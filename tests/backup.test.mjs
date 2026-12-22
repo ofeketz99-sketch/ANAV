@@ -42,3 +42,42 @@ test('the saved state round-trips through storage, and damaged saves are ignored
   assert.equal(loadSaved(store), null);
   assert.equal(isValidData({ version: 2, values: {} }), false);
 });
+
+// ── Whole-site file parts, the restore that keeps what the file lacks, and the old site's own keys ──
+import { mergeRestore, adoptOldKeys } from '../js/backup.js';
+
+const calcPart = { kind: 'finance-calculators-backup', createdAt: 'x', data: { version: 1, values: { mortgage: { price: 1 } } } };
+
+test('a whole-site file brings its budget, portfolio and savings plan', () => {
+  const data = parseBackup(JSON.stringify({
+    format: 'anav-site-backup', version: 1, calculators: calcPart,
+    budget: { format: 'anav-budget-backup', version: 1, budget: { months: {} } },
+    portfolio: { format: 'anav-portfolio-backup', version: 1, portfolio: { transactions: [] } },
+    extras: { planner: { version: 2, items: [{ name: 'חירום', amount: 500 }] } },
+  }));
+  assert.deepEqual(data.budget, { months: {} });
+  assert.deepEqual(data.portfolio, { transactions: [] });
+  assert.equal(data.allocation.items[0].name, 'חירום');
+});
+
+test('a broken budget part refuses the whole file', () => {
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'anav-site-backup', calculators: calcPart, budget: { format: 'x' } })), /התקציב/);
+});
+
+test('restoring a calculators-only file keeps the budget, portfolio and goals that are here', () => {
+  const here = { version: 1, values: {}, budget: { months: { a: 1 } }, portfolio: { p: 1 }, allocation: { items: [] } };
+  const out = mergeRestore(here, { version: 1, values: { mortgage: {} } });
+  assert.deepEqual(out.budget, here.budget);
+  assert.deepEqual(out.portfolio, here.portfolio);
+  assert.deepEqual(out.allocation, here.allocation);
+  assert.deepEqual(mergeRestore(here, { version: 1, values: {}, budget: { months: {} } }).budget, { months: {} });
+});
+
+test('the old site keys are taken once, and never over data that is already here', () => {
+  const mem = new Map([['anav.budget.v1', JSON.stringify({ months: { old: 1 } })], ['anav.allocation.planner.v1', '{broken']]);
+  const storage = { getItem: k => mem.get(k) ?? null };
+  const out = adoptOldKeys({ version: 1, values: {}, portfolio: { mine: 1 } }, storage);
+  assert.deepEqual(out.budget, { months: { old: 1 } });
+  assert.deepEqual(out.portfolio, { mine: 1 });
+  assert.equal(out.allocation, undefined);
+});

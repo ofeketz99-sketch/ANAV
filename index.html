@@ -59,7 +59,7 @@
           <button type="button" id="resetBtn" class="btn-ghost reset-btn">איפוס לברירת מחדל</button>
         </section>
         <section class="card">
-          <h2 id="chartTitle">לאורך זמן</h2>
+          <div class="chart-head"><h2 id="chartTitle">לאורך זמן</h2><button type="button" class="btn-ghost" id="flowToggle" aria-pressed="false" hidden>תזרים</button></div>
           <div class="chart" id="chart" aria-label="גרף"></div>
         </section>
       </div>
@@ -370,13 +370,14 @@
       </nav>
     </aside>
   </div>
-      <section class="float-panel card" id="allocPanel" aria-label="פילוח החיסכון החודשי" hidden>
-        <div class="float-head"><h2>פילוח החיסכון החודשי</h2><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
-        <p class="sub">יעדי חיסכון בסכומים חודשיים. הסכום הכולל נכנס לחיסכון במחשבון התקציב.</p>
-        <p><strong id="allocTotal"></strong> <small class="note" id="allocNote"></small></p>
+      <section class="float-panel card alloc-panel" id="allocPanel" role="dialog" aria-modal="true" aria-labelledby="allocTitle" hidden>
+        <div class="float-head"><div><h2 id="allocTitle">פילוח החיסכון החודשי</h2><p class="sub">יעדי חיסכון אישיים בסכומים חודשיים</p></div><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <div class="alloc-summary"><span>סה״כ מוקצה</span><strong id="allocTotal"></strong><small class="note" id="allocNote" aria-live="polite"></small></div>
         <div class="alloc-bar" id="allocBar" role="img" aria-label="פילוח יעדי חיסכון"></div>
+        <div class="alloc-list-head"><strong>יעדי החיסכון</strong><small class="note" id="allocCount"></small></div>
         <div id="allocList"></div>
-        <div class="import-actions"><button type="button" class="btn-ghost" id="allocAdd">הוספת יעד</button><button type="button" class="btn-ghost" id="allocReset">ניקוי הפילוח</button></div>
+        <div class="import-actions"><button type="button" class="btn-ghost" id="allocAdd">+ הוסף יעד</button><button type="button" class="btn-ghost" id="allocReset">נקה פילוח</button></div>
+        <p class="note">שינוי סכום באחד היעדים מעדכן את החיסכון הראשי בתקציב. שינוי ידני של החיסכון הראשי לא משנה את היעדים.</p>
       </section>
 
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>

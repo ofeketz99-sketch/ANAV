@@ -103,10 +103,6 @@ export function createBudgetView({ getStore, setStore, persist }) {
   function renderMonth(s) {
     const cur = current(s);
     renderMonths(s, cur);
-    const empty = !cur;
-    $('budEmpty').hidden = !empty;
-    $('budMain').hidden = empty;
-    if (empty) { $('budBody').innerHTML = ''; $('budSummary').innerHTML = ''; return; }
     month = cur;
     const rows = s.months[cur].rows;
     renderSummary(s, rows);
@@ -327,6 +323,11 @@ export function createBudgetView({ getStore, setStore, persist }) {
 
   function render() {
     const s = state();
+    // No month yet (or an undo took the last one away): the empty card, on every tab.
+    const empty = !current(s);
+    $('budEmpty').hidden = !empty;
+    $('budMain').hidden = empty;
+    if (empty) { $('budBody').innerHTML = ''; $('budSummary').innerHTML = ''; return; }
     $('budTabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $('budMonthPanel').hidden = tab !== 'month';
     $('budAllPanel').hidden = tab !== 'all';
@@ -341,7 +342,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     else if (tab === 'cards') renderCards(s);
     else if (tab === 'labels') renderLabels(s);
     else if (tab === 'insights') renderInsights(s);
-    else if (current(s)) renderFixed(s);
+    else renderFixed(s);
   }
 
   // ---------- writes: one place, always saved ----------
@@ -465,7 +466,7 @@ export function createBudgetView({ getStore, setStore, persist }) {
     $('budFile').addEventListener('change', onFiles);
     $('budUndo').addEventListener('click', undo);
     document.addEventListener('keydown', e => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !$('budMain').hidden && !e.target.matches('input, textarea, select')) { e.preventDefault(); undo(); }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });
     $('budConfirm').addEventListener('click', confirmImport);
     $('budCancel').addEventListener('click', cancelImport);

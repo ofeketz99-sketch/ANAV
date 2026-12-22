@@ -6,13 +6,28 @@ const cents = v => Math.round(Math.max(0, Number(v) || 0) * 100);
 const clean = (v, limit) => Math.min(limit, cents(v) / 100);
 
 // Stored goals: at most MAX_GOALS, names cut to 60 characters, and the total held to the limit (later goals get what is left).
-export function normalize(raw, limit) {
+// Version 2 keeps an amount per goal. An older file (version 1) kept shares (pct) of one total: that total, or the budget's
+// savings when it was linked to the budget, is split by the shares, the last goal taking the rounding, as the old site does.
+export function normalize(raw, limit, budgetSavings = 0) {
   const rows = raw && Array.isArray(raw.items) ? raw.items.slice(0, MAX_GOALS) : [];
+  let amounts;
+  if (raw?.version === 2) amounts = rows.map(x => cents(clean(x?.amount, limit)));
+  else {
+    const weights = rows.map(x => Math.max(0, Number(x?.pct) || 0));
+    const sum = weights.reduce((a, b) => a + b, 0);
+    const whole = cents(clean(raw?.linkedToBudget ? budgetSavings : raw?.amount, limit));
+    let rest = whole;
+    amounts = rows.map((_, i) => {
+      const c = i === rows.length - 1 ? rest : Math.min(rest, Math.round(whole * (sum ? weights[i] / sum : 1 / rows.length)));
+      rest -= c;
+      return c;
+    });
+  }
   let left = cents(limit);
   const items = rows.map((x, i) => {
-    const want = Math.min(left, cents(clean(x?.amount, limit)));
+    const want = Math.min(left, amounts[i]);
     left -= want;
-    return { id: i + 1, name: typeof x?.name === 'string' && x.name.trim() ? x.name.slice(0, 60) : 'יעד ' + (i + 1), amount: want / 100 };
+    return { id: i + 1, name: typeof x?.name === 'string' ? x.name.slice(0, 60) : 'יעד ' + (i + 1), amount: want / 100 };
   });
   return { version: 2, items };
 }
@@ -30,7 +45,7 @@ export function update(items, id, patch, limit) {
   return items.map(x => {
     if (x.id !== id) return x;
     const next = { ...x };
-    if ('name' in patch) next.name = String(patch.name ?? '').slice(0, 60).trim() || x.name;
+    if ('name' in patch) next.name = String(patch.name ?? '').slice(0, 60);
     if ('amount' in patch) next.amount = Math.min(remaining(items, id, limit), clean(patch.amount, limit));
     return next;
   });
@@ -39,7 +54,7 @@ export function update(items, id, patch, limit) {
 export function add(items) {
   if (items.length >= MAX_GOALS) return { error: 'יש יותר מדי יעדים' };
   const id = items.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-  return { items: [...items, { id, name: 'יעד ' + id, amount: 0 }] };
+  return { items: [...items, { id, name: 'יעד ' + (items.length + 1), amount: 0 }] };
 }
 
 export const remove = (items, id) => items.filter(x => x.id !== id);

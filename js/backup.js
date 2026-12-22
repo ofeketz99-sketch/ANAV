@@ -1,6 +1,6 @@
 // Saving, loading and backups, in the same format as ANAV-OLD (scripts/src/18-persistence-and-undo.js, 20-export-and-backups.js).
 // A backup is { kind: 'finance-calculators-backup', createdAt, data: { version: 1, values: {...}, ...more } }.
-// Keys this version does not show yet (index, budget, position, notes, scenarios, ...) are kept as they came, so nothing is lost.
+// Keys this version does not show yet (position, notes, scenarios, ...) are kept as they came, so nothing is lost.
 
 export const STORAGE_KEY = 'mirvach.finance.calculators.v1';
 const BACKUP_KIND = 'finance-calculators-backup';
@@ -36,13 +36,56 @@ export function backupText(data, now = new Date()) {
   return JSON.stringify({ kind: BACKUP_KIND, createdAt: now.toISOString(), data }, null, 2);
 }
 
+// The parts the old site keeps under their own keys (anav.budget.v1, anav.portfolio.v1, anav.allocation.planner.v1).
+// Here they live in the same saved state, under these names.
+export const PARTS = ['budget', 'portfolio', 'allocation'];
+const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1' };
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
 // Checks a backup file (the calculators' file or a whole-site file) and returns its data, or throws a Hebrew message.
+// A whole-site file (ANAV-OLD 98-site-backup.js) also brings its budget, portfolio and savings plan, each checked
+// the way the old site checks it; a part the file does not have is simply absent from the result.
 export function parseBackup(text) {
   let parsed;
   try { parsed = JSON.parse(text); } catch (_) { throw new Error('הקובץ אינו JSON תקין'); }
-  if (parsed?.format === SITE_FORMAT) parsed = parsed.calculators || {};
+  const site = parsed?.format === SITE_FORMAT ? parsed : null;
+  if (site) parsed = site.calculators || {};
   if (parsed?.kind !== BACKUP_KIND || !isValidData(parsed.data)) throw new Error('זה אינו קובץ גיבוי נתמך');
-  return parsed.data;
+  if (!site) return parsed.data;
+  const data = { ...parsed.data };
+  if (site.budget) {
+    if (site.budget.format !== 'anav-budget-backup' || !isObj(site.budget.budget)) throw new Error('חלק התקציב בקובץ לא תקין');
+    data.budget = site.budget.budget;
+  }
+  if (site.portfolio) {
+    if (site.portfolio.format !== 'anav-portfolio-backup' || !isObj(site.portfolio.portfolio)) throw new Error('חלק ההשקעות בקובץ לא תקין');
+    data.portfolio = site.portfolio.portfolio;
+  }
+  const planner = site.extras?.planner;
+  if (isObj(planner) && Array.isArray(planner.items)) data.allocation = planner;
+  return data;
+}
+
+// Restoring a file: the file's state, with the budget, portfolio and savings plan kept from here when the file has none
+// (as the old site leaves a missing part as it is).
+export function mergeRestore(current, incoming) {
+  const out = { ...incoming };
+  for (const k of PARTS) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
+  return out;
+}
+
+// The first time this site opens in a browser that has the old site's data under its own keys, that data is taken.
+// A part already here is never replaced.
+export function adoptOldKeys(data, storage = globalThis.localStorage) {
+  const out = { ...data };
+  for (const k of PARTS) {
+    if (out[k] !== undefined) continue;
+    try {
+      const v = JSON.parse(storage?.getItem(OLD_KEYS[k]) || 'null');
+      if (isObj(v)) out[k] = v;
+    } catch (_) { /* unreadable: leave it */ }
+  }
+  return out;
 }
 
 // Clamps each value to its field's range, as the old restore does. Unknown fields are kept as they are.

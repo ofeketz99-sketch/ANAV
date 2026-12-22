@@ -265,9 +265,15 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .import-actions button:disabled { opacity: .5; cursor: default; }
 .import-actions button svg, .price-actions svg { width: 14px; height: 14px; vertical-align: middle; }
 
-.alloc-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--accent-soft, #e2e8f0); margin: 8px 0 12px; }
-.alloc-bar span { display: block; height: 100%; background: var(--accent); }
-.alloc-bar span:nth-child(2n) { opacity: .7; }
-.alloc-bar span:nth-child(3n) { opacity: .5; }
-.alloc-row { display: grid; grid-template-columns: 1fr 8em auto; gap: 8px; align-items: center; margin-bottom: 8px; }
-#allocPanel { position: fixed; inset-inline-start: 50%; top: 12vh; transform: translateX(50%); width: min(460px, 92vw); max-height: 76vh; overflow: auto; z-index: 50; }
+.alloc-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--line, #e2e8f0); margin: 8px 0 12px; }
+.alloc-bar span { display: block; height: 100%; }
+.alloc-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.alloc-list-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.alloc-row { padding: 8px 0; border-top: 1px solid var(--line, #e2e8f0); }
+.alloc-row-head { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; }
+.alloc-row-bottom { display: grid; grid-template-columns: 1fr 7em auto; gap: 8px; align-items: center; margin-top: 6px; }
+.alloc-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.alloc-value { font-variant-numeric: tabular-nums; }
+#allocPanel { position: fixed; inset-inline-start: 50%; top: 10vh; transform: translateX(50%); width: min(480px, 92vw); max-height: 80vh; overflow: auto; z-index: 50; }
+
+.chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

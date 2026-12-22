@@ -2,6 +2,8 @@
 // All numbers come from the engine (portfolio-engine.js). This file only reads the form, shows results and saves.
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
+import { MarketData } from './market-data.js';
+import { ExcelImport } from './excel-import.js';
 
 const $ = id => document.getElementById(id);
 const fmtNum = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
@@ -17,11 +19,37 @@ export function createPortfolioView({ getStore, setStore, persist }) {
   const portfolio = () => E.normalize(getStore().portfolio || null);
   const raw = () => getStore().portfolio || E.defaults();
   const save = next => { setStore({ ...getStore(), portfolio: next }); persist(); };
-  const marketOf = s => ({
-    quotes: Object.fromEntries(Object.entries(raw().prices || {}).map(([sym, p]) => [sym, { price: p.price, asOf: p.asOf, source: 'ידני' }])),
-    fx: { USDILS: { rate: raw().fx?.USDILS?.rate ?? null } },
-  });
-  const computeNow = () => E.compute(portfolio(), marketOf(portfolio()), {});
+  // Prices: a live quote from the market layer wins; a typed price is the fallback until one arrives.
+  const marketOf = () => {
+    const live = raw().market || {};
+    const manual = Object.fromEntries(Object.entries(raw().prices || {}).map(([sym, p]) => [sym, { price: p.price, asOf: p.asOf, source: 'manual' }]));
+    const quotes = { ...manual, ...(live.quotes || {}) };
+    const fx = live.fx?.USDILS?.rate ? live.fx : { USDILS: { rate: raw().fx?.USDILS?.rate ?? null, source: 'manual' } };
+    return { quotes, fx };
+  };
+  const computeNow = () => E.compute(portfolio(), marketOf(), {});
+
+  // Live refresh (רענון מחירים): crypto from Coinbase, the dollar from ECB, stocks from the site function. Failures keep the old price.
+  const SOURCE_TEXT = { coinbase: 'Coinbase', ecb: 'ECB', twelvedata: 'Twelve Data', yahoo: 'Yahoo', manual: 'ידני' };
+  async function refreshPrices() {
+    const status = $('priceStatus');
+    const state = portfolio();
+    const symbols = Object.keys(state.instruments || {});
+    if (!symbols.length && !raw().fx) { status.textContent = 'אין אחזקות לרענון.'; return; }
+    status.textContent = 'מרענן מחירים…';
+    try {
+      const { market, report } = await MarketData.refresh(state, raw().market || { quotes: {}, fx: {}, status: {} }, { symbols, force: true });
+      save({ ...raw(), market });
+      render();
+      const parts = [];
+      if (report.updated.length) parts.push(`עודכנו: ${report.updated.join(', ')}`);
+      if (report.unsupported.length) parts.push(`ללא ספק מניות (נשארו מחירים ידניים): ${report.unsupported.join(', ')}`);
+      if (report.failed.length) parts.push(`נכשלו: ${report.failed.join(', ')}`);
+      status.textContent = parts.join(' · ') || 'אין שינוי';
+    } catch (err) {
+      status.textContent = 'הרענון נכשל: ' + err.message;
+    }
+  }
 
   function txFromForm() {
     const f = $('txForm').elements;
@@ -209,6 +237,68 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     renderRisk(r);
   }
 
+
+  // ── Excel import (ייבוא מאקסל): preview first, nothing is saved until the user confirms ──
+  let pending = null;   // { result } while a preview is open
+  const STATUS_TEXT = { new: 'חדש', dup: 'כפול', error: 'שגיאה', conflict: 'התנגשות', skip: 'לא ייובא' };
+  async function importFile(file) {
+    try {
+      const files = await ExcelImport.unzip(await file.arrayBuffer());
+      const workbook = ExcelImport.readWorkbook(files);
+      pending = { result: ExcelImport.plan(portfolio(), workbook, marketOf()) };
+      $('importPanel').hidden = false;
+      renderImport();
+      $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch (err) {
+      alert('לא ניתן לייבא: ' + err.message);
+    }
+  }
+  function renderImport() {
+    if (!pending) return;
+    const { result } = pending;
+    const html = result.sheets.map((sh, i) => {
+      const c = ExcelImport.counts(sh);
+      const include = sh.kind ? `<label class="import-include"><input type="checkbox" data-sheet="${i}" ${sh.include === false ? '' : 'checked'} /> לייבא את הגיליון</label>` : '';
+      const summary = sh.kind
+        ? `${sh.label}: ${c.new || 0} חדשות · ${c.dup || 0} כפולות · ${c.error || 0} שגיאות · ${c.conflict || 0} התנגשויות`
+        : 'לא זוהה כגיליון נתונים';
+      const notes = (sh.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
+      const rows = (sh.rows || []).slice(0, 60).map(r => `<tr><td>${r.row}</td><td>${esc(STATUS_TEXT[r.status] || r.status)}</td><td>${esc(r.message || r.note || '')}</td></tr>`).join('');
+      const more = (sh.rows || []).length > 60 ? `<p class="note">מוצגות 60 שורות מתוך ${sh.rows.length}.</p>` : '';
+      return `<div class="import-sheet"><h3>${esc(sh.name)}</h3><p class="sub">${summary}</p>${include}${notes ? `<ul class="note-list">${notes}</ul>` : ''}
+        ${sh.kind ? `<div class="table-wrap"><table class="table"><thead><tr><th>שורה</th><th>מצב</th><th>פרטים</th></tr></thead><tbody>${rows || '<tr><td colspan="3">אין שורות.</td></tr>'}</tbody></table></div>${more}` : ''}</div>`;
+    }).join('');
+    $('importSheets').innerHTML = html || '<p class="note">לא נמצאו גיליונות.</p>';
+    const writable = result.sheets.some(sh => sh.kind && sh.include !== false && (sh.rows || []).some(r => r.status === 'new' && r.record));
+    $('importConfirm').disabled = !writable;
+    $('importStatus').textContent = writable ? '' : 'אין שורות חדשות לייבוא.';
+  }
+  function confirmImport() {
+    if (!pending) return;
+    const { result } = pending;
+    const merged = ExcelImport.merge(portfolio(), result);
+    const today = E.todayIso();
+    const prices = { ...(raw().prices || {}) };
+    for (const [sym, price] of Object.entries(merged.quotes)) prices[sym] = { price, asOf: today };
+    const fx = { ...(raw().fx || {}) };
+    if (merged.fx) fx.USDILS = { rate: merged.fx, asOf: today };
+    save({ ...raw(), transactions: merged.state.transactions, snapshots: merged.state.snapshots, instruments: merged.state.instruments, prices, fx });
+    const c = merged.counts;
+    pending = null;
+    $('importPanel').hidden = true;
+    $('importSheets').innerHTML = '';
+    render();
+    $('saveStatus').textContent = `יובאו ${c.transactions} פעולות, ${c.snapshots} שווים ו-${c.prices} מחירים מהאקסל.`;
+  }
+  function cancelImport() { pending = null; $('importPanel').hidden = true; $('importSheets').innerHTML = ''; }
+  function onSheetToggle(e) {
+    const i = Number(e.target.dataset.sheet);
+    if (!pending || !Number.isInteger(i) || !pending.result.sheets[i]) return;
+    pending.result.sheets[i].include = e.target.checked;
+    ExcelImport.revalidate(portfolio(), pending.result);
+    renderImport();
+  }
+
   function bind() {
     $('txType').addEventListener('change', syncFormFields);
     $('txSave').addEventListener('click', saveTx);
@@ -217,10 +307,16 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     $('priceBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
     $('holdingsBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
     $('usdIls').addEventListener('change', e => setFx(e.target.value));
+    $('refreshPrices').addEventListener('click', refreshPrices);
+    $('importConfirm').addEventListener('click', confirmImport);
+    $('importCancel').addEventListener('click', cancelImport);
+    $('importSheets').addEventListener('change', onSheetToggle);
+    // Opening the screen refreshes what is stale (the layer decides by age, so this is cheap when nothing is due).
+    refreshPrices();
     $('snapAdd').addEventListener('click', addSnapshot);
     $('perfBody').addEventListener('click', e => { const b = e.target.closest('[data-snap-delete]'); if (b) deleteSnapshot(b.dataset.snapDelete); });
     $('ledgerBody').addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
   }
 
-  return { render, bind, portfolio };
+  return { render, bind, portfolio, importFile };
 }

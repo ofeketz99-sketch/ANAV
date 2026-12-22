@@ -33,29 +33,50 @@ button { cursor: pointer; }
 .brand strong { display: block; font-size: 15px; }
 .brand small { color: var(--ink-3); font-size: 11px; }
 
-.theme-switch { display: inline-flex; gap: 2px; padding: 3px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--r-ctl); }
-.theme-switch button {
-  padding: 5px 12px; border: 1px solid transparent; border-radius: var(--r-ctl);
-  background: transparent; color: var(--ink-2); font-size: 13px; font-weight: 600;
-}
-.theme-switch button[aria-checked="true"] { background: var(--surface); color: var(--accent); border-color: var(--line-hover); box-shadow: var(--shadow-rest); }
-
 .btn-ghost {
   padding: 6px 12px; background: var(--surface); color: var(--ink-2);
   border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: 13px;
 }
 .btn-ghost:hover { border-color: var(--line-hover); }
 
-/* Shell: content on the left, the sidebar on the right (RTL) */
-.shell { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 20px; max-width: 1440px; margin: 0 auto; padding: 20px; }
-.shell.is-collapsed { grid-template-columns: minmax(0, 1fr) 0; }
-.shell.is-collapsed .sidebar { display: none; }
+/* One grid for the whole page: a 1200px column. The top bar uses the same edges, so everything lines up. */
+[hidden] { display: none !important; }
+.shell { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.topbar { padding-inline: max(20px, calc((100% - 1200px) / 2 + 20px)); }
+#calcView, #portfolioView { display: grid; gap: 16px; }
+#calcView > *, #portfolioView > * { margin: 0; min-width: 0; }
+.main { min-width: 0; }
 
+/* Top-bar icon buttons (gear = menu, calculator = pocket calculator) */
+.top-actions { display: inline-flex; gap: 8px; }
+.icon-btn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  background: var(--surface); color: var(--accent); border: 1px solid var(--line); border-radius: var(--r-ctl);
+}
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { border-color: var(--line-hover); background: var(--accent-soft); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Floating panels: the menu and the pocket calculator open from their icons, closed by default */
+/* Navigation: always on the right (RTL first column), content on its left. */
 .sidebar {
   position: sticky; top: 80px; align-self: start;
-  padding: 16px; background: var(--surface); border: 1px solid var(--line);
+  padding: 14px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-card); box-shadow: var(--shadow-rest), inset 0 1px 0 var(--sheen);
 }
+@media (min-width: 1051px) {
+  .shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 20px; }
+  .sidebar { grid-column: 1; grid-row: 1; }
+  .main { grid-column: 2; grid-row: 1; min-width: 0; }
+}
+/* Gear settings and calculator: floating panels from the top bar */
+.float-panel { position: fixed; top: 72px; inset-inline-end: max(20px, calc((100% - 1200px) / 2 + 20px)); z-index: 40; width: 340px; max-width: calc(100vw - 40px); margin: 0; box-shadow: var(--shadow-hover), inset 0 1px 0 var(--sheen); }
+.float-panel:not([hidden]) { animation: panel-in .18s ease-out; }
+.settings-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.settings-list .tree-btn { width: 100%; }
+.settings-list .note { margin: 8px 4px 0; }
+.float-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.float-head h2 { margin: 0; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .nav-title { margin: 0 0 8px; color: var(--ink-3); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 .nav-item {
   display: flex; align-items: center; justify-content: space-between;
@@ -80,7 +101,6 @@ h2 { margin: 0 0 12px; font-size: 15px; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
   box-shadow: var(--shadow-rest), inset 0 1px 0 var(--sheen);
   transition: box-shadow .3s ease, border-color .3s ease;
-  margin-bottom: 16px;
 }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
@@ -118,10 +138,16 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 
 /* Narrow screens: no magnetic effect, one column, the sidebar goes below */
 @media (max-width: 1050px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; order: 2; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: minmax(0, 1fr); }
+  .topbar { height: auto; flex-wrap: wrap; padding-block: 10px; }
+  .float-panel { inset-inline: 12px; width: auto; top: 128px; }
+  .sidebar { order: 2; position: static; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .kpi-value { font-size: 20px; }
 }
 @media (hover: none), (pointer: coarse) { .magnet { transform: none !important; } }
 @media (prefers-reduced-motion: reduce) {
@@ -133,13 +159,8 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 
 /* ── Overhaul pass 2 ─────────────────────────────────────────── */
 /* RTL layout: the menu is on the right (first in reading order), the content is on the left of it */
-@media (min-width: 1051px) {
-  .shell { grid-template-columns: 252px minmax(0, 1fr); }
-  .sidebar { grid-column: 1; grid-row: 1; }
-  .main { grid-column: 2; grid-row: 1; min-width: 0; }
-}
 .main { position: relative; z-index: 1; }
-.topbar, .sidebar, .card { position: relative; z-index: 2; }
+.card { position: relative; z-index: 2; }
 
 /* 3D pieces in the background: soft, slow, behind everything, still with reduced motion */
 .bg-art { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
@@ -160,8 +181,10 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .tree details { margin: 0; }
 .tree summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: var(--r-ctl); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; user-select: none; }
 .tree summary::-webkit-details-marker { display: none; }
-.tree summary::after { content: ''; width: 7px; height: 7px; border-inline-end: 1.8px solid var(--ink-2); border-bottom: 1.8px solid var(--ink-2); transform: rotate(-45deg); transition: transform .25s ease; margin-inline-start: auto; }
-.tree details[open] > summary::after { transform: rotate(45deg); }
+.tree summary > span { flex: 1; }
+.tree .chev { width: 16px; height: 16px; color: var(--ink-2); transition: transform .25s ease; }
+.tree .chev svg { width: 16px; height: 16px; }
+.tree details[open] > summary .chev { transform: rotate(180deg); }
 .tree summary:hover { background: var(--accent-soft); }
 .tree ul { list-style: none; margin: 2px 0 6px; padding: 0 0 0 0; margin-inline-start: 14px; padding-inline-start: 12px; border-inline-start: 1px solid var(--line-strong); }
 .tree li { position: relative; }
@@ -209,7 +232,28 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
   .table-wrap { overflow: visible; }
 }
 
+/* Floating panels and the sticky bar win over the generic card and header rules above */
+.topbar { position: sticky; z-index: 20; }
+.card.float-panel { position: fixed; z-index: 40; }
+
 /* Scenarios */
 .scenario-save { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .scenario-save input { flex: 1 1 200px; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; }
 .subtle { font: inherit; font-size: 13px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; cursor: pointer; }
+
+/* Price refresh row (investments) */
+.price-actions { margin: 10px 0 4px; }
+.price-actions button i { display: inline-grid; vertical-align: middle; }
+.price-actions svg { width: 14px; height: 14px; }
+
+/* Excel import preview */
+.import-card { grid-column: 1 / -1; }
+.import-sheet { padding: 12px 0; border-top: 1px solid var(--line); }
+.import-sheet:first-of-type { border-top: 0; }
+.import-sheet h3 { margin: 0 0 4px; font-size: 14px; }
+.import-include { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 6px 0; }
+.import-include input { width: auto; }
+.note-list { margin: 6px 0; padding-inline-start: 18px; color: var(--ink-3); font-size: 12px; }
+.import-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.import-actions button:disabled { opacity: .5; cursor: default; }
+.import-actions button svg, .price-actions svg { width: 14px; height: 14px; vertical-align: middle; }

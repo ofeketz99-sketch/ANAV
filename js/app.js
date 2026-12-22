@@ -5,6 +5,7 @@ import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { solveMonthly } from './finance.js';
 import { createPortfolioView } from './portfolio-view.js';
+import { hydrateIcons, icon } from './icons.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -15,32 +16,38 @@ function backupReminder() {
   if (days === null || days >= 14) $('saveStatus').textContent = days === null ? 'עדיין לא נוצר גיבוי. כדאי לגבות את הנתונים.' : `הגיבוי האחרון לפני ${days} ימים. כדאי לגבות שוב.`;
 }
 
-const THEME_KEY = 'anav.theme.v2';
-const root = document.documentElement;
 const $ = id => document.getElementById(id);
 const fmt = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
 const money = v => '₪' + fmt.format(Math.round(v));
 const show = v => (typeof v === 'number' ? (Number.isFinite(v) ? money(v) : '–') : String(v));
 
-// ── Look (theme) ──────────────────────────────────────────────
-const LOOKS = ['minimal-sharp', 'original', 'young'];
-function safeGet(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
-function setLook(name) {
-  if (!LOOKS.includes(name)) name = 'minimal-sharp';
-  root.setAttribute('data-theme', name);
-  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeSet === name)));
-  try { localStorage.setItem(THEME_KEY, name); } catch (_) { /* private mode: the look lasts this visit */ }
-}
-setLook(safeGet(THEME_KEY) || 'minimal-sharp');
-document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => setLook(b.dataset.themeSet)));
 
-// ── Sidebar ───────────────────────────────────────────────────
-const shell = document.querySelector('.shell');
-const toggle = $('sidebarToggle');
-toggle.addEventListener('click', () => {
-  const collapsed = shell.classList.toggle('is-collapsed');
-  toggle.setAttribute('aria-expanded', String(!collapsed));
+// ── Icons: every <i data-icon> becomes its Lucide SVG ─────────
+hydrateIcons();
+
+// ── Menu (gear) and pocket calculator (calculator icon): floating panels, closed by default ──
+function setPanel(panel, button, open) {
+  panel.hidden = !open;
+  panel.classList.toggle('is-open', open);
+  button.setAttribute('aria-expanded', String(open));
+}
+const menuPanel = $('settingsPanel'), menuBtn = $('sidebarToggle');
+const calcPanel = $('calcPanel'), calcBtn = $('calcToggle');
+// Gear = settings and data (backup, restore, Excel, print, undo). Calculator icon = pocket calculator. Opening one closes the other.
+menuBtn.addEventListener('click', () => { setPanel(calcPanel, calcBtn, false); setPanel(menuPanel, menuBtn, menuPanel.hidden); });
+calcBtn.addEventListener('click', () => { setPanel(menuPanel, menuBtn, false); setPanel(calcPanel, calcBtn, calcPanel.hidden); });
+$('settingsClose').addEventListener('click', () => setPanel(menuPanel, menuBtn, false));
+$('calcClose').addEventListener('click', () => setPanel(calcPanel, calcBtn, false));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  setPanel(menuPanel, menuBtn, false);
+  setPanel(calcPanel, calcBtn, false);
 });
+document.addEventListener('pointerdown', e => {
+  if (!menuPanel.hidden && !menuPanel.contains(e.target) && !menuBtn.contains(e.target)) setPanel(menuPanel, menuBtn, false);
+  if (!calcPanel.hidden && !calcPanel.contains(e.target) && !calcBtn.contains(e.target)) setPanel(calcPanel, calcBtn, false);
+});
+document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventListener('click', () => setPanel(menuPanel, menuBtn, false)));
 
 // ── Magnetic KPI cards (fine pointer only, not with reduced motion) ──
 const canMagnet = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -413,4 +420,17 @@ $('restoreFile').addEventListener('change', async e => {
   } catch (err) {
     alert('לא ניתן לשחזר: ' + err.message);
   }
+});
+
+// ── Excel import (נתונים ← ייבוא מאקסל): opens the investments screen with a preview ──
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  setPanel(menuPanel, menuBtn, false);
+  history.replaceState(null, '', '#portfolio');
+  showView('portfolio');
+  portfolioView.render();
+  await portfolioView.importFile(file);
 });

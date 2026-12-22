@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl" data-theme="minimal-sharp">
+<html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -33,12 +33,10 @@
       <span class="brand-mark" aria-hidden="true">A</span>
       <div><strong>A.NAV</strong><small>כלים פיננסיים</small></div>
     </div>
-    <div class="theme-switch" role="radiogroup" aria-label="מראה">
-      <button type="button" data-theme-set="young" role="radio" aria-checked="false">צעיר</button>
-      <button type="button" data-theme-set="original" role="radio" aria-checked="false">מקורי</button>
-      <button type="button" data-theme-set="minimal-sharp" role="radio" aria-checked="true">מודרני</button>
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="calcToggle" aria-controls="calcPanel" aria-expanded="false" aria-label="מחשבון כיס" title="מחשבון כיס"><i data-icon="calculator"></i></button>
+      <button type="button" class="icon-btn" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" aria-label="תפריט" title="תפריט"><i data-icon="settings"></i></button>
     </div>
-    <button type="button" class="btn-ghost" id="sidebarToggle" aria-controls="sidebar" aria-expanded="true">תפריט</button>
   </header>
 
   <div class="shell">
@@ -93,8 +91,8 @@
         <div class="table-wrap"><table class="table"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
       </section>
 
-      <section class="card pocket" id="pocket" aria-label="מחשבון כיס">
-        <h2>מחשבון כיס</h2>
+      <section class="float-panel card pocket" id="calcPanel" aria-label="מחשבון כיס" hidden>
+        <div class="float-head"><h2>מחשבון כיס</h2><button type="button" class="icon-btn" id="calcClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <input id="pocketDisplay" class="pocket-display" type="text" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="תרגיל חשבוני" placeholder="0" />
         <p class="note" id="pocketError" role="status"></p>
         <div class="pocket-keys" id="pocketKeys">
@@ -136,6 +134,12 @@
           <p class="sub">עסקאות, אחזקות ומזומן. נכסים במטבע המקור, הכול מוצג גם בשקלים. מחירים מוזנים ידנית עד חיבור נתוני השוק.</p>
         </div>
 
+        <section class="card import-card" id="importPanel" aria-labelledby="importTitle" hidden>
+          <div class="float-head"><h2 id="importTitle">ייבוא מאקסל: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
+          <p class="sub">כל גיליון מזוהה לפי הכותרות שלו. שורה שכבר יובאה לא תיובא שוב. שום דבר לא נשמר לפני האישור.</p>
+          <div id="importSheets"></div>
+          <div class="import-actions"><button type="button" id="importConfirm" class="btn-ghost"><i data-icon="check"></i> ייבוא</button> <span class="note" id="importStatus" role="status"></span></div>
+        </section>
         <section class="kpis" id="portKpis" aria-label="סיכום התיק"></section>
 
         <div class="grid-2">
@@ -170,7 +174,9 @@
 
           <section class="card">
             <h2>מחירים ושער</h2>
-            <p class="sub">מחיר ידני לכל סימול, ושער דולר/שקל לחישוב הערך בשקלים.</p>
+            <p class="sub">מחיר ידני לכל סימול, ושער דולר/שקל לחישוב הערך בשקלים. קריפטו ודולר מתעדכנים לבד; מניות דורשות את שרת האתר.</p>
+            <div class="price-actions"><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
+            <p class="note" id="priceStatus" role="status"></p>
             <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>מחיר</th><th>מטבע</th></tr></thead><tbody id="priceBody"></tbody></table></div>
             <label class="fx-row">שער דולר/שקל<input id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" /></label>
           </section>
@@ -217,41 +223,45 @@
     <aside class="sidebar" id="sidebar" aria-label="ניווט">
       <nav class="tree">
         <details class="tree-group" open>
-          <summary>מחשבונים</summary>
+          <summary><span>מחשבונים</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#mortgage" data-calc="mortgage"><i class="ico"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></i>משכנתא</a></li>
-            <li><a class="tree-item" href="#savings" data-calc="savings"><i class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v10M9 10h4.5a1.5 1.5 0 0 1 0 3H10.5a1.5 1.5 0 0 0 0 3H15"/></svg></i>חיסכון</a></li>
-            <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M8 15h3"/></svg></i>הלוואה</a></li>
+            <li><a class="tree-item" href="#mortgage" data-calc="mortgage"><i class="ico" data-icon="house"></i>משכנתא</a></li>
+            <li><a class="tree-item" href="#savings" data-calc="savings"><i class="ico" data-icon="piggy-bank"></i>חיסכון</a></li>
+            <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico" data-icon="landmark"></i>הלוואה</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
-          <summary>השקעות</summary>
+          <summary><span>השקעות</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#portfolio" data-view="portfolio"><i class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg></i>תיק השקעות</a></li>
-            <li><a class="tree-item" href="#index" data-calc="index"><i class="ico"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg></i>השקעה במדד S&amp;P 500</a></li>
+            <li><a class="tree-item" href="#portfolio" data-view="portfolio"><i class="ico" data-icon="briefcase"></i>תיק השקעות</a></li>
+            <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה במדד S&amp;P 500</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
-          <summary>תקציב</summary>
+          <summary><span>תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/></svg></i>תקציב חודשי</a></li>
+            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
           </ul>
-        </details>
-        <details class="tree-group" open>
-          <summary>נתונים</summary>
-          <ul>
-            <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></i>הורדת גיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="undoBtn" disabled><i class="ico"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></i>ביטול פעולה אחרונה</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/></svg></i>ייצוא ל-Excel</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico"><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg></i>הדפסה</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico"><svg viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></i>שחזור מגיבוי</button></li>
-          </ul>
-          <input type="file" id="restoreFile" accept="application/json,.json" hidden />
-          <p class="note" id="saveStatus" role="status"></p>
         </details>
       </nav>
     </aside>
   </div>
+      <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
+        <div class="float-head"><h2>הגדרות ונתונים</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <div class="settings-list">
+          <ul>
+            <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico" data-icon="download"></i>הורדת גיבוי</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="undoBtn" disabled><i class="ico" data-icon="undo-2"></i>ביטול פעולה אחרונה</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא ל-Excel</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico" data-icon="upload"></i>שחזור מגיבוי</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא מאקסל</button></li>
+          </ul>
+          <input type="file" id="restoreFile" accept="application/json,.json" hidden />
+          <input type="file" id="importFile" accept=".xlsx" hidden />
+          <p class="note" id="saveStatus" role="status"></p>
+        </div>
+      </section>
 
   <script type="module" src="js/app.js"></script>
 </body>

@@ -1,0 +1,225 @@
+// Server-side market quotes for A.NAV (Netlify Function, served at /api/market).
+// The provider key lives only in the Netlify environment variable TWELVEDATA_API_KEY; it is never sent to the browser.
+// GET /api/market?ping=1            → { ok, provider }  (v136: without a key the provider is 'yahoo', quotes only)
+// GET /api/market?symbols=AAPL,TEVA:TASE → { provider, quotes:[{symbol, price, previousClose, asOf, currency, source}], errors:[…] }
+//   v136: without the key the quotes come from Yahoo's public chart data (delayed); daily history still needs the key.
+// GET /api/market?strip=1           → { fng, spx, usdils, at }  (header strip; no key needed, each part may be null)
+// GET /api/market?profile=DLO[&kind=crypto] → { symbol, name, exchange, logo }  (v138: logo is a data: URL or null)
+const PROVIDER = 'twelvedata';
+const TTL_MS = 60_000;          // one quote per symbol per minute at most, shared by all visitors of this function instance
+const MAX_SYMBOLS = 30;
+const SYMBOL = /^[A-Z0-9.\-]{1,12}(:TASE)?$/;
+const cache = new Map();        // symbol → { at, quote }
+
+const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': status === 200 ? 'public, max-age=60' : 'no-store', ...extra }
+});
+
+// Twelve Data quote → common shape. Tel Aviv prices arrive in agorot (currency "ILA") and are converted to shekels.
+export function normalize(symbol, q) {
+  if (!q || q.status === 'error' || q.code) return { error: { symbol, message: String(q?.message || 'no data') } };
+  let price = Number(q.close), prev = Number(q.previous_close), currency = q.currency || null;
+  if (currency === 'ILA') { price /= 100; prev /= 100; currency = 'ILS'; }
+  if (!(price > 0)) return { error: { symbol, message: 'no price' } };
+  const asOf = Number.isFinite(Number(q.last_quote_at)) ? new Date(Number(q.last_quote_at) * 1000).toISOString()
+    : Number.isFinite(Number(q.timestamp)) ? new Date(Number(q.timestamp) * 1000).toISOString() : (q.datetime || null);
+  return { quote: { symbol, price, previousClose: prev > 0 ? prev : null, asOf, currency, source: PROVIDER, marketOpen: q.is_market_open ?? null } };
+}
+
+async function fetchQuotes(symbols, key, fetchFn) {
+  const out = [], errors = [];
+  const us = symbols.filter(s => !s.endsWith(':TASE')), tase = symbols.filter(s => s.endsWith(':TASE'));
+  const call = async params => {
+    const r = await fetchFn('https://api.twelvedata.com/quote?' + new URLSearchParams({ ...params, apikey: key }));
+    if (!r.ok) throw new Error('provider HTTP ' + r.status);
+    return r.json();
+  };
+  if (us.length) {
+    const j = await call({ symbol: us.join(',') });
+    // One symbol returns the quote itself; several return an object keyed by symbol.
+    const bySymbol = us.length === 1 ? { [us[0]]: j } : j;
+    for (const s of us) { const n = normalize(s, bySymbol[s]); n.quote ? out.push(n.quote) : errors.push(n.error); }
+  }
+  for (const s of tase) {
+    const base = s.slice(0, -5);
+    const n = normalize(s, await call({ symbol: base, exchange: 'TASE' }));
+    n.quote ? out.push(n.quote) : errors.push(n.error);
+  }
+  return { out, errors };
+}
+
+// Daily bars for trade analysis: [[date, open, high, low, close], …] oldest first. Tel Aviv bars converted from agorot.
+const HISTORY_TTL_MS = 6 * 3600_000;
+const historyCache = new Map();   // "SYMBOL|start|end" → { at, body }
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export function normalizeSeries(j) {
+  if (!j || j.status === 'error' || j.code) return { error: String(j?.message || 'no data'), code: j?.code || null };
+  const agorot = j.meta?.currency === 'ILA';
+  const k = agorot ? 0.01 : 1;
+  const bars = (j.values || []).map(v => [String(v.datetime).slice(0, 10), +v.open * k, +v.high * k, +v.low * k, +v.close * k])
+    .filter(b => DATE.test(b[0]) && b.slice(1).every(x => Number.isFinite(x) && x > 0))
+    .sort((a, b) => a[0] < b[0] ? -1 : 1);
+  return { bars, currency: agorot ? 'ILS' : (j.meta?.currency || null) };
+}
+async function history(url, key, fetchFn, now) {
+  const symbol = (url.searchParams.get('history') || '').trim().toUpperCase();
+  const start = url.searchParams.get('start') || '', end = url.searchParams.get('end') || '';
+  if (!SYMBOL.test(symbol) || !DATE.test(start) || !DATE.test(end) || start > end) return json({ error: 'bad-request' }, 400);
+  const ck = symbol + '|' + start + '|' + end, c = historyCache.get(ck);
+  if (c && now - c.at < HISTORY_TTL_MS) return json(c.body, 200, { 'cache-control': 'public, max-age=3600' });
+  const tase = symbol.endsWith(':TASE');
+  const params = { symbol: tase ? symbol.slice(0, -5) : symbol, interval: '1day', start_date: start, end_date: end, order: 'ASC', outputsize: '5000', apikey: key };
+  if (tase) params.exchange = 'TASE';
+  const r = await fetchFn('https://api.twelvedata.com/time_series?' + new URLSearchParams(params));
+  const j = await r.json().catch(() => null);
+  if (r.status === 429 || j?.code === 429) return json({ error: 'rate-limit', retryAfter: 60 }, 429, { 'retry-after': '60' });
+  const n = normalizeSeries(j);
+  if (n.error) return json({ symbol, provider: PROVIDER, bars: [], error: n.error }, 200, { 'cache-control': 'no-store' });
+  const body = { symbol, provider: PROVIDER, currency: n.currency, adjusted: 'provider-default', bars: n.bars };
+  historyCache.set(ck, { at: now, body });
+  return json(body, 200, { 'cache-control': 'public, max-age=3600' });
+}
+
+// Header strip (v073): S&P 500, USD/ILS and CNN Fear & Greed, fetched here so the browser never goes through public CORS proxies.
+// Works without the provider key: USD/ILS then comes from Yahoo instead of Twelve Data. Each part fails on its own (null).
+const STRIP_TTL_MS = 5 * 60_000;
+let stripCache = null;            // { at, body }
+const PAGE_HEADERS = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', accept: 'application/json' };
+const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+async function getJsonFrom(fetchFn, url, headers) {
+  const r = await fetchFn(url, headers ? { headers } : undefined);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+export function normalizeFng(j) {
+  const score = Number(j?.fear_and_greed?.score);
+  if (!Number.isFinite(score)) return null;
+  const history = (j?.fear_and_greed_historical?.data || []).slice(-30).map(d => Number(d.y)).filter(Number.isFinite);
+  if (history.length) history[history.length - 1] = score; else history.push(score);
+  const rating = String(j.fear_and_greed.rating || '').replace(/_/g, ' ').toUpperCase();
+  const sp = (j?.market_momentum_sp500?.data || []).map(d => Number(d.y)).filter(Number.isFinite);
+  return { score, rating: rating && rating !== 'UNDEFINED' ? rating : null, history, spx: sp.length > 1 ? { price: sp[sp.length - 1], previousClose: sp[sp.length - 2], source: 'cnn' } : null };
+}
+export function normalizeYahoo(j) {
+  const m = j?.chart?.result?.[0]?.meta, price = num(m?.regularMarketPrice), prev = num(m?.chartPreviousClose ?? m?.previousClose);
+  if (!price) return null;
+  return { price, previousClose: prev, asOf: Number.isFinite(m.regularMarketTime) ? new Date(m.regularMarketTime * 1000).toISOString() : null, source: 'yahoo' };
+}
+// v136: stock quotes without the key. TEVA:TASE is TEVA.TA there and is priced in agorot (ILA), like Twelve Data; BRK.B is BRK-B.
+export const yahooSymbol = s => s.endsWith(':TASE') ? s.slice(0, -5).replace(/\./g, '-') + '.TA' : s.replace(/\./g, '-');
+export function normalizeYahooQuote(symbol, j) {
+  const m = j?.chart?.result?.[0]?.meta;
+  let price = num(m?.regularMarketPrice), prev = num(m?.chartPreviousClose ?? m?.previousClose), currency = m?.currency || null;
+  if (!price) return { error: { symbol, message: String(j?.chart?.error?.description || 'no price') } };
+  if (currency === 'ILA') { price /= 100; prev = prev ? prev / 100 : null; currency = 'ILS'; }
+  return { quote: { symbol, price, previousClose: prev, asOf: Number.isFinite(m.regularMarketTime) ? new Date(m.regularMarketTime * 1000).toISOString() : null, currency, source: 'yahoo' } };
+}
+async function yahooQuotes(symbols, fetchFn) {
+  const out = [], errors = [];
+  await Promise.all(symbols.map(async s => {
+    try {
+      const r = await fetchFn('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yahooSymbol(s)) + '?range=1d&interval=1d', { headers: PAGE_HEADERS });
+      // An unknown symbol answers 404 with a chart.error; that is "no price", not a failure of the provider.
+      const j = await r.json().catch(() => null);
+      if (!r.ok && !j?.chart) throw new Error('provider HTTP ' + r.status);
+      const n = normalizeYahooQuote(s, j);
+      n.quote ? out.push(n.quote) : errors.push(n.error);
+    } catch (e) { errors.push({ symbol: s, message: String(e.message || e) }); }
+  }));
+  return { out, errors };
+}
+const yahoo = (fetchFn, sym) => getJsonFrom(fetchFn, 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1d&interval=1d', PAGE_HEADERS).then(normalizeYahoo);
+async function usdIls(fetchFn, key) {
+  if (key) {
+    try {
+      const n = normalize('USD/ILS', await getJsonFrom(fetchFn, 'https://api.twelvedata.com/quote?' + new URLSearchParams({ symbol: 'USD/ILS', apikey: key })));
+      if (n.quote) return { price: n.quote.price, previousClose: n.quote.previousClose, asOf: n.quote.asOf, source: PROVIDER };
+    } catch (e) { /* fall through to Yahoo */ }
+  }
+  return yahoo(fetchFn, 'ILS=X');
+}
+async function strip(key, fetchFn, now) {
+  if (stripCache && now - stripCache.at < STRIP_TTL_MS) return json(stripCache.body, 200, { 'cache-control': 'public, max-age=120' });
+  const settle = p => p.then(v => v || null, () => null);
+  const [fng, spx, fx] = await Promise.all([
+    settle(getJsonFrom(fetchFn, 'https://production.dataviz.cnn.io/index/fearandgreed/graphdata', PAGE_HEADERS).then(normalizeFng)),
+    settle(yahoo(fetchFn, '^GSPC')),
+    settle(usdIls(fetchFn, key))
+  ]);
+  const body = { fng, spx: spx || fng?.spx || null, usdils: fx, at: new Date(now).toISOString() };
+  if (fng || spx || fx) stripCache = { at: now, body };
+  return json(body, 200, { 'cache-control': fng && body.spx && fx ? 'public, max-age=120' : 'no-store' });
+}
+export function resetStripCache() { stripCache = null; }
+
+// v138: who a symbol is, for the head of the position calculator: the company's name and exchange (Yahoo's chart meta) and its
+// logo (financialmodelingprep's public images, no key). The logo comes back inside the JSON as a data: URL, because the site's
+// CSP allows images only from itself and data:. Each part may be null; a day per symbol in this instance's memory.
+const PROFILE_TTL_MS = 86_400_000, LOGO_MAX = 200_000;
+const profiles = new Map();
+export const logoSymbol = (s, crypto) => crypto ? s.replace(/[-/]?USDT?$/, '') + 'USD' : s.endsWith(':TASE') ? s.slice(0, -5) + '.TA' : s.replace(/\./g, '-');
+export function normalizeProfile(symbol, j, crypto = false) {
+  const m = j?.chart?.result?.[0]?.meta;
+  if (!m) return { symbol, name: null, exchange: null };
+  const name = String(m.longName || m.shortName || '').trim().replace(crypto ? / USD$/ : /$^/, '') || null;
+  return { symbol, name, exchange: crypto ? null : String(m.fullExchangeName || m.exchangeName || '').trim() || null };
+}
+async function logo(fetchFn, sym) {
+  try {
+    const r = await fetchFn('https://financialmodelingprep.com/image-stock/' + encodeURIComponent(sym) + '.png');
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    if (!r.ok || !/^image\/(png|jpeg|webp|gif)$/.test(type)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length > 64 && buf.length <= LOGO_MAX ? 'data:' + type + ';base64,' + buf.toString('base64') : null;
+  } catch (e) { return null; }
+}
+async function profile(url, fetchFn, now) {
+  const symbol = (url.searchParams.get('profile') || '').trim().toUpperCase(), crypto = url.searchParams.get('kind') === 'crypto';
+  if (!SYMBOL.test(symbol)) return json({ error: 'bad-symbols', bad: [symbol] }, 400);
+  const id = symbol + (crypto ? '|c' : ''), c = profiles.get(id);
+  if (c && now - c.at < PROFILE_TTL_MS) return json(c.body, 200, { 'cache-control': 'public, max-age=86400' });
+  const ysym = crypto ? symbol.replace(/[-/]?USDT?$/, '') + '-USD' : yahooSymbol(symbol);
+  const [meta, img] = await Promise.all([
+    getJsonFrom(fetchFn, 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ysym) + '?range=1d&interval=1d', PAGE_HEADERS).then(j => normalizeProfile(symbol, j, crypto), () => null),
+    logo(fetchFn, logoSymbol(symbol, crypto))
+  ]);
+  const body = { symbol, name: meta?.name || null, exchange: meta?.exchange || null, logo: img };
+  if (meta || img) profiles.set(id, { at: now, body });
+  return json(body, 200, { 'cache-control': meta && img ? 'public, max-age=86400' : 'no-store' });
+}
+export function resetProfileCache() { profiles.clear(); }
+
+export async function handle(request, env = process.env, fetchFn = fetch, now = Date.now()) {
+  if (request.method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
+  const url = new URL(request.url);
+  const key = env.TWELVEDATA_API_KEY;
+  if (url.searchParams.has('ping')) return json({ ok: true, provider: key ? PROVIDER : 'yahoo' }, 200, { 'cache-control': 'no-store' });
+  if (url.searchParams.has('strip')) return strip(key, fetchFn, now);
+  if (url.searchParams.has('profile')) return profile(url, fetchFn, now);
+  if (!key && !url.searchParams.has('symbols')) return json({ error: 'not-configured' }, 503);
+  if (url.searchParams.has('history')) {
+    try { return await history(url, key, fetchFn, now); }
+    catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
+  }
+  const symbols = [...new Set((url.searchParams.get('symbols') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean))];
+  const bad = symbols.filter(s => !SYMBOL.test(s));
+  if (!symbols.length || bad.length || symbols.length > MAX_SYMBOLS) return json({ error: 'bad-symbols', bad }, 400);
+  const quotes = [], need = [];
+  for (const s of symbols) { const c = cache.get(s); if (c && now - c.at < TTL_MS) quotes.push(c.quote); else need.push(s); }
+  let errors = [];
+  if (need.length) {
+    try {
+      const r = key ? await fetchQuotes(need, key, fetchFn) : await yahooQuotes(need, fetchFn);
+      for (const q of r.out) { cache.set(q.symbol, { at: now, quote: q }); quotes.push(q); }
+      errors = r.errors;
+    } catch (e) {
+      // Provider down: return what the cache has (marked by asOf) and say so, never invent a price.
+      for (const s of need) { const c = cache.get(s); if (c) quotes.push(c.quote); else errors.push({ symbol: s, message: String(e.message || e) }); }
+    }
+  }
+  return json({ provider: key ? PROVIDER : 'yahoo', quotes, errors });
+}
+
+export default (request) => handle(request);
+export const config = { path: '/api/market' };

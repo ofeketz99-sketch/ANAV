@@ -5,6 +5,7 @@ import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { solveMonthly } from './finance.js';
 import { createPortfolioView } from './portfolio-view.js';
+import { createBudgetView } from './budget-view.js';
 import { hydrateIcons, icon } from './icons.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
@@ -373,18 +374,24 @@ window.addEventListener('resize', render);
 // ── Views: the calculators, or the investments screen (תיק השקעות) ──
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist });
 portfolioView.bind();
+const budgetView = createBudgetView({ getStore: () => store, setStore: s => { store = s; }, persist });
+budgetView.bind();
 function showView(name) {
   $('calcView').hidden = name !== 'calc';
   $('portfolioView').hidden = name !== 'portfolio';
+  $('budgetsView').hidden = name !== 'budgets';
   document.querySelectorAll('[data-view]').forEach(a => { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
-  history.replaceState(null, '', '#portfolio');
-  showView('portfolio');
-  portfolioView.render();
+  const view = a.dataset.view;
+  history.replaceState(null, '', '#' + view);
+  showView(view);
+  if (view === 'portfolio') portfolioView.render();
+  else if (view === 'budgets') budgetView.render();
 }));
 if ((location.hash || '') === '#portfolio') { showView('portfolio'); portfolioView.render(); }
+else if ((location.hash || '') === '#budgets') { showView('budgets'); budgetView.render(); }
 else openCalc((location.hash || '#mortgage').slice(1));
 backupReminder();
 

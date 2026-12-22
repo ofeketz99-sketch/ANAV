@@ -127,6 +127,44 @@
       </section>
       </div>
 
+      <section id="budgetsView" aria-labelledby="budgetsTitle" hidden>
+        <div class="page-head">
+          <p class="eyebrow">תקציב</p>
+          <h1 id="budgetsTitle">ניהול תקציב</h1>
+          <p class="sub">ייבוא דפי חיוב של כרטיס האשראי, וסיווג כל חיוב. הכול נשמר בדפדפן ולא נשלח לשום מקום.</p>
+        </div>
+
+        <section class="card" aria-label="ייבוא קבצים">
+          <div class="import-actions">
+            <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
+            <input type="file" id="budFile" accept=".xlsx" multiple hidden />
+          </div>
+          <div id="budImport" hidden>
+            <ul id="budImportList"></ul>
+            <div class="import-actions">
+              <button type="button" id="budConfirm" class="btn-ghost" disabled>ייבוא</button>
+              <button type="button" id="budCancel" class="btn-ghost">ביטול</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="budEmpty" class="card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
+
+        <div id="budMain" hidden>
+          <div class="import-actions">
+            <label>חודש <select id="budMonth" aria-label="בחירת חודש"></select></label>
+            <label><input type="checkbox" id="budOnly" /> שינוי רק לחיוב הזה</label>
+          </div>
+          <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
+          <div class="card table-wrap">
+            <table class="table">
+              <thead><tr><th>תאריך</th><th>בית עסק</th><th>כרטיס</th><th>סכום</th><th>קטגוריה</th><th>תת קטגוריה</th><th>צורך</th><th>שוטף או חד״פ</th></tr></thead>
+              <tbody id="budBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section id="portfolioView" aria-labelledby="portfolioTitle" hidden>
         <div class="page-head">
           <p class="eyebrow">השקעות</p>
@@ -241,6 +279,7 @@
           <summary><span>תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
             <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
+            <li><a class="tree-item" href="#budgets" data-view="budgets"><i class="ico" data-icon="file-spreadsheet"></i>ניהול תקציב</a></li>
           </ul>
         </details>
       </nav>

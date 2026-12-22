@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as F from '../js/finance.js';
 
-const OLD = 'C:/Users/user/Documents/Codex/2026-11-28/x20-2/work/ANAV-OLD/scripts/src/30-financial-math.js';
+const OLD = new URL('./fixtures/old-30-financial-math.js', import.meta.url);
 const old = vm.runInNewContext(fs.readFileSync(OLD, 'utf8') + ';({ annuity, schedule, futureValue })', {});
 // The old module runs in its own vm context, so results are compared as plain JSON (same values, no prototypes).
 const plain = (x) => JSON.parse(JSON.stringify(x));

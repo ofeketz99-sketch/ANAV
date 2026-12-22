@@ -198,3 +198,13 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .pocket-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
 .pocket-keys button { font: inherit; font-size: 16px; padding: 10px 0; border-radius: 10px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; cursor: pointer; }
 .pocket-keys .pocket-eq { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* Print: the calculator, its table and its notes; no menus, no decoration */
+@media print {
+  .bg-art, .topbar, .sidebar, .pocket, #undoBtn, #backupBtn, #restoreBtn, .notes-mode, .page-head .eyebrow { display: none !important; }
+  .shell { display: block; }
+  .main { width: 100%; max-width: none; }
+  body { background: #fff; color: #000; }
+  .card, .kpi { box-shadow: none !important; break-inside: avoid; }
+  .table-wrap { overflow: visible; }
+}

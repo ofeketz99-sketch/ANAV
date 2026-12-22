@@ -2,6 +2,16 @@
 import { CALCS } from './calculators.js';
 import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues } from './backup.js';
 import { evaluate } from './pocket.js';
+import { exportWorkbook } from './xlsx.js';
+
+// Backup reminder: after two weeks without a backup, the status line says so.
+const LAST_BACKUP_KEY = 'anav.lastBackup';
+function backupReminder() {
+  let last = 0;
+  try { last = Number(localStorage.getItem(LAST_BACKUP_KEY)) || 0; } catch (_) { /* no storage */ }
+  const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
+  if (days === null || days >= 14) $('saveStatus').textContent = days === null ? 'עדיין לא נוצר גיבוי. כדאי לגבות את הנתונים.' : `הגיבוי האחרון לפני ${days} ימים. כדאי לגבות שוב.`;
+}
 
 const THEME_KEY = 'anav.theme.v2';
 const root = document.documentElement;
@@ -76,9 +86,49 @@ function readForm(key) {
   return out;
 }
 
+// ── Undo (ביטול פעולה אחרונה): each change of a calculator's inputs is one step, up to 50 ──
+const undoStack = [];
+const undoBtn = $('undoBtn');
+function undo() {
+  const step = undoStack.pop();
+  if (!step) return;
+  values[step.key] = step.before;
+  persist();
+  if (step.key === current) { buildForm(current); render(); }
+  updateUndo();
+  $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
+}
+function updateUndo() { undoBtn.disabled = undoStack.length === 0; }
+undoBtn.addEventListener('click', undo);
+$('printBtn').addEventListener('click', () => window.print());
+$('excelBtn').addEventListener('click', () => {
+  try {
+    const bytes = exportWorkbook(store, CALCS, values, (key, v) => CALCS[key].compute(v));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'finance-export-' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    $('saveStatus').textContent = 'קובץ Excel נוצר';
+  } catch (err) {
+    alert('לא ניתן לייצא ל-Excel: ' + err.message);
+  }
+});
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+    e.preventDefault(); undo();
+  }
+});
+
 function render() {
   const c = CALCS[current];
   const s = readForm(current);
+  if (JSON.stringify(s) !== JSON.stringify(values[current])) {
+    undoStack.push({ key: current, before: { ...values[current] } });
+    if (undoStack.length > 50) undoStack.shift();
+    updateUndo();
+  }
   values[current] = s;
   persist();
   $('pageTitle').textContent = c.title;
@@ -206,6 +256,7 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
 $('calcForm').addEventListener('input', render);
 window.addEventListener('resize', render);
 openCalc((location.hash || '#mortgage').slice(1));
+backupReminder();
 
 // ── Backup and restore (same file format as the old app) ──
 $('backupBtn').addEventListener('click', () => {
@@ -217,6 +268,7 @@ $('backupBtn').addEventListener('click', () => {
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
   $('saveStatus').textContent = 'קובץ גיבוי נוצר';
+  try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (_) { /* no storage */ }
 });
 $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
 $('restoreFile').addEventListener('change', async e => {
@@ -232,6 +284,7 @@ $('restoreFile').addEventListener('change', async e => {
     for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
     store = buildData({}, rest);
     persist();
+    undoStack.length = 0; updateUndo();
     openCalc(current);
     $('saveStatus').textContent = 'הגיבוי שוחזר';
   } catch (err) {

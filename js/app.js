@@ -136,7 +136,6 @@ function openCalc(key) {
   buildForm(key);
   document.querySelectorAll('[data-calc]').forEach(a => {
     const on = a.dataset.calc === key;
-    a.classList.toggle('is-on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   render();

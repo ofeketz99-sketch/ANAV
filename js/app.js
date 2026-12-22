@@ -3,6 +3,7 @@ import { CALCS } from './calculators.js';
 import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues } from './backup.js';
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
+import { solveMonthly } from './finance.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -72,10 +73,17 @@ function persist() {
 
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm');
+  const locked = goalLocked(key);
   form.innerHTML = c.fields.map(([name, label, min, max, step, , unit]) =>
-    `<label>${label} (${unit})<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${values[key][name]}" inputmode="decimal" /></label>`
+    `<label>${label} (${unit})<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${values[key][name]}" inputmode="decimal"${locked && name === 'monthly' ? ' readonly' : ''} /></label>`
   ).join('');
+  $('lockRow').hidden = !GOAL_CALCS.includes(key);
+  $('lockGoal').checked = locked;
 }
+
+// ── Goal lock (נעילת יעד): with the goal fixed, the monthly deposit is solved from the same future-value formula ──
+const GOAL_CALCS = ['savings', 'index'];
+const goalLocked = key => GOAL_CALCS.includes(key) && !!store.goalLocks?.[key];
 
 function readForm(key) {
   const out = {};
@@ -124,6 +132,10 @@ document.addEventListener('keydown', e => {
 function render() {
   const c = CALCS[current];
   const s = readForm(current);
+  if (goalLocked(current)) {
+    s.monthly = solveMonthly(s, s.rate, current === 'index' ? s.fees : 0);
+    $('calcForm').elements.monthly.value = s.monthly;
+  }
   if (JSON.stringify(s) !== JSON.stringify(values[current])) {
     undoStack.push({ key: current, before: { ...values[current] } });
     if (undoStack.length > 50) undoStack.shift();
@@ -134,6 +146,7 @@ function render() {
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
   renderNotes();
+  renderScenarios();
   const res = c.compute(s);
   if (!res) {
     $('formNote').textContent = 'בדוק את הנתונים: הערכים חייבים להיות חיוביים ומתאימים לטווח.';
@@ -190,6 +203,62 @@ function drawChart(monthly, maxY) {
     <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
   </svg>`;
 }
+
+// ── Scenarios (תרחישים): saved inputs per calculator, compared on their results. Same shape as the old app. ──
+const MAX_SCENARIOS = 12;
+const scenariosOf = key => (store.scenarios?.[key] || []);
+function renderScenarios() {
+  const list = scenariosOf(current), c = CALCS[current];
+  const kpiLabels = (c.compute(readForm(current)) || { kpis: [] }).kpis.map(([label]) => label);
+  const rows = list.map(rec => {
+    const r = c.compute(rec.values);
+    const cells = kpiLabels.map((_, i) => `<td class="num">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
+    return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
+  }).join('');
+  $('scenarioHead').innerHTML = `<tr><th>תרחיש</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
+  $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+$('scenarioSave').addEventListener('click', () => {
+  const name = $('scenarioName').value.trim();
+  if (!name) { $('scenarioMessage').textContent = 'יש להזין שם לתרחיש.'; return; }
+  const list = scenariosOf(current);
+  if (list.length >= MAX_SCENARIOS) { $('scenarioMessage').textContent = 'אפשר לשמור עד 12 תרחישים למחשבון.'; return; }
+  store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current] }}] };
+  persist();
+  $('scenarioName').value = '';
+  $('scenarioMessage').textContent = 'התרחיש נשמר.';
+  renderScenarios();
+});
+$('scenarioBody').addEventListener('click', e => {
+  const load = e.target.closest('[data-scenario-load]'), del = e.target.closest('[data-scenario-delete]');
+  if (load) {
+    const rec = scenariosOf(current).find(r => r.id === load.dataset.scenarioLoad);
+    if (!rec) return;
+    undoStack.push({ key: current, before: { ...values[current] } }); updateUndo();
+    values[current] = { ...defaultsOf(CALCS[current]), ...rec.values };
+    persist(); buildForm(current); render();
+    $('scenarioMessage').textContent = 'התרחיש נטען.';
+  } else if (del) {
+    store.scenarios = { ...(store.scenarios || {}), [current]: scenariosOf(current).filter(r => r.id !== del.dataset.scenarioDelete) };
+    persist(); renderScenarios();
+  }
+});
+
+// ── Lock and reset: the goal lock per calculator (savings, index), and back to the calculator's defaults ──
+$('lockGoal').addEventListener('change', e => {
+  store.goalLocks = { ...(store.goalLocks || {}), [current]: e.target.checked };
+  persist();
+  buildForm(current);
+  render();
+});
+$('resetBtn').addEventListener('click', () => {
+  if (!confirm('לאפס את נתוני המחשבון לברירות המחדל?')) return;
+  undoStack.push({ key: current, before: { ...values[current] } }); updateUndo();
+  values[current] = defaultsOf(CALCS[current]);
+  persist(); buildForm(current); render();
+  $('saveStatus').textContent = 'המחשבון אופס. אפשר לבטל בכפתור ביטול.';
+});
 
 // ── Pocket calculator (מחשבון כיס): the expression is read by pocket.js, never by eval ──
 const pocketDisplay = $('pocketDisplay');

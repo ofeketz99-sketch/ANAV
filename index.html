@@ -55,13 +55,26 @@
         <section class="card">
           <h2>נתונים</h2>
           <form id="calcForm" class="fields" autocomplete="off"></form>
+          <label class="lock-row" id="lockRow" hidden><input type="checkbox" id="lockGoal" /> נעל את היעד וחשב את ההפקדה החודשית</label>
           <p class="note" id="formNote" role="status"></p>
+          <button type="button" id="resetBtn" class="btn-ghost reset-btn">איפוס לברירת מחדל</button>
         </section>
         <section class="card">
           <h2 id="chartTitle">לאורך זמן</h2>
           <div class="chart" id="chart" aria-label="גרף"></div>
         </section>
       </div>
+
+      <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
+        <h2 id="scenariosTitle">תרחישים</h2>
+        <p class="sub">שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.</p>
+        <div class="scenario-save">
+          <input id="scenarioName" type="text" maxlength="42" placeholder="שם התרחיש, למשל: 25 שנה" aria-label="שם התרחיש" />
+          <button type="button" id="scenarioSave" class="btn-ghost">שמור תרחיש</button>
+        </div>
+        <p class="note" id="scenarioMessage" role="status"></p>
+        <div class="table-wrap"><table class="table"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
+      </section>
 
       <section class="card pocket" id="pocket" aria-label="מחשבון כיס">
         <h2>מחשבון כיס</h2>

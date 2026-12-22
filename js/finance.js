@@ -59,3 +59,14 @@ export function futureValue(s, annual, fee = 0, events = [], goal = null) {
   }
   return { value: balance, series, monthlySeries, contributionSeries, contributed, reachedMonth, inflationBasis };
 }
+
+// Goal lock: the monthly deposit that reaches the goal, from the same formula as futureValue.
+// initial·(1+m)^n + monthly·((1+m)^n − 1)/m = goal, with m the monthly rate after fees.
+export function solveMonthly(s, annual, fee = 0) {
+  const n = Math.round(s.years * 12);
+  const m = Math.pow((1 + annual / 100) * (1 - fee / 100), 1 / 12) - 1;
+  const grown = Math.pow(1 + m, n);
+  const needed = s.goal - s.initial * grown;
+  const monthly = Math.abs(m) < 1e-12 ? needed / n : (needed * m) / (grown - 1);
+  return Math.max(0, Math.ceil(monthly)); // rounded up, so the goal is reached, not missed by a few shekels
+}

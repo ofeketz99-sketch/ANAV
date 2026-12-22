@@ -208,3 +208,8 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
   .card, .kpi { box-shadow: none !important; break-inside: avoid; }
   .table-wrap { overflow: visible; }
 }
+
+/* Scenarios */
+.scenario-save { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.scenario-save input { flex: 1 1 200px; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; }
+.subtle { font: inherit; font-size: 13px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; cursor: pointer; }

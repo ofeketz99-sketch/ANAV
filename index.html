@@ -27,55 +27,30 @@
   <div class="shell">
     <main class="main" id="main">
       <div class="page-head">
-        <div>
-          <p class="eyebrow">משכנתא</p>
-          <h1>מחשבון משכנתא</h1>
-          <p class="sub">תשלום חודשי, ריבית כוללת ולוח סילוקין, מחושבים לפי הנוסחה הקיימת.</p>
-        </div>
+        <p class="eyebrow">מחשבון</p>
+        <h1 id="pageTitle">מחשבון משכנתא</h1>
+        <p class="sub" id="pageSub"></p>
       </div>
 
-      <section class="kpis" aria-label="תוצאות">
-        <article class="card kpi magnet" data-magnetic>
-          <span class="kpi-label">החזר חודשי</span>
-          <strong class="kpi-value" id="kpiPayment">–</strong>
-        </article>
-        <article class="card kpi magnet" data-magnetic>
-          <span class="kpi-label">סכום הלוואה</span>
-          <strong class="kpi-value" id="kpiLoan">–</strong>
-        </article>
-        <article class="card kpi magnet" data-magnetic>
-          <span class="kpi-label">ריבית כוללת</span>
-          <strong class="kpi-value" id="kpiInterest">–</strong>
-        </article>
-        <article class="card kpi magnet" data-magnetic>
-          <span class="kpi-label">סה״כ לתשלום</span>
-          <strong class="kpi-value" id="kpiTotal">–</strong>
-        </article>
-      </section>
+      <section class="kpis" id="kpis" aria-label="תוצאות"></section>
 
       <div class="grid-2">
         <section class="card">
-          <h2>נתוני ההלוואה</h2>
-          <form id="mortgageForm" class="fields" autocomplete="off">
-            <label>מחיר הדירה (₪)<input id="price" type="number" min="0" step="1000" value="2400000" inputmode="numeric" /></label>
-            <label>הון עצמי (₪)<input id="own" type="number" min="0" step="1000" value="600000" inputmode="numeric" /></label>
-            <label>ריבית שנתית (%)<input id="rate" type="number" min="0" max="30" step="0.05" value="4.8" inputmode="decimal" /></label>
-            <label>תקופה (שנים)<input id="years" type="number" min="1" max="40" step="1" value="30" inputmode="numeric" /></label>
-          </form>
+          <h2>נתונים</h2>
+          <form id="calcForm" class="fields" autocomplete="off"></form>
           <p class="note" id="formNote" role="status"></p>
         </section>
-
         <section class="card">
-          <h2>יתרת ההלוואה לאורך זמן</h2>
-          <div class="chart" id="chart" aria-label="גרף יתרה"></div>
+          <h2>לאורך זמן</h2>
+          <div class="chart" id="chart" aria-label="גרף"></div>
         </section>
       </div>
 
       <section class="card">
-        <h2>לוח סילוקין שנתי</h2>
+        <h2>טבלה שנתית</h2>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>שנה</th><th>יתרה בסוף השנה (₪)</th><th>קרן ששולמה בשנה (₪)</th></tr></thead>
+            <thead id="scheduleHead"></thead>
             <tbody id="scheduleBody"></tbody>
           </table>
         </div>
@@ -83,11 +58,11 @@
     </main>
 
     <aside class="sidebar" id="sidebar" aria-label="ניווט">
-      <p class="nav-title">ניווט ראשי</p>
+      <p class="nav-title">מחשבונים</p>
       <nav>
-        <a class="nav-item is-on" href="#" aria-current="page">מחשבון משכנתא</a>
-        <span class="nav-item is-soon">מחשבון חיסכון <small>בקרוב</small></span>
-        <span class="nav-item is-soon">מחשבון הלוואה <small>בקרוב</small></span>
+        <a class="nav-item" href="#mortgage" data-calc="mortgage">מחשבון משכנתא</a>
+        <a class="nav-item" href="#savings" data-calc="savings">מחשבון חיסכון</a>
+        <a class="nav-item" href="#loan" data-calc="loan">מחשבון הלוואה</a>
         <span class="nav-item is-soon">תיק השקעות <small>בקרוב</small></span>
         <span class="nav-item is-soon">תקציב חודשי <small>בקרוב</small></span>
       </nav>

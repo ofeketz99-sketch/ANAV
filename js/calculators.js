@@ -1,0 +1,81 @@
+// The calculators: their fields (name, label, min, max, step, default, unit) and what each one computes.
+// Values and defaults come from ANAV-OLD scripts/src/05-config.js. The maths is in finance.js.
+import { schedule, futureValue } from './finance.js';
+
+export const loanTermYears = s => (Number.isFinite(s?.months) ? s.months / 12 : (Number.isFinite(s?.years) ? s.years : 5));
+
+export const CALCS = {
+  mortgage: {
+    title: 'מחשבון משכנתא', subtitle: 'החזר משכנתא, ריבית וטבלת סילוקין.',
+    fields: [
+      ['price', 'מחיר הדירה', 0, 50000000, 10000, 2400000, '₪'],
+      ['equity', 'הון עצמי', 0, 50000000, 10000, 600000, '₪'],
+      ['rate', 'ריבית שנתית', 0, 20, 0.05, 4.8, '%'],
+      ['years', 'תקופה', 1, 40, 1, 30, 'שנים'],
+      ['extra', 'תשלום נוסף בחודש', 0, 20000, 100, 0, '₪'],
+    ],
+    compute(s) {
+      const principal = Math.max(0, s.price - s.equity);
+      if (principal <= 0 || s.years <= 0) return null;
+      const r = schedule(principal, s.rate, s.years, s.extra);
+      const total = principal + r.interest;
+      return {
+        kpis: [['החזר חודשי', r.payment], ['סכום הלוואה', principal], ['ריבית כוללת', r.interest], ['סה״כ לתשלום', total]],
+        series: r.monthlySeries, seriesMax: principal,
+        table: yearly(r.monthlySeries, (start, end) => ['קרן ששולמה בשנה', start - end]),
+      };
+    },
+  },
+  savings: {
+    title: 'מחשבון חיסכון', subtitle: 'צבירה חודשית לאורך זמן, לפני מס.',
+    fields: [
+      ['initial', 'סכום התחלתי', 0, 500000, 5000, 20000, '₪'],
+      ['monthly', 'הפקדה חודשית', 0, 15000, 250, 2000, '₪'],
+      ['years', 'תקופה', 1, 80, 1, 15, 'שנים'],
+      ['rate', 'תשואה שנתית', 0, 12, 0.25, 3.5, '%'],
+      ['goal', 'יעד החיסכון', 1000, 50000000, 25000, 500000, '₪'],
+    ],
+    compute(s) {
+      if (s.years <= 0) return null;
+      const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years }, s.rate, 0, [], s.goal);
+      return {
+        kpis: [['שווי בסוף התקופה', r.value], ['סך הפקדות', r.contributed], ['רווח', r.value - r.contributed],
+          ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
+        series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
+        table: yearly(r.monthlySeries, (start, end) => ['רווח בשנה', end - start]),
+      };
+    },
+  },
+  loan: {
+    title: 'מחשבון הלוואה', subtitle: 'חישוב החזר וריבית לפי שפיצר.',
+    fields: [
+      ['principal', 'סכום ההלוואה', 5000, 500000, 5000, 85000, '₪'],
+      ['rate', 'ריבית שנתית', 0, 20, 0.25, 7.25, '%'],
+      ['months', 'תקופה', 1, 180, 1, 60, 'חודשים'],
+      ['extra', 'תשלום נוסף בחודש', 0, 5000, 100, 0, '₪'],
+    ],
+    compute(s) {
+      const years = loanTermYears(s);
+      const r = schedule(s.principal, s.rate, years, s.extra);
+      const base = schedule(s.principal, s.rate, years, 0);
+      return {
+        kpis: [['החזר חודשי', r.payment], ['ריבית כוללת', r.interest], ['משך ההחזר', r.months + ' חודשים'],
+          ['חיסכון בריבית', Math.max(0, base.interest - r.interest)]],
+        series: r.monthlySeries, seriesMax: s.principal,
+        table: yearly(r.monthlySeries, (start, end) => ['קרן ששולמה בשנה', start - end]),
+      };
+    },
+  },
+};
+
+// One row per year from a monthly series: the value at year end, and the row text from the callback.
+export function yearly(monthly, rowOf) {
+  const rows = [];
+  for (let y = 1; (y - 1) * 12 < monthly.length - 1; y++) {
+    const start = monthly[(y - 1) * 12];
+    const end = monthly[Math.min(y * 12, monthly.length - 1)];
+    const [label, value] = rowOf(start, end);
+    rows.push([y, end, label, Math.max(0, value)]);
+  }
+  return rows;
+}

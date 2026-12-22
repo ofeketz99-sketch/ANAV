@@ -174,3 +174,27 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .ico svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .soon { color: var(--ink-3); font-size: 11px; font-weight: 500; }
 .tree .note { margin: 4px 10px; }
+
+/* Horizontal bars (budget breakdown) */
+.bars { display: grid; gap: 12px; padding: 8px 0; }
+.bar-row { display: grid; grid-template-columns: 7.5em 1fr 6em; align-items: center; gap: 10px; font-size: 14px; }
+.bar-label { color: var(--ink-3); }
+.bar-track { height: 12px; border-radius: 999px; background: var(--accent-soft, #e2e8f0); overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s ease; }
+.bar-value { text-align: left; font-variant-numeric: tabular-nums; direction: ltr; }
+@media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
+
+/* Notebook (פנקס) */
+.notes-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.notes-top h2 { margin: 0; }
+.notes-mode { display: inline-flex; gap: 4px; }
+.notes-mode button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: var(--ink-3); cursor: pointer; }
+.notes-mode button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.notes-input { width: 100%; min-height: 140px; margin-top: 12px; font: inherit; padding: 10px; border-radius: 12px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; resize: vertical; box-sizing: border-box; }
+
+/* Pocket calculator */
+.pocket { max-width: 360px; }
+.pocket-display { width: 100%; font: inherit; font-size: 22px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; box-sizing: border-box; text-align: left; }
+.pocket-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.pocket-keys button { font: inherit; font-size: 16px; padding: 10px 0; border-radius: 10px; border: 1px solid var(--line, #cbd5e1); background: transparent; color: inherit; cursor: pointer; }
+.pocket-keys .pocket-eq { background: var(--accent); color: #fff; border-color: var(--accent); }

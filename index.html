@@ -58,10 +58,35 @@
           <p class="note" id="formNote" role="status"></p>
         </section>
         <section class="card">
-          <h2>לאורך זמן</h2>
+          <h2 id="chartTitle">לאורך זמן</h2>
           <div class="chart" id="chart" aria-label="גרף"></div>
         </section>
       </div>
+
+      <section class="card pocket" id="pocket" aria-label="מחשבון כיס">
+        <h2>מחשבון כיס</h2>
+        <input id="pocketDisplay" class="pocket-display" type="text" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="תרגיל חשבוני" placeholder="0" />
+        <p class="note" id="pocketError" role="status"></p>
+        <div class="pocket-keys" id="pocketKeys">
+          <button data-pk="C">C</button><button data-pk="(">(</button><button data-pk=")">)</button><button data-pk="/">÷</button>
+          <button data-pk="7">7</button><button data-pk="8">8</button><button data-pk="9">9</button><button data-pk="*">×</button>
+          <button data-pk="4">4</button><button data-pk="5">5</button><button data-pk="6">6</button><button data-pk="-">−</button>
+          <button data-pk="1">1</button><button data-pk="2">2</button><button data-pk="3">3</button><button data-pk="+">+</button>
+          <button data-pk="0">0</button><button data-pk=".">.</button><button data-pk="back">⌫</button><button data-pk="=" class="pocket-eq">=</button>
+        </div>
+      </section>
+
+      <section class="card notes" aria-label="פנקס">
+        <div class="notes-top">
+          <h2>פנקס</h2>
+          <div class="notes-mode" role="group" aria-label="אופן שמירת הפנקס">
+            <button type="button" id="notesModeShared" data-notes-mode="shared" aria-pressed="true">משותף</button>
+            <button type="button" id="notesModeSeparate" data-notes-mode="separate" aria-pressed="false">לפי מחשבון</button>
+          </div>
+        </div>
+        <textarea id="notesInput" class="notes-input" maxlength="6000" spellcheck="true" aria-label="פנקס משותף" placeholder="רשום כאן הערות..."></textarea>
+        <p class="note"><span id="notesSaveStatus">נשמר מקומית</span> · <span id="notesCounter">0 תווים</span></p>
+      </section>
 
       <section class="card">
         <h2>טבלה שנתית</h2>
@@ -90,8 +115,11 @@
             <li><a class="tree-item" href="#index" data-calc="index"><i class="ico"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg></i>השקעה במדד S&amp;P 500</a></li>
           </ul>
         </details>
-        <details class="tree-group">
-          <summary>תקציב <small class="soon">בקרוב</small></summary>
+        <details class="tree-group" open>
+          <summary>תקציב</summary>
+          <ul>
+            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/></svg></i>תקציב חודשי</a></li>
+          </ul>
         </details>
         <details class="tree-group" open>
           <summary>נתונים</summary>

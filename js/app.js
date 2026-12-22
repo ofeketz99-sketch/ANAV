@@ -1,6 +1,7 @@
 // App wiring: the look switch, the sidebar, the magnetic KPI cards, and the calculators (one renderer for all).
 import { CALCS } from './calculators.js';
 import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues } from './backup.js';
+import { evaluate } from './pocket.js';
 
 const THEME_KEY = 'anav.theme.v2';
 const root = document.documentElement;
@@ -82,6 +83,7 @@ function render() {
   persist();
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
+  renderNotes();
   const res = c.compute(s);
   if (!res) {
     $('formNote').textContent = 'בדוק את הנתונים: הערכים חייבים להיות חיוביים ומתאימים לטווח.';
@@ -95,11 +97,21 @@ function render() {
     `<article class="card kpi magnet" data-magnetic><span class="kpi-label">${label}</span><strong class="kpi-value">${show(v)}</strong></article>`
   ).join('');
   if (canMagnet) document.querySelectorAll('#kpis [data-magnetic]').forEach(bindMagnet);
-  drawChart(res.series, res.seriesMax);
-  $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (₪)</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
-  $('scheduleBody').innerHTML = res.table.map(([y, end, label, val]) =>
-    `<tr><td>${y}</td><td class="num">${money(end)}</td><td class="num">${money(val)}</td></tr>`
-  ).join('');
+  $('chartTitle').textContent = res.series ? 'לאורך זמן' : 'לאן הולך הכסף?';
+  if (res.series) {
+    drawChart(res.series, res.seriesMax);
+    $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (₪)</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
+    $('scheduleBody').innerHTML = res.table.map(([y, end, label, val]) =>
+      `<tr><td>${y}</td><td class="num">${money(end)}</td><td class="num">${money(val)}</td></tr>`
+    ).join('');
+  } else {
+    // A calculator without a time series (the budget): a bar chart of its parts and a two-column table.
+    drawBars(res.table.map(([, , label, val]) => [label, val]));
+    $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1]}</th></tr>`;
+    $('scheduleBody').innerHTML = res.table.map(([, , label, val]) =>
+      `<tr><td>${label}</td><td class="num">${money(val)}</td></tr>`
+    ).join('');
+  }
 }
 
 // Balance per year as SVG. The scale starts at zero.
@@ -127,6 +139,52 @@ function drawChart(monthly, maxY) {
     ${grid}<path d="${area}" fill="url(#fillG)"/>
     <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
   </svg>`;
+}
+
+// ── Pocket calculator (מחשבון כיס): the expression is read by pocket.js, never by eval ──
+const pocketDisplay = $('pocketDisplay');
+document.querySelectorAll('[data-pk]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.pk;
+  $('pocketError').textContent = '';
+  if (k === 'C') pocketDisplay.value = '';
+  else if (k === 'back') pocketDisplay.value = pocketDisplay.value.slice(0, -1);
+  else if (k === '=') {
+    try { pocketDisplay.value = String(Math.round(evaluate(pocketDisplay.value) * 1e9) / 1e9); }
+    catch (_) { $('pocketError').textContent = 'תרגיל לא תקין'; }
+  } else pocketDisplay.value += k;
+  pocketDisplay.focus();
+}));
+
+// ── Notebook (פנקס): shared or one per calculator, saved in the same keys as the old app ──
+const notesInput = $('notesInput');
+const notesMode = () => (store.notesMode === 'separate' ? 'separate' : 'shared');
+function notesNow() { return notesMode() === 'shared' ? (store.notes || '') : (store.notesByTab?.[current] || ''); }
+function renderNotes() {
+  const note = notesNow(), mode = notesMode();
+  if (notesInput.value !== note) notesInput.value = note;
+  $('notesCounter').textContent = note.length + ' תווים';
+  document.querySelectorAll('[data-notes-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.notesMode === mode)));
+  notesInput.placeholder = mode === 'shared' ? 'הערות לכל המחשבונים...' : 'הערות עבור ' + CALCS[current].title + '...';
+}
+notesInput.addEventListener('input', () => {
+  if (notesMode() === 'shared') store.notes = notesInput.value;
+  else store.notesByTab = { ...(store.notesByTab || {}), [current]: notesInput.value };
+  persist();
+  $('notesCounter').textContent = notesInput.value.length + ' תווים';
+  $('notesSaveStatus').textContent = 'נשמר מקומית';
+});
+document.querySelectorAll('[data-notes-mode]').forEach(b => b.addEventListener('click', () => {
+  store.notesMode = b.dataset.notesMode === 'separate' ? 'separate' : 'shared';
+  persist();
+  renderNotes();
+}));
+
+// Horizontal bars for a list of [label, value] pairs. Widths are relative to the largest value.
+function drawBars(items) {
+  const top = Math.max(1, ...items.map(([, v]) => Math.abs(v)));
+  $('chart').innerHTML = `<div class="bars">${items.map(([label, v]) =>
+    `<div class="bar-row"><span class="bar-label">${label}</span><span class="bar-track"><span class="bar-fill" style="width:${(100 * Math.abs(v) / top).toFixed(1)}%"></span></span><span class="bar-value">${money(v)}</span></div>`
+  ).join('')}</div>`;
 }
 
 // Navigation: the sidebar links open a calculator by its key in the address (#loan, #savings, #mortgage).

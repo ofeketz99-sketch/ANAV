@@ -42,3 +42,16 @@ test('no result when the numbers make no sense', () => {
   assert.equal(CALCS.mortgage.compute({ price: 100, equity: 200, rate: 4, years: 30, extra: 0 }), null);
   assert.equal(CALCS.savings.compute({ initial: 0, monthly: 0, years: 0, rate: 3, goal: 1000 }), null);
 });
+
+test('budget: what is left each month, as in the old app (income minus housing, bills, living, spending, savings)', () => {
+  const res = CALCS.budget.compute({ income: 18000, housing: 6100, bills: 1400, living: 5500, spending: 0, savings: 2000 });
+  assert.equal(res.kpis[0][1], 3000);
+  assert.equal(res.kpis[1][1], 15000);
+  assert.equal(res.series, null);
+});
+
+test('budget: overspending is shown as a deficit', () => {
+  const res = CALCS.budget.compute({ income: 10000, housing: 6000, bills: 2000, living: 3000, spending: 0, savings: 0 });
+  assert.equal(res.kpis[0][0], 'חריגה חודשית');
+  assert.equal(res.kpis[0][1], 1000);
+});

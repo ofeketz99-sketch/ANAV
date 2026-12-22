@@ -70,6 +70,30 @@ export const CALCS = {
       };
     },
   },
+  budget: {
+    title: 'מחשבון תקציב', subtitle: 'מה באמת נשאר בסוף כל חודש?',
+    fields: [
+      ['income', 'הכנסה נטו של משק הבית', 2000, 50000, 500, 18000, '₪'],
+      ['housing', 'שכירות / משכנתא', 0, 20000, 100, 6100, '₪'],
+      ['bills', 'חשבונות והוצאות בית', 0, 10000, 100, 1400, '₪'],
+      ['living', 'מחיה, קניות ותחבורה', 0, 20000, 250, 5500, '₪'],
+      ['spending', 'בזבוזים', 0, 15000, 100, 0, '₪'],
+      ['savings', 'הפרשה חודשית לחיסכון', 0, 15000, 250, 2000, '₪'],
+    ],
+    compute(s) {
+      if (s.income <= 0) return null;
+      const categories = [['דיור', s.housing], ['חשבונות', s.bills], ['מחיה ותחבורה', s.living], ['בזבוזים', s.spending], ['חיסכון', s.savings]];
+      const committed = categories.reduce((sum, [, v]) => sum + v, 0);
+      const left = s.income - committed;
+      return {
+        kpis: [[left < 0 ? 'חריגה חודשית' : 'יתרה פנויה בחודש', Math.abs(left)], ['הוצאות והפקדות', committed],
+          ['ניצול הכנסה', Math.round((100 * committed) / s.income) + '%']],
+        series: null,
+        tableHead: ['קטגוריה', 'סכום חודשי (₪)'],
+        table: categories.map(([label, v], i) => [i + 1, v, label, v]),
+      };
+    },
+  },
   loan: {
     title: 'מחשבון הלוואה', subtitle: 'חישוב החזר וריבית לפי שפיצר.',
     fields: [

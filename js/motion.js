@@ -275,11 +275,11 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
   }
 }
 
-// ── Magnetism: boxes and buttons lean towards a pointer near them, and spring back ──
+// ── Magnetism: a few things only lean towards a pointer near them, and spring back. The result cards (they are read, not
+// worked in), the two buttons of the top bar and the main action. Never a chart, a form, a table or the menu ──
 const PULL = [ // selector, reach outside the box (px), strongest pull (px), tilt (deg)
-  ['.kpi', 46, 7, 3.2],
-  ['.icon-btn, .btn-primary, .btn-ghost, .area-tabs button, .brand-mark', 22, 4, 0],
-  ['.main .card:not(.kpi):not(.float-panel), .sidebar', 26, 3, 0],
+  ['.main .kpi:not(:has(input))', 60, 13, 7],
+  ['.topbar .icon-btn, .main .btn-primary', 38, 10, 0],
 ];
 export function initMagnet() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -298,11 +298,9 @@ export function initMagnet() {
         if (gap > reach) continue;
         const nx = Math.max(-1, Math.min(1, (mouse.x - left - r.width / 2) / (r.width / 2)));
         const ny = Math.max(-1, Math.min(1, (mouse.y - top - r.height / 2) / (r.height / 2)));
-        // A box in use (a slider held, a value typed) stays still.
-        const force = el.matches('.card') && el.contains(document.activeElement) ? 0 : 1 - gap / reach;
+        const force = 1 - gap / reach;
         bodies.set(el, Object.assign(b, { tx: nx * pull * force, ty: ny * pull * force, trx: -ny * tilt * force, try: nx * tilt * force }));
         near.add(el);
-        if (el.matches('.card')) { el.style.setProperty('--mx', mouse.x - left + 'px'); el.style.setProperty('--my', mouse.y - top + 'px'); }
       }
     }
     for (const [el, b] of bodies) if (!near.has(el)) release(b);

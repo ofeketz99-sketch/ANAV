@@ -4,6 +4,7 @@ import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues }
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { solveMonthly } from './finance.js';
+import { createPortfolioView } from './portfolio-view.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -346,6 +347,7 @@ function drawBars(items) {
 // Navigation: the sidebar links open a calculator by its key in the address (#loan, #savings, #mortgage).
 function openCalc(key) {
   if (!CALCS[key]) key = 'mortgage';
+  showView('calc');
   current = key;
   buildForm(key);
   document.querySelectorAll('[data-calc]').forEach(a => {
@@ -361,7 +363,22 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
 }));
 $('calcForm').addEventListener('input', render);
 window.addEventListener('resize', render);
-openCalc((location.hash || '#mortgage').slice(1));
+// ── Views: the calculators, or the investments screen (תיק השקעות) ──
+const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist });
+portfolioView.bind();
+function showView(name) {
+  $('calcView').hidden = name !== 'calc';
+  $('portfolioView').hidden = name !== 'portfolio';
+  document.querySelectorAll('[data-view]').forEach(a => { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault();
+  history.replaceState(null, '', '#portfolio');
+  showView('portfolio');
+  portfolioView.render();
+}));
+if ((location.hash || '') === '#portfolio') { showView('portfolio'); portfolioView.render(); }
+else openCalc((location.hash || '#mortgage').slice(1));
 backupReminder();
 
 // ── Backup and restore (same file format as the old app) ──

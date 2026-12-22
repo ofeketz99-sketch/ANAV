@@ -128,3 +128,5 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
   *, *::before { transition: none !important; animation: none !important; }
   .magnet { transform: none !important; }
 }
+.nav-btn { width: 100%; background: transparent; border: 1px solid var(--line); text-align: start; margin-bottom: 6px; }
+.nav-btn:hover { border-color: var(--line-hover); background: var(--accent-soft); }

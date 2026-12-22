@@ -1,5 +1,6 @@
 // App wiring: the look switch, the sidebar, the magnetic KPI cards, and the calculators (one renderer for all).
 import { CALCS } from './calculators.js';
+import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues } from './backup.js';
 
 const THEME_KEY = 'anav.theme.v2';
 const root = document.documentElement;
@@ -45,8 +46,18 @@ function bindMagnet(card) {
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
+const defaultsOf = c => Object.fromEntries(c.fields.map(f => [f[0], f[5]]));
+// The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
+let store = loadSaved() || buildData({});
 const values = {};
-for (const [key, c] of Object.entries(CALCS)) values[key] = Object.fromEntries(c.fields.map(f => [f[0], f[5]]));
+for (const [key, c] of Object.entries(CALCS)) {
+  values[key] = { ...defaultsOf(c), ...(store.values?.[key] || {}) };
+}
+function persist() {
+  const { version, values: stored, ...preserved } = store;
+  store = buildData(Object.fromEntries(Object.keys(CALCS).map(k => [k, values[k]])), preserved);
+  saveSaved(store);
+}
 
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm');
@@ -68,6 +79,7 @@ function render() {
   const c = CALCS[current];
   const s = readForm(current);
   values[current] = s;
+  persist();
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
   const res = c.compute(s);
@@ -137,3 +149,35 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
 $('calcForm').addEventListener('input', render);
 window.addEventListener('resize', render);
 openCalc((location.hash || '#mortgage').slice(1));
+
+// ── Backup and restore (same file format as the old app) ──
+$('backupBtn').addEventListener('click', () => {
+  const text = backupText(store);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'finance-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  $('saveStatus').textContent = 'קובץ גיבוי נוצר';
+});
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+$('restoreFile').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 2500000) throw new Error('קובץ גדול מדי');
+    const data = parseBackup(await file.text());
+    if (!confirm('לשחזר את הנתונים מהקובץ? הפעולה תחליף את הנתונים הנוכחיים.')) return;
+    const { version, values: incoming, ...rest } = data;
+    const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
+    for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
+    store = buildData({}, rest);
+    persist();
+    openCalc(current);
+    $('saveStatus').textContent = 'הגיבוי שוחזר';
+  } catch (err) {
+    alert('לא ניתן לשחזר: ' + err.message);
+  }
+});

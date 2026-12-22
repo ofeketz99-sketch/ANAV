@@ -6,6 +6,8 @@ import { exportWorkbook } from './xlsx.js';
 import { solveMonthly } from './finance.js';
 import { createPortfolioView } from './portfolio-view.js';
 import { createBudgetView } from './budget-view.js';
+import { budgetFlowChart } from './budget-flow.js';
+import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
@@ -86,6 +88,7 @@ function buildForm(key) {
   form.innerHTML = c.fields.map(([name, label, min, max, step, , unit]) =>
     `<label>${label} (${unit})<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${values[key][name]}" inputmode="decimal"${locked && name === 'monthly' ? ' readonly' : ''} /></label>`
   ).join('');
+  if (key === 'budget') form.insertAdjacentHTML('beforeend', '<div class="form-actions"><button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button></div>');
   $('lockRow').hidden = !GOAL_CALCS.includes(key);
   $('lockGoal').checked = locked;
 }
@@ -133,6 +136,8 @@ $('excelBtn').addEventListener('click', () => {
   }
 });
 document.addEventListener('keydown', e => {
+  // On the budget screen its own undo handles Ctrl+Z (budget-view.js), so the calculators' undo stays put.
+  if (!$('budgetsView').hidden) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
     e.preventDefault(); undo();
   }
@@ -179,7 +184,9 @@ function render() {
     ).join('');
   } else {
     // A calculator without a time series (the budget): a bar chart of its parts and a two-column table.
-    drawBars(res.table.map(([, , label, val]) => [label, val]));
+    const parts = res.table.map(([, , label, val]) => [label, val]);
+    if (current === 'budget') $('chart').innerHTML = budgetFlowChart(parts, values.budget.income, money);
+    else drawBars(parts);
     $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1]}</th></tr>`;
     $('scheduleBody').innerHTML = res.table.map(([, , label, val]) =>
       `<tr><td>${label}</td><td class="num">${money(val)}</td></tr>`
@@ -374,6 +381,7 @@ window.addEventListener('resize', render);
 // ── Views: the calculators, or the investments screen (תיק השקעות) ──
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist });
 portfolioView.bind();
+$('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const budgetView = createBudgetView({ getStore: () => store, setStore: s => { store = s; }, persist });
 budgetView.bind();
 function showView(name) {
@@ -440,4 +448,49 @@ $('importFile').addEventListener('change', async e => {
   showView('portfolio');
   portfolioView.render();
   await portfolioView.importFile(file);
+});
+
+// ── Savings split (פילוח החיסכון): goals that add up to the budget's savings. Changes flow to the budget, not back. ──
+const ALLOC_LIMIT = CALCS.budget.fields.find(f => f[0] === 'savings')[3];
+const allocItems = () => ALLOC.normalize(store.allocation || null, ALLOC_LIMIT).items;
+// Adding or clearing goals keeps the budget savings as it is; changing an amount sets it to the goals’ total.
+function saveAlloc(items, syncBudget = true) {
+  store.allocation = { version: 2, items };
+  if (syncBudget) values.budget.savings = ALLOC.total(items);
+  persist();
+  buildForm('budget');
+  render();
+  renderAlloc();
+}
+function renderAlloc() {
+  const items = allocItems();
+  const sum = ALLOC.total(items);
+  $('allocTotal').textContent = money(sum) + ' מתוך ' + money(ALLOC_LIMIT);
+  $('allocNote').textContent = Math.abs(values.budget.savings - sum) < 0.005 ? 'תואם לתקציב' : 'החיסכון בתקציב הוגדר בנפרד';
+  $('allocBar').innerHTML = ALLOC.shares(items).filter(x => x.amount > 0)
+    .map(x => '<span title="' + escapeHtml(x.name) + ': ' + money(x.amount) + '" style="width:' + x.share.toFixed(2) + '%"></span>').join('');
+  $('allocList').innerHTML = items.map(x => `<div class="alloc-row">
+      <input type="text" maxlength="60" value="${escapeHtml(x.name)}" data-alloc-name="${x.id}" aria-label="שם היעד" />
+      <input type="number" min="0" max="${ALLOC.remaining(items, x.id, ALLOC_LIMIT)}" step="50" value="${x.amount}" data-alloc-amount="${x.id}" aria-label="סכום חודשי ליעד" />
+      <button type="button" class="btn-ghost" data-alloc-remove="${x.id}">מחיקה</button>
+    </div>`).join('') || '<p class="note">אין יעדים. מוסיפים יעד כדי לפלח את החיסכון.</p>';
+  $('allocAdd').disabled = items.length >= ALLOC.MAX_GOALS;
+}
+function openAlloc(open) {
+  $('allocPanel').hidden = !open;
+  if (open) renderAlloc();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#allocOpen')) return openAlloc(true);
+  if (e.target.closest('#allocClose')) return openAlloc(false);
+  if (e.target.closest('#allocAdd')) { const r = ALLOC.add(allocItems()); if (!r.error) saveAlloc(r.items, false); return; }
+  if (e.target.closest('#allocReset')) return saveAlloc([], false);
+  const rm = e.target.closest('[data-alloc-remove]');
+  if (rm) return saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove)));
+});
+document.addEventListener('change', e => {
+  const n = e.target.closest('[data-alloc-name]');
+  if (n) return saveAlloc(ALLOC.update(allocItems(), Number(n.dataset.allocName), { name: n.value }, ALLOC_LIMIT));
+  const a = e.target.closest('[data-alloc-amount]');
+  if (a) saveAlloc(ALLOC.update(allocItems(), Number(a.dataset.allocAmount), { amount: a.value }, ALLOC_LIMIT));
 });

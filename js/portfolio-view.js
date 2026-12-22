@@ -4,6 +4,7 @@ import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
 import { MarketData } from './market-data.js';
 import { ExcelImport } from './excel-import.js';
+import { portfolioXlsx } from './portfolio-export.js';
 
 const $ = id => document.getElementById(id);
 const fmtNum = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
@@ -318,5 +319,18 @@ export function createPortfolioView({ getStore, setStore, persist }) {
     $('ledgerBody').addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
   }
 
-  return { render, bind, portfolio, importFile };
+  // The whole investments screen as one Excel file, downloaded.
+  function exportXlsx() {
+    const blob = portfolioXlsx(portfolio(), marketOf());
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'anav-investments-' + E.todayIso() + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return { render, bind, portfolio, importFile, exportXlsx };
 }

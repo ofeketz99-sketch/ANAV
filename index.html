@@ -151,16 +151,101 @@
         <div id="budEmpty" class="card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
 
         <div id="budMain" hidden>
-          <div class="import-actions">
-            <label>חודש <select id="budMonth" aria-label="בחירת חודש"></select></label>
-            <label><input type="checkbox" id="budOnly" /> שינוי רק לחיוב הזה</label>
+          <div class="import-actions"><button type="button" class="btn-ghost" id="budUndo" disabled>ביטול פעולה אחרונה</button></div>
+          <nav class="inv-chips" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
+            <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
+            <button type="button" role="tab" data-tab="all" aria-selected="false">כל החיובים</button>
+            <button type="button" role="tab" data-tab="fixed" aria-selected="false">קבועים ותשלומים</button>
+            <button type="button" role="tab" data-tab="months" aria-selected="false">חודשים</button>
+            <button type="button" role="tab" data-tab="cards" aria-selected="false">לפי כרטיס</button>
+            <button type="button" role="tab" data-tab="labels" aria-selected="false">סיווגים</button>
+            <button type="button" role="tab" data-tab="insights" aria-selected="false">מסקנות</button>
+          </nav>
+
+          <div id="budMonthPanel">
+            <div class="import-actions">
+              <label>חודש <select id="budMonth" aria-label="בחירת חודש"></select></label>
+              <label><input type="checkbox" id="budOnly" /> שינוי רק לחיוב הזה</label>
+            </div>
+            <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
+            <div class="card table-wrap">
+              <table class="table">
+                <thead><tr><th>תאריך</th><th>בית עסק</th><th>כרטיס</th><th>סכום</th><th>קטגוריה</th><th>תת קטגוריה</th><th>צורך</th><th>שוטף או חד״פ</th></tr></thead>
+                <tbody id="budBody"></tbody>
+              </table>
+            </div>
           </div>
-          <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
-          <div class="card table-wrap">
-            <table class="table">
-              <thead><tr><th>תאריך</th><th>בית עסק</th><th>כרטיס</th><th>סכום</th><th>קטגוריה</th><th>תת קטגוריה</th><th>צורך</th><th>שוטף או חד״פ</th></tr></thead>
-              <tbody id="budBody"></tbody>
-            </table>
+
+          <div id="budAllPanel" hidden>
+            <div class="import-actions">
+              <div class="inv-chips" id="budChips" role="group" aria-label="מצב הסיווג"></div>
+              <label>מ־ <select id="budFrom" aria-label="מחודש"></select></label>
+              <label>עד <select id="budTo" aria-label="עד חודש"></select></label>
+              <select id="budAllCat" aria-label="קטגוריה"></select>
+              <input type="search" id="budAllSearch" placeholder="חיפוש בית עסק או קטגוריה" aria-label="חיפוש" />
+            </div>
+            <div class="note" id="budAllTotal"></div>
+            <div class="import-actions" id="budAllBulk" hidden></div>
+            <div class="card table-wrap">
+              <table class="table">
+                <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th>תאריך</th><th>בית עסק</th><th>סכום</th><th>שוטף או חד״פ</th><th>צורך</th><th>קטגוריה</th><th>תת קטגוריה</th><th>מצב</th><th></th></tr></thead>
+                <tbody id="budAllBody"></tbody>
+              </table>
+            </div>
+            <div class="import-actions"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד 300</button></div>
+          </div>
+
+          <div id="budInsightsPanel" hidden>
+            <div id="budInsights"></div>
+          </div>
+
+          <div id="budLabelsPanel" hidden>
+            <section class="card">
+              <div class="import-actions">
+                <input type="text" id="budNewCat" maxlength="40" placeholder="קטגוריה חדשה" aria-label="קטגוריה חדשה" />
+                <button type="button" class="btn-ghost" id="budNewCatBtn">הוספה</button>
+              </div>
+              <p class="note" id="budLabelsMsg" role="status"></p>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>קטגוריה</th><th>צורך או מותרות</th><th>תת קטגוריות</th><th></th></tr></thead>
+                  <tbody id="budLabelsBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <div id="budCardsPanel" hidden>
+            <section class="card table-wrap"><table class="table" id="budCardsTable"></table></section>
+          </div>
+
+          <div id="budMonthsPanel" hidden>
+            <section class="card table-wrap"><table class="table" id="budMonthsTable"></table></section>
+            <section class="card" id="budCmp"></section>
+          </div>
+
+          <div id="budFixedPanel" hidden>
+            <section class="card table-wrap">
+              <h2>הוראות קבע ומינויים</h2>
+              <table class="table">
+                <thead><tr><th>בית עסק</th><th>סכום אחרון</th><th>שינוי</th><th>הופיע</th></tr></thead>
+                <tbody id="budStanding"></tbody>
+              </table>
+            </section>
+            <section class="card table-wrap">
+              <h2>חוזרים כל חודש, בלי הוראת קבע</h2>
+              <table class="table">
+                <thead><tr><th>בית עסק</th><th>חיוב אחרון</th><th>ממוצע</th><th>שינוי</th><th>חודשים</th></tr></thead>
+                <tbody id="budRepeats"></tbody>
+              </table>
+            </section>
+            <section class="card table-wrap">
+              <h2 id="budInstTitle">עסקאות בתשלומים</h2>
+              <table class="table">
+                <thead><tr><th>בית עסק</th><th>סכום לחודש</th><th>נותרו</th><th>הערכה ליתרה</th></tr></thead>
+                <tbody id="budInst"></tbody>
+              </table>
+            </section>
           </div>
         </div>
       </section>
@@ -285,6 +370,15 @@
       </nav>
     </aside>
   </div>
+      <section class="float-panel card" id="allocPanel" aria-label="פילוח החיסכון החודשי" hidden>
+        <div class="float-head"><h2>פילוח החיסכון החודשי</h2><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <p class="sub">יעדי חיסכון בסכומים חודשיים. הסכום הכולל נכנס לחיסכון במחשבון התקציב.</p>
+        <p><strong id="allocTotal"></strong> <small class="note" id="allocNote"></small></p>
+        <div class="alloc-bar" id="allocBar" role="img" aria-label="פילוח יעדי חיסכון"></div>
+        <div id="allocList"></div>
+        <div class="import-actions"><button type="button" class="btn-ghost" id="allocAdd">הוספת יעד</button><button type="button" class="btn-ghost" id="allocReset">ניקוי הפילוח</button></div>
+      </section>
+
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
         <div class="float-head"><h2>הגדרות ונתונים</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="settings-list">
@@ -292,6 +386,7 @@
             <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico" data-icon="download"></i>הורדת גיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="undoBtn" disabled><i class="ico" data-icon="undo-2"></i>ביטול פעולה אחרונה</button></li>
             <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא ל-Excel</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="portExcelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא תיק ההשקעות ל-Excel</button></li>
             <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
             <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico" data-icon="upload"></i>שחזור מגיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא מאקסל</button></li>

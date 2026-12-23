@@ -433,7 +433,7 @@ export function createTraining({ get, set, onTab }) {
   function curve(list) {
     if (list.length < 2) return '';
     const v = [0, ...list], lo = Math.min(...v), hi = Math.max(...v), y = x => 6 + 128 * (1 - (x - lo) / (hi - lo || 1)), pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(2)} ${y(x).toFixed(1)}`);
-    return `<section class="card"><div class="card-head"><h2>R מצטבר, עסקה אחרי עסקה</h2><b class="${tone(list.at(-1))}">${R(list.at(-1))}</b></div><svg class="tr-curve" viewBox="0 0 100 140" preserveAspectRatio="none" role="img" aria-label="R מצטבר לאורך ${list.length} עסקאות"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts.join(' ')}"/></svg></section>`;
+    return `<section class="card"><div class="card-head"><h2>R מצטבר, עסקה אחרי עסקה</h2><b class="${tone(list.at(-1))}">${R(list.at(-1))}</b></div><svg class="tr-curve" viewBox="0 0 100 140" preserveAspectRatio="none" role="img" aria-label="R מצטבר לאורך ${list.length} עסקאות"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts.join(' ')}"/></svg><div class="tr-scale" dir="ltr" aria-hidden="true"><span>0</span>${list.length > 3 ? `<span>${Math.round(list.length / 2)}</span>` : ''}<span dir="rtl">${list.length} עסקאות</span></div></section>`;
   }
   function statsPage() {
     const tests = T.testsOf(s), list = statsOf === 'practice' ? T.practiceOf(s) : tests.flatMap(t => t.rounds), st = T.stats(list);

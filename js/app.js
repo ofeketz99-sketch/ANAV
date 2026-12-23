@@ -18,6 +18,7 @@ import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
 import { createBudgetView, BUDGET_VIEWS, BUDGET_PART } from './budget-view.js';
 import { budgetFlowChart } from './budget-flow.js';
+import { timeMarks } from './time-axis.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
@@ -422,13 +423,12 @@ function render({ smooth = false, soon = false } = {}) {
   }
   $('formNote').textContent = '';
   drawKpis(res.kpis);
+  const leftCard = $('kpis').querySelector('.kpi-value'), tone = current === 'budget' ? leftTone(res.table.map(([, , label, val]) => [label, val])) : '';
+  leftCard.classList.toggle('is-gain', tone === 'gain'); leftCard.classList.toggle('is-loss', tone === 'loss');
   if (current === 'position' && fitChart()) res = computeOf(current, s);
   const rival = comparedOf(current), other = rival && computeOf(current, rival.values, inputsOf(current, rival));
   if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
   $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
-  $('flowToggle').hidden = current !== 'budget';
-  $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
-  $('flowToggle').textContent = store.budgetFlowMode === true ? 'סרגלים' : 'תזרים';
   $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   $('schedule').style.setProperty('--rows', res.table.length + 1);
   if (res.series) {
@@ -438,12 +438,10 @@ function render({ smooth = false, soon = false } = {}) {
       `<tr><td>${y}</td><td class="num">${money(end)}</td><td class="num">${money(val)}</td></tr>`
     ).join('');
   } else {
-    // A calculator without a time series (the budget): a bar chart of its parts and a two-column table.
+    // A calculator without a time series (the budget): where the money goes, and a two-column table.
     const parts = res.table.map(([, , label, val]) => [label, val]);
-    // Budget: bars by default, the flow ribbon when switched on (store.budgetFlowMode, the old saved field).
     if (res.chart) morph($('chart'), res.chart);
-    else if (current === 'budget' && store.budgetFlowMode === true) $('chart').innerHTML = budgetFlowChart(parts, values.budget.income, money);
-    else drawBars(parts);
+    else drawFlow(parts);
     $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1].replace('₪', signOf(curOf(current)))}</th></tr>`;
     $('scheduleBody').innerHTML = res.table.map(([, , label, val]) =>
       `<tr><td>${label}</td><td class="num"><bdi>${show(val)}</bdi></td></tr>`
@@ -478,7 +476,7 @@ function drawKpis(kpis) {
 
 // Balance per year as SVG. The scale starts at zero. With the same number of points the line bends to its new shape (CSS).
 let lastChart = null;
-new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(...lastChart); }).observe($('chart'));
+new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(...lastChart); else if (current === 'budget' && lastFlow && $('chart').querySelector('svg.flow')) drawFlow(lastFlow); }).observe($('chart'));
 function drawChart(monthly, maxY, rival) {
   lastChart = [monthly, maxY, rival];
   const box = $('chart');
@@ -494,24 +492,27 @@ function drawChart(monthly, maxY, rival) {
   const line = path(points), dashed = rival ? path(yearsOf(rival)) : '';
   const area = `${line} L${x(monthly.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
   const marks = [0, 0.25, 0.5, 0.75, 1], text = f => fmt.format(Math.round(top * f / 1000)) + 'k';
+  // The time under it: years, or months when it is short.
+  const times = timeMarks(last, Math.max(3, Math.floor((w - pad.l - pad.r) / 76))).map(([m, t], i) => `<line x1="${x(m).toFixed(1)}" x2="${x(m).toFixed(1)}" y1="${h - pad.b}" y2="${h - pad.b + 4}" stroke="var(--line-strong)"/><text x="${x(m).toFixed(1)}" y="${h - 8}" direction="rtl" text-anchor="${x(m) > w - 34 ? 'start' : 'middle'}" font-size="12" fill="var(--ink-2)">${t}</text>`).join('');
   const svg = box.querySelector('svg.balance');
   if (svg?.getAttribute('viewBox') === `0 0 ${w} ${h}`) {
     svg.querySelector('.chart-area').setAttribute('d', area);
     svg.querySelector('.chart-line').setAttribute('d', line);
     svg.querySelector('.chart-rival').setAttribute('d', dashed);
-    svg.querySelectorAll('text').forEach((t, i) => { t.textContent = text(marks[i]); });
+    svg.querySelectorAll('.chart-sum').forEach((t, i) => { t.textContent = text(marks[i]); });
+    svg.querySelector('.chart-time').innerHTML = times;
     return;
   }
   const grid = marks.map(f => {
     const yy = y(top * f).toFixed(1);
     return `<line x1="${pad.l}" x2="${w - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--chart-grid)"/>` +
-      `<text x="${pad.l - 8}" y="${yy}" direction="ltr" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
+      `<text class="chart-sum" x="${pad.l - 8}" y="${yy}" direction="ltr" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
   }).join('');
   box.innerHTML = `<svg class="balance" viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף לאורך זמן">
     <defs><linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="var(--accent)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
     </linearGradient></defs>
-    ${grid}<path class="chart-area" d="${area}" fill="url(#fillG)"/>
+    ${grid}<g class="chart-time">${times}</g><path class="chart-area" d="${area}" fill="url(#fillG)"/>
     <path class="chart-line" d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     <path class="chart-rival" d="${dashed}" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>
   </svg>`;
@@ -915,17 +916,18 @@ $('positionLog').addEventListener('click', () => {
   portfolioView.openBuy({ symbol: s.symbol || '', market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
 });
 
-// Horizontal bars for a list of [label, value] pairs. Widths are relative to the largest value.
-function drawBars(items) {
-  const top = Math.max(1, ...items.map(([, v]) => Math.abs(v)));
-  const fills = $('chart').querySelectorAll('.bar-fill');
-  if (fills.length === items.length) {
-    items.forEach(([, v], i) => { fills[i].style.width = (100 * Math.abs(v) / top).toFixed(1) + '%'; $('chart').querySelectorAll('.bar-value')[i].textContent = money(v); });
-    return;
-  }
-  $('chart').innerHTML = `<div class="bars">${items.map(([label, v]) =>
-    `<div class="bar-row"><span class="bar-label">${label}</span><span class="bar-track"><span class="bar-fill" style="width:${(100 * Math.abs(v) / top).toFixed(1)}%"></span></span><span class="bar-value">${money(v)}</span></div>`
-  ).join('')}</div>`;
+// The budget: from the income to its parts, in the size of its box.
+let lastFlow = null;
+function drawFlow(parts) {
+  lastFlow = parts;
+  const box = $('chart');
+  morph(box, budgetFlowChart(parts, values.budget.income, money, { w: box.clientWidth || 620, h: box.clientHeight || 300, tone: leftTone(parts) }));
+}
+// What is left of the month: from 500 shekels it is green, below zero red, and between them as any other number.
+const ENOUGH = 500;
+function leftTone(parts) {
+  const left = values.budget.income - parts.reduce((sum, [, v]) => sum + v, 0), ils = Math.round(convert(left, curOf('budget'), 'ILS', rates()) ?? left);
+  return ils < 0 ? 'loss' : ils >= ENOUGH ? 'gain' : '';
 }
 
 // Navigation: the sidebar links open a calculator by its key in the address (#loan, #savings, #mortgage).
@@ -943,7 +945,6 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
   e.preventDefault();
   go('#' + a.dataset.calc);
 }));
-$('flowToggle').addEventListener('click', () => { store.budgetFlowMode = store.budgetFlowMode !== true; render(); });
 window.addEventListener('resize', () => { if (!$('calcView').hidden) render(); });
 
 // ── Links: a field that follows a value of another screen (links.js) ──

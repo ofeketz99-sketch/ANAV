@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { ask } from './ask.js';
 import { signOf } from './money.js';
 import { bindPop } from './pop.js';
+import { periodEnds, calm, curve } from './time-axis.js';
 import { fixedUnit } from './position-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -48,7 +49,7 @@ const FIELDS = {
 // Under the inputs, what seldom changes; under the chart, the details. Key → icon, name, the window's width.
 const SETS = { risk: ['check', 'אחוז הצלחה'], costs: ['circle-dollar-sign', 'עמלות ומס'], flow: ['history', 'הפקדות וזמן'] };
 const DETAILS = {
-  quality: ['arrow-up-down', 'איכות העסקה', 320], streak: ['circle-alert', 'רצף הפסדים בפתיחה', 420], back: ['trending-up', 'חזרה אחרי ירידה', 420],
+  quality: ['arrow-up-down', 'איכות העסקה', 320], streak: ['circle-alert', 'רצף הפסדים בפתיחה', 420],
   sim: ['dices', 'סימולציית מונטה קרלו', 400], table: ['file-spreadsheet', 'עסקה אחר עסקה', 980],
 };
 const MULTS = [2, 3, 5];
@@ -138,14 +139,14 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   // ── The chart: a line for each way, on one axis of trades (or time) ──
   function niceStep(range, n) { const raw = range / Math.max(1, n), mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag; }
   function chartSvg(P, mc, pas, W) {
-    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : innerWidth < 1200 ? 320 : plotTall, L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 30;
+    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : innerWidth < 1200 ? 320 : plotTall, L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 46;
     const w = Math.max(180, W - L - R), h = height - T - B;
     let max = x.target;
     for (const s of P.list) for (const r of s.path.rows) max = Math.max(max, r.close);
     if (pas) max = Math.max(max, ...pas);
     if (mc) max = Math.max(max, Math.min(Math.max(...mc.p90), max * 1.6)); // a wide band is cut at the top, not the lines
     const step = niceStep(max, 5), top = Math.ceil(max * 1.04 / step) * step;
-    const X = i => L + i / Math.max(1, H) * w, Y = v => T + h - v / top * h, at = (i, v) => X(i).toFixed(1) + ',' + Y(v).toFixed(1);
+    const X = i => L + i / Math.max(1, H) * w, Y = v => T + h - v / top * h;
     let g = '';
     for (let v = 0; v <= top + 1e-9; v += step) g += `<line class="grid" x1="${L}" x2="${L + w}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${short(v)}</text>`;
     const ticks = [], count = narrow ? 4 : 7;
@@ -153,18 +154,25 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       const months = H / x.perMonth, unit = months >= 24 ? 12 : 1, every = Math.max(1, niceStep(months / unit, count));
       for (let k = 0; k * every <= months / unit + 1e-9; k++) ticks.push([k * every * unit * x.perMonth, `${unit === 12 ? 'שנה' : 'חודש'} ${cnt(k * every)}`]);
     } else { const every = Math.max(1, Math.round(niceStep(H, count))); for (let i = 0; i <= H; i += every) ticks.push([i, cnt(i)]); }
-    for (const [i, text] of ticks) g += `<text x="${X(i).toFixed(1)}" y="${T + h + 20}" text-anchor="middle">${text}</text>`;
+    // Trades are also a time: under each number, when that is.
+    const when = i => { const m = i / x.perMonth, long = H / x.perMonth >= 24; return i ? `${long ? 'שנה' : 'חודש'} ${+(long ? m / 12 : m).toFixed(1)}` : 'היום'; };
+    if (x.axis !== 'time') for (const t of ticks) { g += `<text class="when" direction="rtl" x="${X(t[0]).toFixed(1)}" y="${T + h + 37}" text-anchor="middle">${when(t[0])}</text>`; if (t[0]) t[1] += ' עסקאות'; }
+    // Money that comes in once a month would draw a stair: with it, the lines pass through the end of each month.
+    const spots = n => (x.monthly ? periodEnds(n, x.perMonth) : Array.from({ length: n + 1 }, (_, i) => i));
+    for (const [i, text] of ticks) g += `<text x="${X(i).toFixed(1)}" y="${T + h + 20}" direction="rtl" text-anchor="middle">${text}</text>`;
     if (mc) {
-      const n = Math.min(H, mc.H), ids = Array.from({ length: n + 1 }, (_, i) => i);
-      g += `<clipPath id="growthClip"><rect x="${L}" y="${T}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#growthClip)"><polygon class="band" points="${ids.map(i => at(i, mc.p90[i])).join(' ')} ${ids.toReversed().map(i => at(i, mc.p10[i])).join(' ')}"/><polyline class="median" points="${ids.map(i => at(i, mc.p50[i])).join(' ')}"/></g>`;
+      // Its edges are the counts of a few hundred paths, and tremble: they are drawn calm. The exact ones are in the details.
+      const n = Math.min(H, mc.H), ids = periodEnds(n, Math.max(1, x.monthly ? x.perMonth : Math.round(n / 40))), edge = list => { const all = ids.map(i => list[i]); return calm(all, Math.max(1, Math.round(all.length / 14))).map((v, k) => [X(ids[k]), Y(v)]); };
+      const upper = edge(mc.p90), lower = edge(mc.p10).reverse(), back = curve(lower.map(([a, b]) => [-a, b])).replace(/(^M|[C ])(-?[\d.]+) (-?[\d.]+)/g, (_, c, a, b) => `${c === 'M' ? 'L' : c}${-a} ${b}`);
+      g += `<clipPath id="growthClip"><rect x="${L}" y="${T}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#growthClip)"><path class="band" d="${curve(upper)}${back}Z"/><path class="median" d="${curve(edge(mc.p50))}"/></g>`;
     }
-    if (pas) g += `<polyline class="passive" points="${pas.map((v, i) => at(i, v)).join(' ')}"/>`;
+    if (pas) g += `<path class="passive" d="${curve(spots(pas.length - 1).map(i => [X(i), Y(pas[i])]))}"/>`;
     g += `<line class="goal" x1="${L}" x2="${L + w}" y1="${Y(x.target).toFixed(1)}" y2="${Y(x.target).toFixed(1)}"/><text class="name" direction="rtl" text-anchor="end" x="${L + 6}" y="${(Y(x.target) - 6).toFixed(1)}">יעד \u2066${short(x.target)}\u2069</text>`;
     const ends = [];
     P.list.forEach((s, k) => {
-      const pts = [[0, x.start], ...s.path.rows.map(r => [r.i, r.close])], [i, v] = pts.at(-1);
-      if (!k) g += `<polygon class="area" points="${at(0, 0)} ${pts.map(p => at(...p)).join(' ')} ${at(i, 0)}"/>`;
-      g += `<polyline class="line s${k}" points="${pts.map(p => at(...p)).join(' ')}"/><circle class="end s${k}" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4.5"/>`;
+      const pts = [[0, x.start], ...s.path.rows.map(r => [r.i, r.close])], [i, v] = pts.at(-1), d = curve(spots(pts.length - 1).map(k => [X(pts[k][0]), Y(pts[k][1])]));
+      if (!k) g += `<path class="area" d="${d}L${X(i).toFixed(1)} ${Y(0).toFixed(1)}L${L} ${Y(0).toFixed(1)}Z"/>`;
+      g += `<path class="line s${k}" d="${d}"/><circle class="end s${k}" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4.5"/>`;
       if (i === H) ends.push({ y: Y(v), label: s.label });
     });
     // Names at the right edge for the lines that get there; the legend above names them all.
@@ -245,13 +253,12 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       ${row('קו של השקעה פסיבית', `<button type="button" class="inv-chip" data-act="passive" aria-pressed="${x.showPassive}">${x.showPassive ? 'מוצג' : 'מוסתר'}</button>`)}`);
     const five = streaks[1];
     const said = {
-      quality: `${ltr('1:' + nf1.format(Q.rr))} · תוחלת ${ltr(pc(Q.perPos))}`, streak: `${five.k} הפסדים: ${ltr('-' + pc(five.drop))}`, back: `${ltr('-20%')} דורשת ${ltr('+' + pc(G.recovery(20)))}`,
+      quality: `${ltr('1:' + nf1.format(Q.rr))} · תוחלת ${ltr(pc(Q.perPos))}`, streak: `${five.k} הפסדים: ${ltr('-' + pc(five.drop))}`,
       sim: x.win >= 100 ? 'דורשת אחוז הצלחה' : !mc ? 'עוד לא הורצה' : `${ltr(pc(mc.reach))} מגיעים ליעד`, table: `${cnt(ts.path.rows.length)} עסקאות`,
     };
     for (const k in said) $(`[data-sum="${k}"]`).innerHTML = said[k];
     put($('#gr-pop-quality'), dl([['יחס סיכון לסיכוי', ltr('1:' + nf1.format(Q.rr))], ['אחוז הצלחה', ltr(pc(x.win))], ['אחוז הצלחה לאיזון', ltr(pc(Q.breakeven))], ['תוחלת, מהפוזיציה', ltr(pc(Q.perPos)), Q.perPos > 0 ? 'gain' : 'loss'], ['תוחלת, ביחידות סיכון', ltr(nf1.format(Q.expR) + 'R'), Q.expR > 0 ? 'gain' : 'loss']]));
     put($('#gr-pop-streak'), `<table class="table"><thead><tr><th scope="col">הפסדים</th><th scope="col">התיק</th><th scope="col">ירידה</th><th scope="col">עסקאות לחזור</th></tr></thead><tbody>${streaks.map(z => `<tr><td>${z.k}</td><td>${ltr(usd(z.balance))}</td><td class="is-loss">${ltr('-' + pc(z.drop))}</td><td>${z.back === null ? 'לא חוזר' : cnt(z.back)}</td></tr>`).join('')}</tbody></table><p class="growth-note">כל הפסד הוא הסטופ המלא והעלויות.</p>`);
-    put($('#gr-pop-back'), `<div class="growth-back">${[10, 20, 30, 40, 50, 75].map(d => { const need = G.recovery(d); return `<div class="bar-row"><span class="bar-label">ירידה של ${ltr(pc(d))}</span><span class="bar-track"><span class="bar-fill" style="width:${(need / 3).toFixed(1)}%"></span></span><span class="bar-value">+${pc(need)}</span></div>`; }).join('')}</div>`);
     put($('#gr-pop-sim'), sim);
     if (pops.table.isOpen()) drawTable();
     for (const k in pops) pops[k].place();

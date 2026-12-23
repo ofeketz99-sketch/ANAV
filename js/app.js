@@ -18,7 +18,7 @@ import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, modeSwitch, positionNote, setBars, CHART_H, priceRange, holdPrices, lineValue } from './position-view.js';
+import { positionIn, positionSetup, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
@@ -27,6 +27,7 @@ import { applyLook, ordered } from './look.js';
 import { LINKABLE, GIVES, screenOf, linksOf, canFeed, takersOf } from './links.js';
 import { createTraining } from './training-view.js';
 import { createSettings } from './settings-view.js';
+import { createFiles } from './files-view.js';
 import { addImports, restoredImports } from './imports.js';
 import { createPalette } from './palette.js';
 import { ask, tell } from './ask.js';
@@ -708,7 +709,7 @@ $('chart').addEventListener('pointerdown', e => {
 $('chart').addEventListener('pointermove', e => {
   if (!line) return;
   const { kind, range: [lo, hi], from, price } = line, p = positionIn(values.position, curOf('position')), gap = (hi - lo) / 100;
-  const to = price - (e.clientY - from) * (hi - lo) / CHART_H;
+  const to = price - (e.clientY - from) * (hi - lo) / chartHeight();
   const [id, v] = lineValue(values.position, p, kind, kind === 'stop' ? clamp(to, Math.max(lo, p.entry / 100), p.entry - gap) : clamp(to, p.entry + gap, hi));
   line.id = id;
   if (v !== values.position[id]) changeValue(id, v, 'drag');
@@ -840,7 +841,20 @@ $('linksList').addEventListener('click', e => {
 // (seven screens). One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
-function logImports(files) { store.imports = addImports(store, files); persist(); settings.refresh(); }
+function logImports(list, text) { store.imports = addImports(store, list); persist(); settings.refresh(); files.say(text); if (!$('homeView').hidden) home.render(); }
+// The window of the files: it imports from where it is, and deletes a file with what came from it.
+const files = createFiles({
+  getStore: () => store, importCharges: () => $('budFile').click(), importTrades: () => $('importFile').click(),
+  apply({ budget, portfolio, imports }) {
+    if (budget !== store.budget) budgetView.replace(budget);
+    if (portfolio !== store.portfolio) portfolioView.replace(portfolio);
+    store.imports = imports;
+    persist(); settings.refresh();
+    if (!$('homeView').hidden) home.render();
+  },
+});
+function openFiles(tab) { setPanel(menuPanel, menuBtn, false); for (const [p, b] of PANELS) setPanel(p, b, false); files.open(tab); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-open-files]'); if (b) openFiles(b.dataset.openFiles); });
 const budgetView = createBudgetView({ onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
@@ -998,7 +1012,7 @@ const settings = createSettings({
       route();
     },
     start(hash) { setSettings({ start: hash }); },
-    importCharges, importTrades: () => $('importBtn').click(),
+    files: tab => openFiles(tab),
   },
 });
 settings.refresh();
@@ -1023,7 +1037,7 @@ const palette = createPalette({
     ...[['הורדת גיבוי', 'download', () => $('backupBtn').click()], ['שחזור מגיבוי', 'upload', () => $('restoreBtn').click()], ['ייבוא דפי חיוב', 'file-spreadsheet', importCharges],
       ['ייבוא להשקעות: קובץ מהברוקר או אקסל', 'file-spreadsheet', () => $('importBtn').click()], ['ייצוא ל-Excel', 'file-spreadsheet', () => $('excelBtn').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
       ['פנקס', 'notebook-pen', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
-      ['קבצים שיובאו', 'file-spreadsheet', () => openSettings('files')], ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
+      ['קבצים: רשימה, ייבוא ומחיקה', 'file-spreadsheet', () => openFiles()], ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],
   fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'ניהול תקציב', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
@@ -1073,15 +1087,15 @@ $('restoreFile').addEventListener('change', async e => {
   }
 });
 
-// ── Excel import (נתונים ← ייבוא מאקסל): opens the investments screen with a preview ──
+// ── Excel import (נתונים ← ייבוא מאקסל): the preview opens over the investments, or over the window of the files ──
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async e => {
-  const files = [...e.target.files];
+  const chosen = [...e.target.files];
   e.target.value = '';
-  if (!files.length) return;
+  if (!chosen.length) return;
   setPanel(menuPanel, menuBtn, false);
-  go('#portfolio/log');
-  await portfolioView.importFiles(files);
+  if (!files.isOpen()) go('#portfolio/log');
+  await portfolioView.importFiles(chosen);
 });
 
 // ── Savings split (פילוח החיסכון): goals with monthly amounts, as in ANAV-OLD 98-allocation-planner.js ──

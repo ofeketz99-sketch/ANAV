@@ -20,6 +20,8 @@ import { createBoards } from './boards-view.js';
 import { PeriodFilter } from './period.js';
 import { ChartData } from './chart-data.js';
 import { openSheet } from './sheet.js';
+import { openImport, fold, count, fileName } from './import-window.js';
+import { groupRows, rowView } from './import-rows.js';
 import { timeChart } from './charts.js';
 
 const $ = id => document.getElementById(id);
@@ -507,18 +509,21 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
 
   // ── Import of files (the user's workbook, or a broker's list of movements): preview first, nothing is saved until the user confirms ──
   let pending = null;   // { files, result, maps, answers, forced } while a preview is open
-  const STATUS_TEXT = { new: 'חדש', dup: 'כפול', error: 'שגיאה', conflict: 'התנגשות', skip: 'לא ייובא', need: 'חסר סימול' };
   const HOW = { typed: 'נבחר כאן', file: 'כתוב בקובץ', learned: 'מייבוא קודם', log: 'לפי הלוג שלך', name: 'לפי השם', number: 'מספר הנייר', none: 'צריך להשלים' };
+  const MANY = 200;     // rows of one group shown before "show all"
+  let sheetWin = null;  // the window of the preview
   async function importFiles(list) {
     const files = await Promise.all(list.map(async f => {
       try { return { name: f.name, sheets: (await readFile(await f.arrayBuffer(), f.name)).sheets }; }
       catch (err) { return { name: f.name, error: err.message || 'לא ניתן לקרוא' }; }
     }));
     if (files.every(f => f.error)) { tell('לא ניתן לייבא: ' + files.map(f => f.error).join(' · ')); return; }
-    pending = { files, maps: getStore().importMaps || {}, answers: {}, forced: new Set() };
+    pending = { files, maps: getStore().importMaps || {}, answers: {}, forced: new Set(), full: new Set() };
+    sheetWin = openImport({ title: 'אישור ייבוא להשקעות', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = sheetWin = null; } });
+    sheetWin.body.addEventListener('change', onSheetToggle);
+    sheetWin.body.addEventListener('click', e => { const b = e.target.closest('[data-show-all]'); if (b) { pending.full.add(b.dataset.showAll); renderImport(); } });
+    bindMaps(sheetWin.body, 'activity', () => pending.result.maps, (form, col) => { pending.maps = { ...pending.maps, [form]: col }; replan(); });
     replan();
-    $('importPanel').hidden = false;
-    $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   // The whole reading is done again after every answer, so a row is never left with a status from before it.
   function replan() {
@@ -527,37 +532,50 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     if (off.size) { for (const s of pending.result.sheets) if (off.has(s.file + '|' + s.name)) s.include = false; ExcelImport.revalidate(portfolio(), pending.result); }
     renderImport();
   }
-  // Each security of a broker's file with the ticker it was given. What is missing or taken from the name comes first.
-  function securitiesForm(list) {
-    if (!list.length) return '';
-    const rank = { none: 0, name: 1, number: 2 }, rows = list.toSorted((a, b) => (rank[a.how] ?? 3) - (rank[b.how] ?? 3)), open = list.filter(s => !s.symbol).length, shown = $('importSheets').querySelector('.import-names')?.open ?? !!open;
-    return `<details class="import-sheet import-names"${shown ? ' open' : ''}><summary><h3>סימולים של ${list.length} ניירות${open ? ` · <b class="is-loss">${open} חסרים</b>` : ''}</h3></summary>
-      <p class="sub">הברוקר רושם שמות ולא סימולים. כדאי לעבור על אלה שזוהו לפי השם. נייר בתל אביב נרשם לפי המספר שלו, ומחיר חי יגיע רק אם ייכתב כאן הסימול.</p>
-      <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>שם בקובץ</th><th>מאיפה</th><th>פעולות</th></tr></thead><tbody>${rows.map(s => `<tr><td><input dir="ltr" size="9" data-security="${esc(s.key)}" value="${esc(s.symbol)}" aria-label="סימול של ${esc(s.name)}" /></td><td>${esc(s.name)}${s.number ? `<small class="cell-note">${esc(s.number)}</small>` : ''}</td><td>${HOW[s.how]}</td><td>${s.count}</td></tr>`).join('')}</tbody></table></div></details>`;
+  const many = (n, one, more) => (n === 1 ? one : n.toLocaleString('he-IL') + ' ' + more);
+  const dmy = d => (d ? d.split('-').reverse().join('/') : '');
+  const field = s => `<input dir="ltr" size="9" data-security="${esc(s.key)}" value="${esc(s.symbol)}" placeholder="סימול" autocomplete="off" spellcheck="false" aria-label="סימול של ${esc(s.name)}" />`;
+  const paper = s => `<div class="imp-paper"><span><bdi>${esc(s.name)}</bdi><small>${s.number ? `<bdi dir="ltr">${esc(s.number)}</bdi> · ` : ''}${many(s.count, 'פעולה אחת', 'פעולות')}${s.symbol ? ' · ' + HOW[s.how] : ''}</small></span>${field(s)}</div>`;
+  // Only what the user has to answer is open: a security without a ticker. What was recognised is there to be checked, closed.
+  function missingForm(list) {
+    const open = list.filter(s => !s.symbol);
+    return open.length ? `<section class="imp-ask"><h3>${open.length === 1 ? 'חסר סימול לנייר אחד' : `חסרים סימולים ל־${open.length} ניירות`}</h3><p class="sub">הברוקר רושם שמות ולא סימולים. הפעולות של נייר בלי סימול לא ייובאו, ואפשר להשלים אותן בייבוא חוזר של הקובץ.</p>${open.map(paper).join('')}</section>` : '';
+  }
+  function knownForm(list) {
+    const known = list.filter(s => s.symbol), part = (key, title, note, rows) => (rows.length ? fold('papers-' + key, `${title} ${count(rows.length)}`, `<p class="sub">${note}</p>${rows.map(paper).join('')}`) : '');
+    if (!known.length) return '';
+    return `<section class="imp-part"><h3>סימולים שזוהו</h3>${part('name', 'לפי השם, כדאי לעבור עליהם', 'הסימול נבחר לפי שם החברה.', known.filter(s => s.how === 'name'))}
+      ${part('number', 'ניירות בתל אביב, לפי מספר', 'מחיר חי יגיע רק אם ייכתב כאן הסימול.', known.filter(s => s.how === 'number'))}${part('sure', 'זוהו בוודאות', 'כתובים בקובץ, בלוג שלך או מייבוא קודם.', known.filter(s => !['name', 'number'].includes(s.how)))}</section>`;
+  }
+  const TONE = { need: 'warn', conflict: 'warn', error: 'loss', new: 'new' }, plainNumber = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 4 }), sumNumber = new Intl.NumberFormat('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const figure = (v, f, cur = '') => (typeof v === 'number' ? `<bdi dir="ltr">${v < 0 ? '−' : ''}${cur ? signOf(cur) : ''}${f.format(Math.abs(v))}</bdi>` : '');
+  function rowsTable(id, g) {
+    const all = g.rows.map(r => ({ r, v: rowView(r) })), rows = pending.full.has(id) ? all : all.slice(0, MANY), has = k => all.some(x => x.v[k] !== null && x.v[k] !== '');
+    const money = v => figure(v.price, plainNumber, v.cur === 'ILS' || v.cur === 'USD' ? (v.type === 'fx' ? 'ILS' : v.cur) : '');
+    const cols = [['date', 'תאריך', v => dmy(v.date)], ['action', 'פעולה', v => esc(v.action)], ['name', 'נייר או פירוט', v => `<bdi>${esc(v.name)}</bdi>${v.qty !== null && v.price !== null ? `<small class="imp-phone">${figure(v.qty, plainNumber)} במחיר ${money(v)}</small>` : ''}`], ['qty', 'כמות', v => figure(v.qty, plainNumber)], ['price', 'מחיר', money], ['sum', 'סכום', v => figure(v.sum, sumNumber, v.cur)]].filter(c => has(c[0]));
+    const said = g.status !== 'need' && (all.some(x => x.v.note && x.v.note !== g.title) || g.status === 'conflict');
+    return `<div class="table-wrap"><table class="table imp-rows"><thead><tr>${cols.map(c => `<th data-col="${c[0]}">${c[1]}</th>`).join('')}${said ? '<th>הערה</th>' : ''}</tr></thead><tbody>${rows.map(({ r, v }) => `<tr title="שורה ${r.row} בקובץ">${cols.map(c => `<td data-col="${c[0]}">${c[2](v)}</td>`).join('')}${said ? `<td>${v.note === g.title ? '' : esc(v.note)}${r.choice ? ` <label class="check"><input type="checkbox" data-force="${esc(r.choice)}"${pending.forced.has(r.choice) ? ' checked' : ''} /> לייבא בכל זאת</label>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      ${rows.length < all.length ? `<button type="button" class="btn-ghost imp-more" data-show-all="${esc(id)}">הצגת כל ${all.length.toLocaleString('he-IL')} השורות</button>` : ''}`;
+  }
+  function fileCard(sh, i) {
+    const title = sh.file && sh.file !== sh.name && sh.kind !== 'activity' ? `${fileName(sh.file)}<small>גיליון <bdi>${esc(sh.name)}</bdi></small>` : fileName(sh.name), off = sh.include === false;
+    if (!sh.kind) return `<section class="imp-file is-off"><header><div>${title}<small>${esc((sh.notes || []).join(' ') || 'לא זוהה כגיליון נתונים')}</small></div></header></section>`;
+    // A row the user chose to bring in anyway stays where the choice can be taken back.
+    const groups = groupRows(sh.rows.map(r => (r.choice && r.status === 'new' ? { ...r, status: 'conflict', message: 'תיובא לפי הבחירה שלך' } : r)));
+    return `<section class="imp-file${off ? ' is-off' : ''}"><header><div>${title}<small>${esc(sh.label)}${sh.span ? ` · <bdi dir="ltr">${dmy(sh.span[0])}</bdi> עד <bdi dir="ltr">${dmy(sh.span[1])}</bdi>` : ''} · ${many(sh.rows.length, 'שורה אחת', 'שורות')}</small></div>
+      <label class="check"><input type="checkbox" data-sheet="${i}"${off ? '' : ' checked'} /> לייבא</label></header>
+      ${off ? '' : groups.map(g => { const id = i + '|' + g.key; return fold(id, `${count(g.rows.length, TONE[g.status])} ${esc(g.title)}${g.status === 'new' && g.kinds.length > 1 ? `<small>${g.kinds.map(([k, n]) => `${k} ${n}`).join(' · ')}</small>` : ''}`, rowsTable(id, g), { open: g.status === 'conflict' }); }).join('')}
+      ${!off && sh.notes?.length ? fold(i + '|notes', `${count(sh.notes.length)} הערות על הקריאה`, `<ul class="note-list">${sh.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`) : ''}</section>`;
   }
   function renderImport() {
     if (!pending) return;
     const { result } = pending;
-    const html = result.sheets.map((sh, i) => {
-      const c = ExcelImport.counts(sh);
-      const include = sh.kind ? `<label class="import-include"><input type="checkbox" data-sheet="${i}" ${sh.include === false ? '' : 'checked'} /> לייבא את הגיליון</label>` : '';
-      const summary = sh.kind
-        ? `${sh.label}${sh.span ? ` (${sh.span.map(d => d.split('-').reverse().join('/')).join(' עד ')})` : ''}: ${c.new || 0} חדשות${c.need ? ` · <b class="is-loss">${c.need} מחכות לסימול</b>` : ''}${c.skip ? ` · ${c.skip} לא ייובאו` : ''} · ${c.dup || 0} כפולות · ${c.error || 0} שגיאות · ${c.conflict || 0} התנגשויות`
-        : 'לא זוהה כגיליון נתונים';
-      const notes = (sh.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
-      // What needs a look comes first; within each kind the order of the file is kept.
-      const first = r => (r.status === 'error' || r.status === 'conflict' || r.choice ? 0 : r.status === 'need' ? 1 : r.note ? 2 : r.status === 'new' ? 3 : 4);
-      const rows = (sh.kind === 'activity' ? sh.rows.toSorted((a, b) => first(a) - first(b)) : sh.rows || []).slice(0, 60).map(r => `<tr><td>${r.row}</td><td>${esc(STATUS_TEXT[r.status] || r.status)}</td><td>${esc([r.what, r.message, r.note].filter(Boolean).join(' · '))}${r.choice ? ` <label class="check"><input type="checkbox" data-force="${esc(r.choice)}"${pending.forced.has(r.choice) ? ' checked' : ''} /> לייבא בכל זאת</label>` : ''}</td></tr>`).join('');
-      const more = (sh.rows || []).length > 60 ? `<p class="note">מוצגות 60 שורות מתוך ${sh.rows.length}.</p>` : '';
-      return `<div class="import-sheet"><h3>${esc(sh.kind === 'activity' || !sh.file || sh.file === sh.name ? sh.name : sh.file + ' · ' + sh.name)}</h3><p class="sub">${summary}</p>${include}${notes ? `<ul class="note-list">${notes}</ul>` : ''}
-        ${sh.kind ? `<div class="table-wrap"><table class="table"><thead><tr><th>שורה</th><th>מצב</th><th>פרטים</th></tr></thead><tbody>${rows || '<tr><td colspan="3">אין שורות.</td></tr>'}</tbody></table></div>${more}` : ''}</div>`;
-    }).join('');
-    const bad = result.bad.map(b => `<p class="note">${esc(b.file)}: ${esc(b.message)}</p>`).join('');
-    const lacking = result.sheets.some(sh => sh.kind === 'activity' && sh.rows.some(r => r.oversell)) ? '<p class="note">יש מכירות בלי קנייה לפניהן. כנראה שהקנייה הייתה לפני התקופה שבקובץ. ביטול, ובחירה של כל הקבצים יחד כולל התקופה הקודמת, יפתרו את זה.</p>' : '';
-    $('importSheets').innerHTML = bad + lacking + mapForm('activity', result.maps) + securitiesForm(result.securities) + html || '<p class="note">לא נמצאו גיליונות.</p>';
-    const writable = result.sheets.some(sh => sh.kind && sh.include !== false && (sh.rows || []).some(r => r.status === 'new' && r.record));
-    $('importConfirm').disabled = !writable;
-    $('importStatus').textContent = writable ? '' : 'אין שורות חדשות לייבוא.';
+    const bad = result.bad.map(b => `<section class="imp-file is-off"><header><div>${fileName(b.file)}<small class="is-loss">${esc(b.message)}</small></div></header></section>`).join('');
+    const lacking = result.sheets.some(sh => sh.kind === 'activity' && sh.rows.some(r => r.oversell)) ? '<section class="imp-ask"><h3>יש מכירות בלי קנייה לפניהן</h3><p class="sub">כנראה שהקנייה הייתה לפני התקופה שבקובץ. ביטול, ובחירה של כל הקבצים יחד כולל התקופה הקודמת, יפתרו את זה.</p></section>' : '';
+    const ready = result.sheets.filter(sh => sh.kind && sh.include !== false).reduce((n, sh) => n + sh.rows.filter(r => r.status === 'new' && r.record).length, 0);
+    const need = result.sheets.filter(sh => sh.kind && sh.include !== false).reduce((n, sh) => n + sh.rows.filter(r => r.status === 'need').length, 0);
+    sheetWin.draw(mapForm('activity', result.maps) + missingForm(result.securities) + lacking + result.sheets.map(fileCard).join('') + bad + knownForm(result.securities) || '<p class="sub">לא נמצאו גיליונות.</p>',
+      { ready: ready > 0, label: ready ? `אישור וייבוא של ${ready.toLocaleString('he-IL')}` : 'אישור הייבוא', status: !ready ? 'אין שורות חדשות לייבוא.' : need ? `${many(need, 'פעולה אחת תישאר', 'פעולות יישארו')} בחוץ עד שיושלם סימול.` : '' });
   }
   function confirmImport() {
     if (!pending) return;
@@ -574,20 +592,17 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     // Each file with what came from it.
     onImport(files.filter(f => !f.error).map(f => {
       const of = result.sheets.filter(sh => sh.file === f.name || (sh.kind === 'activity' && sh.name === f.name)), m = ExcelImport.merge(E.defaults(), { sheets: of, instruments: {} });
-      return { kind: 'trades', name: f.name, ...m.counts };
-    }).filter(x => x.transactions || x.snapshots || x.prices));
-    pending = null;
-    $('importPanel').hidden = true;
-    $('importSheets').innerHTML = '';
+      return { kind: 'trades', name: f.name, ...m.counts, ids: m.state.transactions.map(t => t.id), snapIds: m.state.snapshots.map(s => s.id) };
+    }).filter(x => x.transactions || x.snapshots || x.prices), 'נוספו ' + [c.transactions && many(c.transactions, 'פעולה אחת', 'פעולות'), c.snapshots && many(c.snapshots, 'שווי אחד', 'שווים'), c.prices && many(c.prices, 'מחיר אחד', 'מחירים')].filter(Boolean).join(', ') + '.');
+    sheetWin.done();
+    pending = sheetWin = null;
     render();
-    $('saveStatus').textContent = `יובאו ${c.transactions} פעולות, ${c.snapshots} שווים ו-${c.prices} מחירים.`;
   }
-  function cancelImport() { pending = null; $('importPanel').hidden = true; $('importSheets').innerHTML = ''; }
   function onSheetToggle(e) {
     const { security, force } = e.target.dataset;
     if (pending && security !== undefined) { pending.answers[security] = E.cleanSymbol(e.target.value);
       // The list is drawn again once the focus has moved on, and the focus returns to where it went.
-      setTimeout(() => { if (!pending) return; const at = document.activeElement?.dataset?.security; replan(); if (at) $('importSheets').querySelector(`[data-security="${CSS.escape(at)}"]`)?.focus(); });
+      setTimeout(() => { if (!pending) return; const at = document.activeElement?.dataset?.security; replan(); if (at) sheetWin.body.querySelector(`[data-security="${CSS.escape(at)}"]`)?.focus(); });
       return;
     }
     if (pending && force !== undefined) { e.target.checked ? pending.forced.add(force) : pending.forced.delete(force); replan(); return; }
@@ -617,10 +632,6 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('holdingsBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
     $('portKpis').addEventListener('change', e => { if (e.target.id === 'usdIls') setFx(e.target.value); });
     $('refreshPrices').addEventListener('click', () => refreshPrices(true));
-    $('importConfirm').addEventListener('click', confirmImport);
-    $('importCancel').addEventListener('click', cancelImport);
-    $('importSheets').addEventListener('change', onSheetToggle);
-    bindMaps($('importSheets'), 'activity', () => pending.result.maps, (form, col) => { pending.maps = { ...pending.maps, [form]: col }; replan(); });
     // Opening the screen refreshes what is stale (the layer decides by age, so this is cheap when nothing is due).
     refreshPrices(false);
     $('snapAdd').addEventListener('click', addSnapshot);
@@ -661,5 +672,5 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, exportXlsx, setView, view: () => view };
+  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, setView, view: () => view };
 }

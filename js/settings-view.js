@@ -4,8 +4,7 @@ import { ACCENTS, TONES, accentOf } from './look.js';
 import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
 import { icon } from './icons.js';
-import { importList } from './imports.js';
-import { BudgetEngine } from './budget-engine.js';
+import { fileCounts } from './files-view.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -14,7 +13,7 @@ const curOptions = (list, chosen) => options(list.map(c => [c, `${CURRENCIES[c][
 
 /**
  * areas: () => [{ id, title, items: [{ key, title }] }] in their order now · rates: () => ({ USD, EUR, GBP })
- * on: { look(patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value), importCharges(), importTrades() }
+ * on: { look(patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value), files(tab) }
  * getStore: () => the whole saved state, for the list of files
  */
 export function createSettings({ get, getStore, areas, rates, on }) {
@@ -33,25 +32,13 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   }
   $('startPick').addEventListener('change', e => on.start(e.target.value));
 
-  // ── Files that were brought in ──
-  const day = at => new Date(at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const many = (n, one, more) => (n === 1 ? one : n.toLocaleString('he-IL') + ' ' + more);
+  // ── Files: how many there are, and the way to their own window (files-view.js) ──
   function drawFiles() {
-    const L = importList(getStore()), none = text => `<p class="note">${text}</p>`;
-    const file = (x, detail, state = '') => `<li${state ? ' class="is-old"' : ''}>${icon(x.kind === 'restore' ? 'upload' : 'file-spreadsheet')}<div><bdi>${esc(x.name)}</bdi><small>${detail}</small><small>${day(x.at)}${state ? ' · ' + state : ''}</small></div></li>`;
-    const list = items => (items.length ? `<ul class="files-list">${items.join('')}</ul>` : '');
-    const where = x => `${esc(BudgetEngine.monthName(x.month))} · כרטיס ${esc(x.card)} · ${many(x.n || 0, 'חיוב אחד', 'חיובים')}`;
-    const got = x => [x.transactions && many(x.transactions, 'פעולה אחת', 'פעולות'), x.snapshots && many(x.snapshots, 'שווי אחד', 'שווים'), x.prices && many(x.prices, 'מחיר אחד', 'מחירים')].filter(Boolean).join(' · ') || 'לא נוסף דבר חדש';
-    $('filesPage').innerHTML = `<div class="files-head"><h3>דפי חיוב</h3><button type="button" class="btn-ghost" data-files="charges">ייבוא</button></div>
-      ${list(L.charges.map(x => file(x, where(x), { replaced: 'הוחלף בקובץ חדש יותר', gone: 'כבר לא בנתונים' }[x.state])))}
-      ${L.before.length ? `<details class="files-before"><summary>${many(L.before.length, 'דף חיוב אחד', 'דפי חיוב')} מלפני שהרשימה נשמרה</summary><ul>${L.before.map(x => `<li>${where(x)}</li>`).join('')}</ul></details>` : L.charges.length ? '' : none('עוד לא יובאו דפי חיוב.')}
-      <div class="files-head"><h3>לוג השקעות</h3><button type="button" class="btn-ghost" data-files="trades">ייבוא</button></div>
-      ${list(L.trades.map(x => file(x, got(x))))}
-      ${L.tradesBefore ? none(`${many(L.tradesBefore, 'פעולה אחת', 'פעולות')} מאקסל שיובא לפני שהרשימה נשמרה.`) : L.trades.length ? '' : none('עוד לא יובאו קבצים ללוג.')}
-      ${L.restores.length ? `<div class="files-head"><h3>גיבויים ששוחזרו</h3></div>${list(L.restores.map(x => file(x, 'שחזור מגיבוי')))}` : ''}
-      <p class="note">נשמרים כאן שם הקובץ ומה נקלט ממנו. הקובץ עצמו לא נשמר באתר.</p>`;
+    const n = fileCounts(getStore()), num = v => v.toLocaleString('he-IL'), row = (tab, title, text) => `<li><button type="button" class="tree-item tree-btn" data-files="${tab}">${icon('file-spreadsheet', 'ico')}<span>${title}</span><small>${text}</small></button></li>`;
+    $('filesPage').innerHTML = `<ul>${row('charges', 'דפי חיוב', n.charges ? `${num(n.charges)} · ${num(n.chargeRows)} חיובים` : 'אין עדיין')}${row('trades', 'השקעות', n.trades ? `${num(n.trades)} · ${num(n.actions)} פעולות` : 'אין עדיין')}${row('restores', 'גיבויים ששוחזרו', n.restores ? num(n.restores) : 'אין עדיין')}</ul>
+      <button type="button" class="btn-primary" data-files="">${icon('file-spreadsheet')} פתיחת חלון הקבצים</button><p class="note">ייבוא, רשימת הקבצים ומחיקה, הכול במקום אחד.</p>`;
   }
-  $('filesPage').addEventListener('click', e => { const b = e.target.closest('[data-files]'); if (b) (b.dataset.files === 'charges' ? on.importCharges : on.importTrades)(); });
+  $('filesPage').addEventListener('click', e => { const b = e.target.closest('[data-files]'); if (b) on.files(b.dataset.files); });
 
   // ── Look ──
   function drawLook() {

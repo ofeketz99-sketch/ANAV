@@ -78,7 +78,7 @@
           <form id="calcForm" class="sliders" autocomplete="off"></form>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
-            <button type="button" id="resetBtn" class="btn-ghost"><i data-icon="rotate-ccw"></i> איפוס לברירות המחדל</button>
+            <button type="button" id="resetBtn" class="btn-ghost" title="איפוס לברירות המחדל"><i data-icon="rotate-ccw"></i> איפוס לברירות המחדל</button>
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
             <span id="positionActions" class="form-actions" hidden>
               <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
@@ -160,6 +160,7 @@
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
             <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
+            <button type="button" class="btn-ghost" data-open-files="charges"><i data-icon="file-spreadsheet"></i> קבצים</button>
             <input type="file" id="budFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
             <button type="button" class="btn-ghost" id="budExcel">ייצוא ל־Excel</button>
             <button type="button" class="btn-ghost" id="budBackup">גיבוי התקציב</button>
@@ -171,14 +172,6 @@
           <p class="note live-line" id="budFolderNote"></p>
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
-          <div id="budImport" data-fold hidden>
-            <div id="budMaps"></div>
-            <ul id="budImportList"></ul>
-            <div class="import-actions">
-              <button type="button" id="budConfirm" class="btn-ghost" disabled>ייבוא</button>
-              <button type="button" id="budCancel" class="btn-ghost">ביטול</button>
-            </div>
-          </div>
         </section>
 
         <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
@@ -305,13 +298,6 @@
           <button type="button" role="tab" data-port-tab="boards" aria-selected="false">לוחות וגרפים</button>
         </nav>
 
-        <section class="card import-card" id="importPanel" data-fold aria-labelledby="importTitle" hidden>
-          <div class="float-head"><h2 id="importTitle">ייבוא קבצים: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
-          <p class="sub">אפשר לבחור כמה קבצים יחד: תנועות מהברוקר, או האקסל שלך. הקבצים נקראים בדפדפן ולא נשלחים לשום מקום. שורה שכבר יובאה לא תיובא שוב. שום דבר לא נשמר לפני האישור.</p>
-          <div id="importSheets"></div>
-          <div class="import-actions"><button type="button" id="importConfirm" class="btn-ghost"><i data-icon="check"></i> ייבוא</button> <span class="note" id="importStatus" role="status"></span></div>
-        </section>
-
         <div class="port-panel" data-port-panel="log">
           <section class="kpis" id="logKpis" aria-label="סיכום העסקאות"></section>
           <section class="card">
@@ -320,7 +306,7 @@
                 <button type="button" data-log-mode="trades" aria-pressed="true">עסקאות</button>
                 <button type="button" data-log-mode="actions" aria-pressed="false">פעולות</button>
               </div>
-              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
+              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
             <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
             <div class="table-wrap reveal" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>

@@ -5,6 +5,7 @@
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { clean, numberOf, dateReader, currencyOf, findTables } from './columns.js';
 import { tickerOfName } from './security-names.js';
+import { tidy } from './import-rows.js';
 
 const SYMBOL = /^[A-Z][A-Z0-9]{0,5}([.\-][A-Z0-9]{1,3})?$/;
 const cut = v => Math.round(v * 1e8) / 1e8, cents = v => Math.round(v * 100) / 100;
@@ -97,7 +98,7 @@ export function planActivity(state, tables, { learned = {}, answers = {} } = {})
     const out = { name: file === undefined ? sheet : file, file, kind: 'activity', label: 'תנועות בחשבון', rows: [], notes: [] }, seen = {};
     let agorot = 0, books = 0, noTotal = 0;
     rows.forEach((r, i) => {
-      const row = { row: r.n, status: 'new', message: '', what: r.what }, stop = (status, message) => { row.status = status; row.message = message; };
+      const row = { row: r.n, status: 'new', message: '', what: r.what, raw: { date: r.date, action: r.action, name: r.sec.name, qty: r.qty, price: r.price, cash: r.cash, currency: r.currency } }, stop = (status, message) => { row.status = status; row.message = message; };
       out.rows.push(row);
       if (!r.date) return stop('error', 'תאריך לא מזוהה');
       if (r.date > E.todayIso()) return stop('error', 'תאריך עתידי');
@@ -129,7 +130,7 @@ export function planActivity(state, tables, { learned = {}, answers = {} } = {})
         if (r.kind === 'cash') { tx.type = r.cash < 0 ? 'withdrawal' : 'deposit'; tx.amount = Math.abs(r.cash); }
         else if ((r.kind === 'dividend' || r.kind === 'interest') && r.cash > 0) { tx.type = 'dividend'; tx.amount = r.cash; }
         else { tx.type = 'fee'; tx.amount = -r.cash; }     // below zero: tax or a fee that was given back
-        tx.note = [{ tax: 'מס', interest: 'ריבית', dividend: '', fee: '', cash: '' }[r.kind], ticker || r.kind === 'cash' ? '' : r.sec.name].filter(Boolean).join(' · ');
+        tx.note = [{ tax: 'מס', interest: 'ריבית', dividend: '', fee: '', cash: '' }[r.kind], ticker || r.kind === 'cash' ? '' : tidy(r.sec.name)].filter(Boolean).join(' · ');
         if (ticker && r.kind !== 'cash') tx.symbol = ticker;
       }
       // The same row in a file that overlaps this one has the same key, whatever ticker it was given.

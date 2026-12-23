@@ -239,12 +239,8 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .price-actions svg { width: 14px; height: 14px; }
 
 /* Excel import preview */
-.import-card { grid-column: 1 / -1; }
-.import-sheet { padding: 12px 0; border-top: 1px solid var(--line); }
-.import-sheet:first-of-type { border-top: 0; }
+.import-sheet { padding: 12px 0; }
 .import-sheet h3 { margin: 0 0 4px; font-size: 14px; }
-.import-include { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 6px 0; }
-.import-include input { width: auto; }
 .note-list { margin: 6px 0; padding-inline-start: 18px; color: var(--ink-3); font-size: 12px; }
 .import-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .import-actions button:disabled { opacity: .5; cursor: default; }
@@ -622,7 +618,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #budgetsView > * { grid-column: 1 / -1; }
   #budgetsView > .page-head { grid-column: 1; }
   #budImportCard { grid-column: 2; align-self: end; max-width: 620px; }
-  #budImportCard:not(:has(#budImport:not([hidden]))) { padding: 0; border-color: transparent; background: none; box-shadow: none; }
+  #budImportCard { padding: 0; border-color: transparent; background: none; box-shadow: none; }
 }
 @media screen and (min-width: 1500px) { #budInsights { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 
@@ -815,20 +811,75 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .top-actions { gap: 5px; }
   .top-currency { width: 58px; }
 }
-/* ── The files that were brought in ── */
-.files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 4px 6px; }
-[data-settings-page] .files-head h3 { margin: 0; }
-.files-head .btn-ghost { padding: 3px 10px; font-size: 12px; }
-.settings-list .files-list { gap: 0; }
-.files-list li { display: flex; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); font-size: 13px; }
-.files-list svg { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; color: var(--accent); }
-.files-list div { display: grid; gap: 1px; min-width: 0; }
-.files-list bdi { font-weight: 600; overflow-wrap: anywhere; }
-.files-list small, .files-before { color: var(--ink-3); font-size: 12px; }
-.files-list .is-old bdi, .files-list .is-old svg { color: var(--ink-3); }
-.files-before { margin: 4px; }
-.files-before summary { cursor: pointer; }
-.settings-list .files-before ul { margin-top: 6px; }
+/* ── Files: the window (js/files-view.js), and the preview of an import (js/import-window.js) ── */
+#filesPage .tree-btn small { margin-inline-start: auto; color: var(--ink-3); font-size: 12px; }
+#filesPage > .btn-primary { margin: 10px 4px 8px; }
+.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 54px; padding: 10px 18px; border-top: 1px solid var(--line); background: var(--surface); }
+.sheet > :is(.float-head, .files-bar, .sheet-foot) { flex: none; }
+.foot-say { flex: 1 1 160px; margin: 0; color: var(--ink-2); font-size: 13px; }
+.sheet-foot .btn-primary:disabled { opacity: .45; cursor: default; }
+.files-window { height: min(680px, 88dvh); }
+.files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.files-tools { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; }
+.files-tools > :is(select, input) { width: auto; min-height: 0; padding-block: 6px; font-size: 13px; }
+.files-tools > input { flex: 1; min-width: 0; }
+.files-tools > .icon-btn { flex: none; }
+.count { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.count.is-new { background: var(--accent-soft); color: var(--a800); }
+.count.is-warn { background: color-mix(in srgb, #d97706 16%, var(--surface)); color: #92400e; }
+.count.is-loss { background: color-mix(in srgb, var(--loss) 12%, var(--surface)); color: var(--loss); }
+.fold { border-top: 1px solid var(--line); }
+.sheet-body > .fold:first-child { border-top: 0; }
+.fold > summary { display: flex; align-items: flex-start; gap: 8px; padding: 10px 4px; cursor: pointer; list-style: none; font-size: 13.5px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { background: var(--hover); }
+.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.fold > summary > .chev { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ink-3); rotate: 90deg; transition: rotate .15s ease; }
+.fold[open] > summary > .chev { rotate: 0deg; }
+.fold-head { flex: 1; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.fold small, .imp-file small, .imp-paper small, .file-rows small, .imp-list small { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+small.is-loss { color: var(--loss) !important; }
+.fold-body { padding: 0 28px 12px 4px; }
+.fold-body > .sub { margin: 0 0 8px; }
+.file-name { font-weight: 600; overflow-wrap: anywhere; }
+.file-name > bdi { display: inline-block; max-width: 100%; }
+small .file-name { font-weight: 400; }
+.file-rows, .imp-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.file-rows li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-top: 1px solid var(--line); font-size: 13px; }
+.file-rows li:first-child { border-top: 0; }
+.file-rows li > div { flex: 1; min-width: 0; }
+.file-rows input { flex: none; width: auto; margin: 0; }
+.file-rows .icon-btn { flex: none; color: var(--ink-3); }
+.file-rows .icon-btn:hover { color: var(--loss); }
+.imp-list li { padding: 7px 0; font-size: 13px; }
+.files-empty { display: grid; justify-items: center; gap: 12px; padding: 60px 0; color: var(--ink-3); font-size: 14px; }
+.files-empty p { margin: 0; }
+.imp-ask { margin-bottom: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #d97706 40%, var(--line)); border-radius: 10px; background: color-mix(in srgb, #d97706 6%, var(--surface)); }
+.sheet :is(.imp-ask, .imp-part) h3 { margin: 0 0 4px; }
+.imp-ask .sub { margin: 0; }
+.imp-paper { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13px; }
+.imp-paper > span { min-width: 0; overflow-wrap: anywhere; }
+.imp-paper input { flex: none; width: 110px; min-height: 0; padding-block: 6px; font-size: 13px; }
+.imp-file { margin-bottom: 14px; padding: 12px 14px 2px; border: 1px solid var(--line); border-radius: 10px; }
+.imp-file.is-off { padding-bottom: 12px; background: var(--bg-canvas); }
+.imp-file > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 10px; font-size: 14px; }
+.imp-file > header > div { min-width: 0; }
+.imp-file > header > label { flex: none; font-size: 13px; }
+.imp-part { margin-bottom: 14px; }
+.imp-rows td { padding-block: 7px; }
+.imp-rows td:has(> bdi[dir]) { white-space: nowrap; }
+.imp-rows th { white-space: nowrap; }
+/* On a phone the quantity and the price are told under the name. */
+.fold .imp-phone { display: none; }
+.imp-more { margin-top: 10px; }
+@media (max-width: 600px) {
+  .sheet-foot { padding-inline: 12px; } .files-bar, :is(.files-window, .import-window) > .sheet-body { padding-inline: 12px; }
+  .fold-body { padding-inline: 0; }
+  .imp-rows { font-size: 12px; } .imp-rows :is(td, th) { padding-inline: 4px; } .imp-rows :is([data-col="price"], [data-col="qty"]) { display: none; }
+  .fold .imp-phone { display: block; } .imp-rows [data-col="name"] { overflow-wrap: anywhere; } .imp-file { padding-inline: 10px; }
+  .sheet-foot > .btn-primary { flex: 1 1 auto; justify-content: center; }
+  .files-bar .seg button { padding-inline: 8px; }
+}
 
 /* ── Alignment ────────────────────────────────────────────────────
    Centred: what stands alone and is taken in at a glance (tab bars, summary cards, a message in place of data).
@@ -1119,9 +1170,6 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .import-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0; }
 .import-ask label { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .import-ask input { width: auto; min-height: 0; padding-block: 5px; font-size: 13px; }
-.import-sheet > summary { cursor: pointer; }
-.import-sheet > summary h3 { display: inline; }
-.import-names .table-wrap { max-height: 330px; overflow-y: auto; }
 
 /* ── The menu's head: open and close all groups (js/menu-groups.js) ── */
 .tree-head { display: flex; align-items: center; gap: 4px; padding: 0 4px 6px 10px; padding-inline: 10px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
@@ -1172,7 +1220,6 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-num input { width: 100%; min-width: 0; padding: 7px 6px; font-size: 14px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
 .tr-num input::-webkit-inner-spin-button { display: none; }
 .tr-panel .inv-chip { padding: 4px 9px; font-size: 12px; }
-@media (min-width: 1051px) { .tr-board { position: sticky; top: 76px; } }
 .tr-num.is-stop { color: var(--loss); } .tr-num.is-target { color: var(--gain); }
 .tr-ratio { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 1.5em; }
 .tr-panel .inv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1212,3 +1259,61 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .hl-sketch svg { width: 100%; height: 30px; } .hl-sketch path { fill: none; stroke: var(--a400); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .hl-off { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; } .hl-off:empty { display: none; } .hl-off .sub { margin: 0; }
 .hl-off .inv-chip { display: inline-flex; align-items: center; gap: 4px; } .hl-off svg { width: 12px; height: 12px; }
+
+/* ── One module, one screen ── */
+/* A round of training fills the window exactly: the chart takes the height that is left, and the decision is always in sight. */
+.tr-line { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; } .tr-line > .tr-read { flex: 1; min-width: 0; margin: 0; } .tr-days { flex: none; }
+.is-split .tr-scroll > h3 { display: none; } .is-split .tr-words > span { position: absolute; clip-path: inset(50%); } .is-split :is(.tr-scroll, .tr-scroll > [data-in]) { gap: 6px; }
+.tr-parts { display: none; } .is-split .tr-parts { display: flex; } .tr-parts button { flex: 1; }
+.is-split [data-in] > .sub:first-child:has(+ .inv-chips) { display: none; }
+.is-split[data-show="0"] [data-in="1"], .is-split[data-show="1"] [data-in="0"] { display: none; }
+.tr-scroll, .tr-scroll > [data-in] { display: grid; gap: 9px; align-content: start; } .tr-scroll > *, .tr-scroll > [data-in] > * { margin: 0; min-width: 0; }
+.tr-panel .note:empty { display: none; } .tr-panel .seg button { padding-block: 5px; }
+.tr-panel .form-actions { margin: 0; }
+.tr-days { align-items: center; } .tr-days span { padding-inline: 8px 4px; color: var(--ink-3); font-size: 12px; } .tr-days button { padding: 4px 9px; }
+.tr-board > .tr-foot { margin-top: 6px; font-size: 12px; }
+@container (min-width: 860px) {
+  .tr-grid { grid-template-columns: minmax(0, 1fr) 336px; height: var(--fit, 600px); align-items: stretch; }
+  .tr-board, .tr-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 14px 16px; }
+  .tr-board { overflow: hidden; } .tr-board > * { flex: none; } .tr-board > #trainChart { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .tr-tools { flex-wrap: nowrap; margin-bottom: 6px; } .tr-tools .inv-chips { flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tr-read { gap: 2px 10px; font-size: 12px; } .tr-panel .form-actions { gap: 6px; } .tr-panel .form-actions button { padding-inline: 9px; font-size: 13px; }
+  .tr-tools .inv-chip { flex: none; padding: 3px 6px; font-size: 11.5px; gap: 4px; } .tr-days { flex: none; } .tr-days button { padding: 3px 7px; font-size: 12px; } .tr-days span { display: none; }
+  .tr-foot { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tr-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -4px; padding-inline: 4px; }
+}
+@media (max-width: 640px) {
+  .tr-tools { flex-wrap: nowrap; } .tr-tools .inv-chips { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; } .tr-tools .inv-chip, .tr-days { flex: none; } .tr-days span { display: none; }
+}
+.tr-grid { scroll-margin-top: 70px; }
+@media screen and (min-width: 1051px) {
+  /* The menu's height and this edge add up to the window's height, so a short screen has no scroll at all. */
+  .shell { padding-bottom: 18px; }
+  #trainingView { grid-template-columns: minmax(0, 1fr) auto; } #trainingView:not([hidden]) { display: grid; align-items: center; gap: 0 16px; }
+  #trainingView > .page-head { margin: 0; } #trainingView > .port-stack { grid-column: 1 / -1; margin-top: 12px; } #trainingView > .area-tabs { margin: 0; padding: 4px; }
+  #trainingView.is-board > .page-head :is(.eyebrow, .sub) { display: none; }
+  .tr-progress { padding-block: 8px; }
+}
+/* Shorter windows, as on most laptops: the same screens, closer together. */
+@media screen and (min-width: 1051px) and (max-height: 900px) {
+  .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin-bottom: 12px; } .page-head > .eyebrow { display: none; } .page-head > .sub { margin: 0; } .page-head > h1 { font-size: 22px; line-height: 1.35; }
+  .kpi { padding-block: 8px; gap: 1px; } .kpi-value { font-size: 20px; }
+  #calcView, #growthView { gap: 12px; } #calcView > .grid-2 { gap: 12px; }
+  #calcView > .grid-2 > .card { padding: 13px 16px; } #calcView > .grid-2 h2 { margin-bottom: 8px; }
+  #calcView .grid-2 .form-actions { margin-top: 8px; } #formNote:empty { display: none; }
+  .slider-track { height: clamp(30px, 4.5vh, 46px); } .sliders { gap: 4px; }
+  #calcView .grid-2 h2:has(+ .pos-setup:not([hidden])) { display: none; } #linksBox { margin-top: 6px; } #linksBox > summary { padding-block: 6px; }
+  .pos-setup { margin-bottom: 8px; } .pos-panel { gap: 9px; } .pos-reason { min-height: 0; font-size: 13px; } .pos-guides > div { padding: 4px 10px; } .pos-guides dd { font-size: 15.5px; } .pos-guides dt { font-size: 12px; }
+  .paper-head { flex-wrap: nowrap; gap: 8px; margin-bottom: 8px; padding: 6px 10px; } .paper-logo { width: 30px; height: 30px; } .paper-name { flex-basis: 40px; } .paper-price b, .paper-name b { font-size: 15px; } .paper-head .live-chip { flex: none; padding-inline: 8px; } .paper-head .live-chip small { display: none; }
+  .form-actions:has(> #positionActions:not([hidden])) { flex-wrap: nowrap; } .form-actions:has(> #positionActions:not([hidden])) > #resetBtn { flex: none; font-size: 0; } #positionActions { flex-wrap: nowrap; } #positionActions button { padding-inline: 10px; font-size: 12.5px; white-space: nowrap; }
+}
+.pos-text b { white-space: nowrap; }
+@media screen and (min-width: 1051px) { .has-past.is-low .pos-text { padding-inline: 74px 4px; } .has-past.is-low .pos-text b { font-size: 14px; } .has-past.is-low .pos-text small, .has-past.is-low .pos-step b { display: none; } }
+/* The inputs stay beside the results they change; when they are taller than the window they scroll in their own place. */
+@media screen and (min-width: 1200px) { .growth-side { position: sticky; top: 78px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; } }
+@media (max-width: 640px) {
+  .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
+  .tr-foot { display: none; } .tr-board { padding: 12px; }
+  .tr-panel:has(> .tr-live) > h2 { display: none; } .tr-panel:has(> .tr-live) > .seg { order: 5; }
+}
+@media screen and (min-width: 1500px) and (max-height: 900px) { #calcView > .grid-2 > *, #schedule { min-height: clamp(420px, calc(100dvh - 218px), 760px); } }

@@ -10,7 +10,7 @@ export function mapForm(kind, maps) {
     const byCol = Object.fromEntries(Object.entries(t.col).map(([role, c]) => [c, role])), cols = t.heads.map((_, c) => c).filter(c => t.titles[c] || t.body.some(r => String(r.v[c] ?? '').trim()));
     const pick = c => `<select data-map-col="${c}" aria-label="מה יש בעמודה ${esc(t.titles[c] || c + 1)}"><option value="">לא לייבא</option>${Object.entries(ROLES[kind]).map(([r, d]) => `<option value="${r}"${byCol[c] === r ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}</select>`;
     const need = needText(kind, t.col);
-    return `<div class="import-sheet" data-map="${i}"><h3>${esc(file)}</h3><p class="sub">לא היה אפשר לזהות בוודאות את העמודות. צריך לבחור מה יש בכל אחת. הבחירה תישמר לקבצים הבאים מאותו סוג.</p>
+    return `<div class="import-sheet" data-map="${i}"><h3><bdi>${esc(file)}</bdi></h3><p class="sub">לא היה אפשר לזהות בוודאות את העמודות. צריך לבחור מה יש בכל אחת. הבחירה תישמר לקבצים הבאים מאותו סוג.</p>
       <div class="table-wrap"><table class="table map-table"><thead><tr>${cols.map(c => `<th>${pick(c)}</th>`).join('')}</tr>${t.titles.some(Boolean) ? `<tr>${cols.map(c => `<th>${esc(t.titles[c])}</th>`).join('')}</tr>` : ''}</thead>
       <tbody>${t.body.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${esc(r.v[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="import-actions"><button type="button" class="btn-ghost" data-map-done="${i}"${need ? ' disabled' : ''}>קריאה לפי הבחירה</button> <span class="note" data-map-need>${need ? 'חסר: ' + esc(need) : ''}</span></div></div>`;

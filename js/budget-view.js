@@ -3,6 +3,7 @@
 import { BudgetEngine as B } from './budget-engine.js';
 import { BudgetImport as I } from './budget-import.js';
 import { mapForm, bindMaps } from './map-columns.js';
+import { openImport, fold, count, fileName } from './import-window.js';
 import { BudgetInsights as X } from './budget-insights.js';
 import { signOf } from './money.js';
 import { BudgetFile } from './budget-file.js';
@@ -600,8 +601,14 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     }
     readPlan(files, getStore().importMaps || {});
   }
+  let importWin = null; // the window of the preview
   function readPlan(files, kept) {
     pending = { ...I.plan(files, state(), kept), files, kept };
+    if (!importWin) {
+      importWin = openImport({ title: 'אישור ייבוא דפי חיוב', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = importWin = null; } });
+      importWin.body.addEventListener('change', onImportChange);
+      bindMaps(importWin.body, 'card', () => pending.maps, (form, col) => readPlan(pending.files, { ...pending.kept, [form]: col }));
+    }
     renderImport();
   }
   // What a file of another company does not say, or was only understood from its text, is shown to be corrected.
@@ -609,7 +616,12 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const { s } = p, old = (state().months[s.period]?.rows || []).filter(r => r.card === s.card).length;
     return `<div class="import-ask"><label>חודש ההוצאות <input type="month" data-stmt="${i}" data-part="period" value="${esc(s.period)}" /></label><label>4 ספרות של הכרטיס <input inputmode="numeric" maxlength="4" size="5" data-stmt="${i}" data-part="card" value="${esc(/^\d{4}$/.test(s.card) ? s.card : '')}" placeholder="0000" /></label>${s.ask.month ? '<span class="note">החודש לא כתוב בקובץ. כדאי לבדוק אותו.</span>' : ''}${old ? `<span class="note">כבר רשומים ${old} חיובים בחודש ובכרטיס האלה, והם יוחלפו.</span>` : ''}</div>`;
   }
-  const unread = s => (s.problems.length ? `<details class="note"><summary>${s.problems.length} שורות לא נכללו</summary><p>${s.problems.slice(0, 40).map(esc).join('<br>')}</p></details>` : '');
+  const unread = s => (s.problems.length ? `<p class="sub"><b class="is-loss">${s.problems.length} שורות לא נכללו:</b><br>${s.problems.slice(0, 40).map(esc).join('<br>')}</p>` : '');
+  function onImportChange(e) {
+    if (e.target.dataset.part) { setPart(e); return; }
+    const i = e.target.dataset.pend;
+    if (i !== undefined) { pending.statements[i].pending = e.target.checked; renderImport(); }
+  }
   function setPart(e) {
     const { stmt, part } = e.target.dataset, s = pending?.statements[stmt]?.s, v = e.target.value;
     if (!s) return;
@@ -617,20 +629,24 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     if (part === 'card') s.card = /^\d{4}$/.test(v) ? v : 'ללא מספר';
     renderImport();
   }
+  const takenOf = p => [...p.s.sections.regular, ...p.s.sections.immediate, ...(p.pending ? p.s.sections.pending : [])];
+  // One line for each statement. It is open only when something in it has to be answered or checked.
+  function statementLine(p, i) {
+    const { s } = p, rows = takenOf(p), wait = s.sections.pending.length, wrong = s.matches === false, ask = s.generic && (s.ask.month || !/^\d{4}$/.test(s.card));
+    const head = `<b>${esc(B.monthName(s.period))}</b> · כרטיס ${esc(s.card)} · ${rows.length} חיובים, ${ils(rows.reduce((t, r) => t + r.cents, 0))}${wrong ? ' · <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${s.problems.length ? ` · <span class="is-loss">${s.problems.length} שורות לא נכללו</span>` : ''}<small>${fileName(p.file)}</small>`;
+    const table = `<div class="table-wrap"><table class="table imp-rows"><thead><tr><th>תאריך</th><th>בית עסק</th><th>סכום</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td><bdi>${esc(r.name)}</bdi></td><td>${ils2(r.cents)}</td></tr>`).join('')}</tbody></table></div>`;
+    return fold('stmt-' + i, head, (s.generic ? askLine(p, i) : '') + (wait ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${wait} עסקאות שטרם נקלטו</label>` : '') + unread(s) + (rows.length ? fold('rows-' + i, `${count(rows.length)} חיובים`, table, { open: false }) : ''), { open: ask || wrong });
+  }
   function renderImport() {
-    if (!pending) { $('budImport').hidden = true; return; }
-    const lines = pending.statements.map((p, i) => {
-      const sec = p.s.sections;
-      const n = sec.regular.length + sec.immediate.length + (p.pending ? sec.pending.length : 0);
-      const status = p.skip ? `<span class="note">לא ייובא: ${esc(p.skip)}</span>` : `<span>${n} חיובים</span>`;
-      return `<li><strong>${esc(p.file)}</strong> · ${esc(B.monthName(p.s.period))} · כרטיס ${esc(p.s.card)} · ${status}${!p.skip && p.s.matches === false ? ' <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${!p.skip && p.s.generic ? askLine(p, i) : ''}${p.skip ? '' : unread(p.s)}${!p.skip && sec.pending.length ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${sec.pending.length} עסקאות שטרם נקלטו</label>` : ''}</li>`;
-    });
-    const bad = pending.bad.map(b => `<li class="note">${esc(b.file)}: ${esc(b.message)}</li>`);
-    const hist = pending.history ? `<li><strong>האקסל "פיננסים"</strong> · ${pending.history.rows} חיובים מסווגים ב־${pending.history.sheets} גיליונות. ילמדו ממנו הסיווגים, והסכומים עצמם לא ייובאו.</li>` : '';
-    $('budImportList').innerHTML = lines.concat(bad, hist).join('') || (pending.maps.length ? '' : '<li class="note">לא נבחרו קבצים.</li>');
-    $('budMaps').innerHTML = mapForm('card', pending.maps);
-    $('budConfirm').disabled = !pending.history && !pending.statements.some(p => !p.skip);
-    $('budImport').hidden = false;
+    if (!pending) return;
+    const all = pending.statements.map((p, i) => ({ p, i })), taken = all.filter(x => !x.p.skip), left = all.filter(x => x.p.skip), sum = taken.reduce((t, { p }) => t + takenOf(p).length, 0);
+    const line = (name, text, cls = '') => `<li>${fileName(name)}<small${cls}>${esc(text)}</small></li>`;
+    importWin.draw(mapForm('card', pending.maps)
+      + (taken.length ? `<section class="imp-part"><h3>${taken.length === 1 ? 'דף חיוב אחד לייבוא' : count(taken.length, 'new') + ' דפי חיוב לייבוא'}</h3>${taken.map(x => statementLine(x.p, x.i)).join('')}</section>` : '')
+      + (pending.history ? `<section class="imp-part"><h3>האקסל "פיננסים"</h3><p class="sub">${pending.history.rows} חיובים מסווגים ב־${pending.history.sheets} גיליונות. ילמדו ממנו הסיווגים, והסכומים עצמם לא ייובאו.</p></section>` : '')
+      + (pending.bad.length ? `<section class="imp-part"><h3>${count(pending.bad.length, 'loss')} קבצים שלא נקראו</h3><ul class="imp-list">${pending.bad.map(b => line(b.file, b.message, ' class="is-loss"')).join('')}</ul></section>` : '')
+      + (left.length ? fold('left', `${count(left.length)} דפים שלא ייובאו, כי יש חדשים מהם`, `<ul class="imp-list">${left.map(({ p }) => line(p.file, B.monthName(p.s.period) + ' · כרטיס ' + p.s.card + ' · ' + p.skip)).join('')}</ul>`) : ''),
+      { ready: !!pending.history || taken.length > 0, label: sum ? `אישור וייבוא של ${sum.toLocaleString('he-IL')} חיובים` : 'אישור הייבוא', status: taken.length || pending.history ? '' : pending.maps.length ? 'צריך לבחור מה יש בכל עמודה.' : 'אין דף חיוב לייבוא.' });
   }
   function confirmImport() {
     if (!pending) return;
@@ -650,10 +666,11 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     pending = null;
     if (Object.keys(kept).length) setStore({ ...getStore(), importMaps: kept });
     save(next);
-    onImport(files);
+    onImport(files, [files.length && (files.length === 1 ? 'נקלט דף חיוב אחד.' : `נקלטו ${files.length} דפי חיוב.`), learned && 'נלמדו סיווגים מהאקסל.'].filter(Boolean).join(' '));
+    importWin.done();
+    importWin = null;
     say(learned ? `נלמדו סיווגים מ־${learned.rows} חיובים באקסל.` : '');
     render();
-    renderImport();
   }
   const today = () => new Date().toLocaleDateString('sv');
   const say = text => { $('budNote').textContent = text; $('budLabelsMsg').textContent = text; };
@@ -703,7 +720,6 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     else if (st === 'bad' && await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await file.rewrite();
     else await file.sync();
   }
-  function cancelImport() { pending = null; renderImport(); }
 
   // The old site's screens of the budget area, in its order (98-area-shell.js). The tab bar tells the app, which keeps
   // the menu and the address in step.
@@ -722,8 +738,6 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $('budPick').addEventListener('click', () => $('budFile').click());
     $('budCard').addEventListener('change', e => { card = e.target.value; ui.sel.clear(); render(); });
     $('budLabPages').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (b) { labPage = b.dataset.lab; say(''); render(); } });
-    bindMaps($('budMaps'), 'card', () => pending.maps, (form, col) => readPlan(pending.files, { ...pending.kept, [form]: col }));
-    $('budImportList').addEventListener('change', e => { if (e.target.dataset.part) { setPart(e); return; } const i = e.target.dataset.pend; if (i !== undefined) { pending.statements[i].pending = e.target.checked; renderImport(); } });
     $('budMonthPanel').addEventListener('click', onSort);
     $('budQuick').addEventListener('click', () => { const s = state(); startQuick(seen(s).months[current(s)].rows); });
     $('budAllQuick').addEventListener('click', () => startQuick(allRows(state()).sort(newest)));
@@ -745,8 +759,6 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });
-    $('budConfirm').addEventListener('click', confirmImport);
-    $('budCancel').addEventListener('click', cancelImport);
     $('budAllBody').addEventListener('change', onAllChange);
     $('budAllBody').addEventListener('click', onRowAct);
     $('budAllPanel').addEventListener('click', onAllClick);
@@ -774,5 +786,5 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
 
   // From the quick search: the charges, filtered by this text.
   function find(text) { ui.q = text; ui.limit = 300; $('budAllSearch').value = text; onTab('charges'); }
-  return { render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
+  return { replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
 }

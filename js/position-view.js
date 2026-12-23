@@ -32,7 +32,7 @@ export function computePosition(s, cur) {
       ['יחידות לקנייה', positionUnits(p.qty, ''), { risk: 'לפי הסכום בסיכון', cap: 'נעצר בתקרת הפוזיציה', fees: 'העמלות גדולות מהסיכון', input: 'חסרים נתונים' }[p.limit]],
       ['שווי הפוזיציה', p.valueIls, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.share))} מהתיק`],
       ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות`],
-      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${ltr(positionR(p.ratio))} מול הסכום בסיכון, אחרי עמלות`],
+      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${ltr(positionR(p.ratio))} אחרי עמלות`],
       ['נקודת איזון', price(p.breakeven), 'מחיר שמכסה את העמלות'],
     ],
     series: null,
@@ -56,7 +56,8 @@ const REASON = {
 };
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
-export const CHART_H = 338;
+// As tall as the window leaves it beside the rest of the screen, so that the plan is seen whole.
+export const chartHeight = () => (globalThis.innerWidth > 1050 ? Math.round(Math.max(190, Math.min(338, innerHeight - 478))) : 338);
 let still = null; // while a line is dragged the price scale stands still
 export const holdPrices = range => { still = range; };
 export function priceRange(p) {
@@ -76,7 +77,7 @@ function spread(at, gap, pad) {
   const y = [...at], last = y.length - 1;
   for (let k = 0; k < 30; k++) {
     for (let i = 1; i <= last; i++) { const d = gap - (y[i] - y[i - 1]); if (d > 0) { y[i - 1] -= d / 2; y[i] += d / 2; } }
-    y[0] = Math.max(pad, y[0]); y[last] = Math.min(CHART_H - pad, y[last]);
+    y[0] = Math.max(pad, y[0]); y[last] = Math.min(chartHeight() - pad, y[last]);
   }
   return y;
 }
@@ -88,15 +89,15 @@ function pastCandles(bars, y) {
     p[0] += `M${i + 0.5} ${y(h).toFixed(1)}V${y(l).toFixed(1)}`;
     p[1] += `M${i + 0.16} ${top.toFixed(1)}h.68v${Math.max(1, y(Math.min(o, c)) - top).toFixed(1)}h-.68z`;
   });
-  return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${CHART_H}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}</svg>`;
+  return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${chartHeight()}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}</svg>`;
 }
 function priceChart(p) {
-  const [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
+  const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15), [up, down] = spread([(at[0] + at[1]) / 2, (at[1] + at[2]) / 2], 28, 13);
   const sum = (sign, v) => (p.qty > 0 ? sign + amount(p, v) : ''), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
   const ticks = niceTicks(lo, hi, 6), steps = p.rr <= 12 ? Array.from({ length: Math.max(0, Math.ceil(p.rr - 0.05) - 1) }, (_, i) => p.entry + (i + 1) * p.perUnit) : [];
   const text = (k, top, main, more) => `<span class="pos-text is-${k}" style="top:${px(top)}">${main ? `<b>${main}</b>` : ''}<small>${more}</small></span>`;
-  return `<div class="pos-chart${bars.length ? ' has-past' : ''}" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
+  return `<div class="pos-chart${bars.length ? ' has-past' : ''}${CHART_H < 280 ? ' is-low' : ''}" style="height:${CHART_H + 2}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       ${ticks.map(v => `<i class="pos-grid" style="top:${px(y(v))}">${tags.some(t => Math.abs(t - y(v)) < 21) ? '' : `<b>${positionPrice(v, '')}</b>`}</i>`).join('')}
       ${bars.length ? pastCandles(bars, raw) : ''}
       <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>

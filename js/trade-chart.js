@@ -32,7 +32,7 @@ const pct = v => apart((v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%');
 
 /** Where everything stands. first: index of the first bar shown · slots: places for bars, the empty future included. */
 export function layout({ bars, first, slots, width, height, plan, show, hold }) {
-  const panes = ['rsi', 'stoch', 'macd'].filter(k => show.includes(k)), sub = panes.length ? Math.max(56, Math.min(74, height * 0.14)) : 0;
+  const panes = ['rsi', 'stoch', 'macd'].filter(k => show.includes(k)), sub = panes.length ? Math.max(44, Math.min(74, height * 0.14)) : 0;
   const plotW = width - AXIS, priceH = height - 22 - panes.length * (sub + GAP), step = plotW / slots, seen = bars.slice(first);
   let range = hold;
   if (!range) {

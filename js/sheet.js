@@ -1,8 +1,8 @@
 // A window over the page, for what is opened from a row or a chart: the site's own dialog, with a title and a close button.
 import { icon } from './icons.js';
 
-/** Returns { el, body, title, close }. The window is removed once it closes. on.close runs after it. */
-export function openSheet({ title, sub = '', html = '', wide = false, onClose = () => {} }) {
+/** firm: a press outside does not close it, for a window that holds work in progress. Returns { el, body, rename, close }. The window is removed once it closes. on.close runs after it. */
+export function openSheet({ title, sub = '', html = '', wide = false, firm = false, onClose = () => {} }) {
   const el = document.createElement('dialog');
   el.className = 'sheet' + (wide ? ' is-wide' : '');
   el.setAttribute('aria-label', title);
@@ -16,7 +16,7 @@ export function openSheet({ title, sub = '', html = '', wide = false, onClose = 
   // Presses inside belong to the window: the panels of the page do not close by them.
   el.addEventListener('pointerdown', e => {
     e.stopPropagation();
-    if (e.target !== el) return;
+    if (firm || e.target !== el) return;
     const r = el.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   });

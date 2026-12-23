@@ -7,8 +7,10 @@ import { readMix, pickSuitable, suitable } from './transition-mix.js';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const motionOff = () => reduced.matches || document.hidden;
 
-// ── The chosen transition: random by default. mix: the user's own rotation (transition-mix.js) ──
-export const KINDS = { random: 'אקראי', mix: 'הרוטציה שלי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', sequence: 'אחד אחד', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
+// ── Which transition: between screens of one area always the same one, "one by one" (WITHIN), so moving about in an area feels
+// like one place. Between areas one of the others: random by default. mix: the user's own rotation (transition-mix.js) ──
+const WITHIN = 'sequence';
+export const KINDS = { random: 'אקראי', mix: 'הרוטציה שלי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
 const KIND_KEY = 'anav.transition', MIX_KEY = 'anav.transition.mix';
 // What a rotation is made of. Switching with no transition can be a part of it, but only when asked for.
 export const MIXED = Object.keys(KINDS).filter(k => k !== 'random' && k !== 'mix');
@@ -38,7 +40,7 @@ function nextKind(fit) {
   if (chosen !== 'random') return fit.includes(chosen) ? chosen : 'fade';
   if (!bag.length) bag = shuffle(MIXED.filter(k => k !== 'none'));
   const can = k => k !== 'none' && k !== lastKind && fit.includes(k), at = bag.findLastIndex(can);
-  return (lastKind = at < 0 ? shuffle(fit.filter(can))[0] : bag.splice(at, 1)[0]);
+  return (lastKind = at < 0 ? (shuffle(fit.filter(can))[0] ?? 'fade') : bag.splice(at, 1)[0]);
 }
 
 const ease = {
@@ -231,7 +233,7 @@ reduced.addEventListener('change', finish);
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
  * `replay`: the same page again, to show what the chosen transition looks like. `as`: this transition, whatever is chosen.
  * A page with a big box, the old or the new, gets only a calm transition (`suitable` in transition-mix.js), unless `as` asks. */
-export function pageTransition(root, apply, { first = false, replay = false, as = '' } = {}) {
+export function pageTransition(root, apply, { first = false, replay = false, as = '', area = () => null } = {}) {
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
   if (motionOff() || (as || (!first && getKind())) === 'none') { finish(); apply(); toTop(); return; }
 
@@ -248,8 +250,10 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
   const text = new Map(old.map(u => [u.el, u.el.textContent]));
   let ghosts = old.map(u => ghostOf(u, layer, origin));
 
+  const from0 = area();
   apply();
   toTop();
+  const inside = from0 !== null && from0 === area();
   let units = collect(root);
 
   // Between tabs of one area the heading and the tab bar are the same objects: they stay, and slide if they moved.
@@ -268,7 +272,8 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
 
   const screen = { width: innerWidth, height: innerHeight }, { pairs, left } = pairUp(units, ghosts);
   const fit = suitable(MIXED, [...units.map(u => [pairs.get(u)?.rect, u.rect]), ...[...left].map(g => [g.rect, null])], screen);
-  const calm = fit.length < MIXED.length, kind = as || (first ? 'sequence' : nextKind(fit));
+  const calm = fit.length < MIXED.length, kind = as || (first || inside ? WITHIN : nextKind(fit));
+  layer.dataset.kind = kind;
   if (kind === 'none') { entering.forEach(a => a.cancel()); finish(); layer.remove(); return; }
 
   const box = root.getBoundingClientRect();

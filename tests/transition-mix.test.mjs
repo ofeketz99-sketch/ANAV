@@ -58,3 +58,9 @@ test('the rotation keeps its proportions among what suits, or fades', () => {
   assert.equal(hits.filter(k => k === 'fade').length, 250);
   assert.equal(pickSuitable(readMix({ flip: 1, pop: 1 }, K), fit, 0.5), 'fade');
 });
+
+test('a rotation saved with a kind that is no longer in it: the others keep their proportions, or all are alike', () => {
+  const kinds = ['morph', 'fade', 'none'];
+  assert.deepEqual(readMix({ sequence: 60, morph: 30, fade: 10 }, kinds), { morph: 75, fade: 25, none: 0 });
+  assert.deepEqual(readMix({ sequence: 100 }, kinds, ['morph', 'fade']), { morph: 50, fade: 50, none: 0 });
+});

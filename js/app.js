@@ -1121,13 +1121,15 @@ function openSettings(tab) { for (const [p, b] of PANELS) setPanel(p, b, p === m
 function go(hash) {
   if (location.hash === hash) { route(); return; }
   history.replaceState(null, '', hash);
-  pageTransition($('main'), route);
+  pageTransition($('main'), route, { area });
 }
+// The area of the open screen: the list of the menu that its item is in.
+function area() { return document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
 }));
-window.addEventListener('hashchange', () => pageTransition($('main'), route));
+window.addEventListener('hashchange', () => pageTransition($('main'), route, { area }));
 // A shared link of the growth screen (?tool=growth&…) opens it with its numbers.
 if (growthView.fromLink(location.search)) history.replaceState(null, '', location.pathname + '#growth');
 // No address: the screen chosen in the settings, else the last one that was open (the old site kept only its area).

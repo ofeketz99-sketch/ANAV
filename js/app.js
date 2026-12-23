@@ -24,7 +24,7 @@ import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, lineValue, entryLimits, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -230,7 +230,9 @@ function buildForm(key) {
   // How the cards share a wide window (app.css): with planned changes, the budget, or the inputs with the saved ones under them.
   $('calcView').classList.toggle('is-trade', isPos);
   $('calcView').dataset.plan = saving ? 'planned' : key === 'budget' ? 'budget' : 'plain';
-  if (key !== 'position') $('positionSaved').hidden = true;
+  if (!isPos) $('positionSaved').hidden = true;
+  $('posRisks').hidden = $('positionKeep').hidden = !isPos;
+  $('scenarioName').parentElement.hidden = $('schedule').hidden = isPos;
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
 // Everything the sliders show, from the state.
@@ -396,7 +398,8 @@ function render({ smooth = false, soon = false } = {}) {
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
   renderNotes();
-  if (!soon || current !== 'position') renderScenarios();
+  if (!soon || current !== 'position') renderScenarios(); else drawNow();
+  renderRisks();
   renderPlanned();
   renderYearly();
   $('compareNote').innerHTML = '';
@@ -516,9 +519,11 @@ const yearlyOf = part => (Array.isArray(part?.annualItems) ? part.annualItems : 
 const inputsOf = (key, rec) => (key === 'budget' ? yearlyOf(rec.advanced) : Array.isArray(rec.events) ? rec.events : []);
 // The scenario the open calculator is compared with (compareIds, the old site's key): a dashed line, and a sentence.
 // On a phone the list that stops the comparison is not there, so neither is the comparison.
-const comparedOf = key => (isLite() ? null : scenariosOf(key).find(x => x.id === store.compareIds?.[key])) || null;
+// The saved positions are in one table with the open one, so there is nothing to switch on.
+const comparedOf = key => (isLite() || key === 'position' ? null : scenariosOf(key).find(x => x.id === store.compareIds?.[key])) || null;
 const scenariosOf = key => (store.scenarios?.[key] || []);
 function renderScenarios() {
+  if (current === 'position') { renderPositions(); return; }
   const list = scenariosOf(current);
   const kpiLabels = (computeOf(current, values[current], eventsOf(current)) || { kpis: [] }).kpis.map(([label]) => label);
   const rows = list.map(rec => {
@@ -526,17 +531,45 @@ function renderScenarios() {
     const cells = kpiLabels.map((label, i) => `<td class="num" data-label="${label}">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
     return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
   }).join('');
-  const isPos = current === 'position';
-  $('scenariosTitle').textContent = isPos ? 'פוזיציות שמורות' : 'תרחישים';
-  $('scenariosTitle').nextElementSibling.textContent = isPos ? 'כל הנתונים של כל פוזיציה, להשוואה או לטעינה חוזרת.' : 'שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.';
-  $('scenarioName').placeholder = isPos ? 'שם הפוזיציה' : 'שם התרחיש, למשל: 25 שנה';
-  $('scenarioSave').textContent = isPos ? 'שמירת פוזיציה' : 'שמור תרחיש';
-  drawSavedPositions();
-  $('scenarioHead').innerHTML = `<tr><th>${isPos ? 'פוזיציה' : 'תרחיש'}</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
-  $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">${isPos ? 'אין עדיין פוזיציות שמורות.' : 'אין תרחישים שמורים למחשבון הזה.'}</td></tr>`;
+  $('scenariosTitle').textContent = 'תרחישים';
+  $('scenarios').querySelector('.sub').textContent = 'שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.';
+  $('scenarioHead').innerHTML = `<tr><th>תרחיש</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
+  $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
 }
+// The open position and under it the saved ones, the newest first. Each saved one is in the currency it was saved in.
+const cellsIn = (kpis, cur) => kpis.map(([, v]) => (typeof v === 'number' ? (Number.isFinite(v) ? signOf(cur) + fmt.format(Math.round(v)) : '–') : String(v)));
+function renderPositions() {
+  const list = scenariosOf('position').slice().reverse(), now = computeOf('position'), labels = now.kpis.map(([l]) => l);
+  const row = (kpis, cur) => cellsIn(kpis, cur).map((t, i) => `<td class="num" data-label="${labels[i]}">${t}</td>`).join('');
+  $('scenariosTitle').textContent = 'פוזיציות שמורות';
+  $('scenarios').querySelector('.sub').textContent = 'הפוזיציה שפתוחה עכשיו, ומתחתיה השמורות.';
+  $('scenarioHead').innerHTML = `<tr><th>פוזיציה</th>${labels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
+  $('scenarioBody').innerHTML = `<tr class="is-now"><td>עכשיו: <bdi>${escapeHtml(values.position.symbol || 'בלי נייר')}</bdi></td>${row(now.kpis, curOf('position'))}<td></td></tr>` + (list.map(rec => {
+    const cur = rec.cur || curOf('position'), name = escapeHtml(rec.name);
+    return `<tr><td><bdi>${name}</bdi></td>${row(CALCS.position.compute({ ...defaultsOf(CALCS.position), ...rec.values }, [], cur).kpis, cur)}<td><span class="row-tools"><button type="button" class="icon-btn sq" data-scenario-load="${rec.id}" title="פתיחה" aria-label="פתיחת ${name}">${icon('folder-open')}</button><button type="button" class="icon-btn sq" data-scenario-delete="${rec.id}" title="מחיקה" aria-label="מחיקת ${name}">${icon('trash-2')}</button></span></td></tr>`;
+  }).join('') || `<tr><td colspan="${labels.length + 2}">אין עדיין פוזיציות שמורות.</td></tr>`);
+  drawSavedPositions();
+}
+// While a slider or a line moves only the numbers of the open one change.
+function drawNow() {
+  const row = $('scenarioBody').querySelector('.is-now');
+  if (row) cellsIn(computeOf('position').kpis, curOf('position')).forEach((t, i) => { const td = row.children[i + 1]; if (td.textContent !== t) td.textContent = t; });
+}
+// The same trade at other risks. A press takes the risk of its row.
+function renderRisks() {
+  if (current !== 'position') return;
+  const cur = curOf('position'), sum = v => signOf(cur) + fmt.format(Math.round(v)), top = topOf('position', CALCS.position.fields.find(f => f[0] === 'risk'));
+  morph($('riskRows'), riskLadder(values.position, cur, innerHeight >= 950 ? 5 : 3, top).map(({ pct, on, p }) =>
+    `<tr class="${on ? 'is-now' : ''}"><td><button type="button" class="risk-pick" data-risk="${pct}" aria-pressed="${on}" title="${on ? 'הסיכון עכשיו' : 'מעבר לסיכון הזה'}"><bdi dir="ltr">${pct}%</bdi></button></td><td class="num">${p.units}${p.limit === 'cap' ? ' <small title="הכמות נעצרה בתקרה לפוזיציה">בתקרה</small>' : ''}</td><td class="num">${p.qty > 0 ? sum(p.valueIls) : '–'}</td><td class="num">${p.qty > 0 ? sum(p.loss) : '–'}</td><td class="num">${p.qty > 0 ? sum(p.gain) : '–'}</td></tr>`).join(''));
+}
+$('riskRows').addEventListener('click', e => {
+  const b = e.target.closest('[data-risk]');
+  if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const pct = Number(b.dataset.risk), s = values.position;
+  if (s.riskBy === 'amt') changeValue('riskAmt', Math.round(s.account * pct) / 100); else changeValue('risk', pct);
+});
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
-const rowKey = tr => tr.querySelector('[data-scenario-load]')?.dataset.scenarioLoad || '';
+const rowKey = tr => tr.querySelector('[data-scenario-load]')?.dataset.scenarioLoad || tr.className;
 // The saved positions, above the sliders: one press opens one.
 function drawSavedPositions() {
   const list = current === 'position' ? scenariosOf('position') : [], box = $('positionSaved');
@@ -544,6 +577,7 @@ function drawSavedPositions() {
   box.innerHTML = list.length ? `<label class="icon-btn sq" title="פתיחת פוזיציה שמורה">${icon('folder-open')}<b class="sq-count">${list.length}</b><select id="positionOpen" aria-label="פתיחת פוזיציה שמורה"><option value="">פתיחת פוזיציה (${list.length})</option>${list.slice().reverse().map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select></label>` : '';
 }
 $('positionSaved').addEventListener('change', e => { const rec = scenariosOf('position').find(x => x.id === e.target.value); if (rec) { loadScenario(rec.id); $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(rec.name)}" נפתחה עם המחיר שנשמר.</span>`; } });
+$('positionKeep').addEventListener('click', () => $('positionSave').click());
 $('positionSave').addEventListener('click', () => {
   const s = values.position, sheet = openSheet({ title: 'שמירת פוזיציה', sub: 'נשמרים כל הנתונים: הנייר, המחיר, הסטופ, היעד והסיכון.', html: `<form><label>שם<input name="name" type="text" maxlength="42" required value="${escapeHtml([s.symbol || 'פוזיציה', new Date().toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })].join(' '))}" /></label><p class="note"><span class="note-ok">שם שכבר קיים יוחלף בנתונים החדשים.</span></p><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
   sheet.body.querySelector('input').select();
@@ -552,7 +586,7 @@ $('positionSave').addEventListener('click', () => {
     const name = e.target.elements.name.value.trim();
     if (!name) return;
     const kept = scenariosOf('position').filter(x => x.name !== name);
-    if (kept.length >= MAX_POSITIONS) { e.target.querySelector('.note').textContent = `אפשר לשמור עד ${MAX_POSITIONS} פוזיציות. אפשר למחוק ישנות בתחתית העמוד.`; return; }
+    if (kept.length >= MAX_POSITIONS) { e.target.querySelector('.note').textContent = `אפשר לשמור עד ${MAX_POSITIONS} פוזיציות. אפשר למחוק ישנות בטבלה.`; return; }
     store.scenarios = { ...store.scenarios, position: kept };
     saveScenario(name);
     sheet.close();

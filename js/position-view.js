@@ -4,6 +4,7 @@ import { positionMarkets, positionModes, positionModeOf, positionPlan, positionG
 import { signOf } from './money.js';
 import { niceTicks } from './trade-chart.js';
 import { icon } from './icons.js';
+import { topOf } from './fill.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
@@ -23,7 +24,7 @@ export function positionHints(p) {
 }
 
 // The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
-const past = new Map(), KEPT = 140;
+const past = new Map(), KEPT = 270;
 export const setBars = (id, list) => past.set(id, list.slice(-KEPT));
 const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
 
@@ -36,6 +37,13 @@ function planIn(s, cur) {
   if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
   const fx = Number(s.fx) > 0 ? Number(s.fx) : 1, p = positionPlan({ ...s, account: s.account * fx, riskAmt: s.riskAmt * fx, maxPosAmt: s.maxPosAmt * fx });
   return { ...p, ...Object.fromEntries(SUMS.map(k => [k, p[k] / fx])), accountCur: 'USD' };
+}
+const RISKS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 7.5, 10, 15, 20, 30, 50, 100];
+/** The same trade at the risk set now and at the usual ones around it, smallest first: [{ pct, on, p }]. most: the highest risk the field allows. */
+export function riskLadder(s, cur, count = 5, most = 100) {
+  const now = Number(planIn(s, cur).riskPct.toFixed(2)), below = RISKS.filter(x => x < now), above = RISKS.filter(x => x > now && x <= most), half = (count - 1) / 2;
+  const up = above.slice(0, Math.max(half, count - 1 - below.length)), down = below.slice(-(count - 1 - Math.min(up.length, Math.max(half, count - 1 - below.length))));
+  return [...down, now, ...up].map(pct => { const p = planIn(pct === now ? s : { ...s, riskBy: 'pct', risk: pct }, cur); return { pct, on: pct === now, p: { ...p, units: positionUnits(p.qty, '') } }; });
 }
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 
@@ -71,7 +79,7 @@ const REASON = {
 };
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
-// In a wide window it ends exactly where the window ends: measured from its own place on the page (fitChart), not guessed.
+// In a wide window it is a wide rectangle, and what is under it ends where the window ends: measured (fitChart), not guessed.
 const under = () => (innerHeight > 1100 ? 104 : 96); // what is under it: the line of notes, the card's edge and the page's (wider in a tall window)
 let tall = 0;
 /** Measures again. True when the height changed and the chart has to be drawn anew. */
@@ -80,9 +88,13 @@ export function fitChart() {
   if (still) return false;
   tall = 0;
   if (globalThis.innerWidth >= 1500) {
-    let top = 0;
-    for (let e = document.getElementById('chart'); e; e = e.offsetParent) top += e.offsetTop;
-    if (top > 0) tall = Math.round(Math.max(380, innerHeight - top - under()));
+    const box = document.getElementById('chart'), below = document.getElementById('posRisks'), data = document.getElementById('calcForm').parentElement, top = topOf(box);
+    if (top > 0) {
+      // Under it are the saved positions and the risks. It is never lower than the card of the inputs beside it.
+      const gap = parseFloat(getComputedStyle(document.getElementById('calcView')).rowGap) || 12, own = [...data.children].filter(e => e.offsetHeight && !e.matches('[popover]')).map(e => e.offsetHeight);
+      const beside = own.reduce((a, b) => a + b + 8, -8) + 28, around = top - topOf(box.parentElement) + 72;
+      tall = Math.round(Math.max(300, beside - around, innerHeight - top - under() - below.offsetHeight - gap));
+    }
   }
   return chartHeight() !== was;
 }
@@ -173,7 +185,8 @@ function positionPanel(p) {
   return `<div class="pos-panel">
     ${priceChart(p)}
     <div class="pos-foot">${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}">${reason}</p>` : ''}
-    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl></div>
+    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl>
+    <dl class="pos-guides pos-facts">${[['עמלות', amount(p, p.fees)], ['כמות לפי הסיכון', positionUnits(p.byRisk, '')], ['לפי התקרה', positionUnits(p.byCap, '')], ['סיכון שלא נוצל', amount(p, p.unused)]].map(([label, v]) => `<div><dt>${label}</dt><dd>${ltr(v)}</dd></div>`).join('')}</dl></div>
   </div>`;
 }
 

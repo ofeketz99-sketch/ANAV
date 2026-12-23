@@ -678,6 +678,30 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #growthOut > .growth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media screen and (min-width: 1700px) { #growthOut > .growth-cards { grid-template-columns: 1fr 1.15fr 1.15fr 1fr; gap: 12px; } #growthOut > .growth-cards > .card { padding-inline: 14px; } }
+/* The position: a wide chart beside the inputs, and under them the saved positions and the other risks. The risks' card sets the
+   height of its row, and a long list of positions scrolls inside it. */
+.row-tools { display: flex; justify-content: flex-end; gap: 6px; } .row-tools .icon-btn { width: 30px; height: 30px; } .row-tools svg { width: 15px; height: 15px; }
+#calcView .is-now > td { background: var(--accent-soft); font-weight: 700; } #calcView .is-now > td:first-child { color: var(--accent); }
+#posRisks td { padding-block: 5px; } #posRisks small { color: var(--loss); font-size: 11px; font-weight: 600; }
+.risk-pick { min-width: 52px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; transition: border-color .15s ease, color .15s ease, scale .15s ease; }
+.risk-pick:hover { border-color: var(--accent); color: var(--accent); } .risk-pick:active { scale: .94; } .risk-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); cursor: default; }
+.risk-pick:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.pos-facts dd { font-size: 13.5px; font-weight: 600; }
+html:not(.lite) #positionTools { display: none; }
+@media screen and (min-width: 1200px) {
+  #calcView.is-trade > #scenarios { grid-column: span 7; } #calcView.is-trade > #posRisks { grid-column: span 5; }
+  .is-trade #scenarios { display: flex; flex-direction: column; } .is-trade #scenarios > .table-wrap { flex: 1; contain: size; min-height: 88px; overflow: auto; scrollbar-width: thin; } .is-trade #scenarioHead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+}
+@media screen and (min-width: 1500px) {
+  #calcView.is-trade { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  #calcView.is-trade > .grid-2 > :last-child { grid-area: 3 / 5 / auto / span 8; }
+  #calcView.is-trade > #scenarios { grid-area: 4 / 1 / auto / span 8; } #calcView.is-trade > #posRisks { grid-area: 4 / 9 / auto / span 4; }
+  #calcView.is-trade > .grid-2 > :first-child { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; } #calcView.is-trade > .grid-2 > :first-child > * { margin: 0; }
+  .is-trade .pos-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 28px; } .is-trade .pos-reason { flex: 1 1 100%; }
+}
+@media screen and (min-width: 1200px) and (max-height: 949.9px) { #posRisks td { padding-block: 2px; } #posRisks th { padding-block: 5px; } .risk-pick { padding-block: 3px; } .is-trade #scenarios > .sub { display: none; } }
+@media screen and (min-width: 1500px) { .is-trade #scenarioMessage { inset-inline-end: 176px; top: 20px; } }
+@container (max-width: 600px) { #calcView .is-now > td { background: none; } #calcView .is-now { padding-inline: 10px; border-radius: 8px; background: var(--accent-soft); } }
 /* The bars spread over their card instead of gathering at its top. */
 .chart > .bars { min-height: 100%; align-content: space-evenly; }
 .card > .chart:has(> .bars) { display: grid; }
@@ -1578,7 +1602,7 @@ html:not(.lite) .lite-only { display: none; }
 .tree-full[hidden] { display: none; }
 @media screen {
   .lite .tree li[data-desk]:not(:has([aria-current="page"])), .lite .area-tabs [data-desk]:not([aria-selected="true"]) { display: none; }
-  .lite :is(#scenarios, #schedule, #planned:not(:has([data-planned-delete]))) { display: none; }
+  .lite :is(#scenarios, #posRisks, #schedule, #planned:not(:has([data-planned-delete]))) { display: none; }
   .lite :is(#growthSaved, .growth-cards, .growth-cards + .card) { display: none; }
   .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
   .lite #perfParts:not(:has([data-port-part="boards"][aria-pressed="true"])) { display: none; }

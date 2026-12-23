@@ -137,7 +137,7 @@
       </section>
 
       <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
-        <h2 id="scenariosTitle">תרחישים</h2>
+        <div class="data-head"><h2 id="scenariosTitle">תרחישים</h2><button type="button" id="positionKeep" class="btn-ghost" hidden><i data-icon="bookmark"></i> שמירת הנוכחית</button></div>
         <p class="sub">שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.</p>
         <div class="scenario-save">
           <input id="scenarioName" type="text" maxlength="42" placeholder="שם התרחיש, למשל: 25 שנה" aria-label="שם התרחיש" />
@@ -145,6 +145,11 @@
         </div>
         <p class="note" id="scenarioMessage" role="status"></p>
         <div class="table-wrap"><table class="table is-stacking"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
+      </section>
+
+      <section class="card" id="posRisks" aria-labelledby="posRisksTitle" hidden>
+        <h2 id="posRisksTitle">מה אם הסיכון היה אחר?</h2>
+        <table class="table"><thead><tr><th>סיכון</th><th>יחידות</th><th>שווי</th><th>הפסד</th><th>רווח</th></tr></thead><tbody id="riskRows"></tbody></table>
       </section>
 
       <section class="card" id="schedule">

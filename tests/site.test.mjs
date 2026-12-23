@@ -33,7 +33,8 @@ test('parts a file does not have stay as they are, and the earlier file of this 
 test('a damaged part, or a budget-only file, is refused with a reason', () => {
   const f = JSON.parse(siteBackupText(store));
   assert.throws(() => parseBackup(JSON.stringify({ ...f, dashboards: { boards: 1 } })), /הלוחות/);
-  assert.throws(() => parseBackup(JSON.stringify({ format: 'anav-budget-backup', budget: {} })), /התקציב בלבד/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'anav-budget-backup', budget: [] })), /לא תקין/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'anav-budget-backup', version: 2, budget: {} })), /חדשה יותר/);
 });
 
 test('the ready board keeps its ids from one read to the next, so a press finds its chart', () => {

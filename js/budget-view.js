@@ -18,7 +18,7 @@ import { bindMenu } from './more-menu.js';
 import { createBoards } from './boards-view.js';
 import { ChartData } from './chart-data.js';
 import { drawResult } from './charts.js';
-import { budgetDatasets, budgetRanges, budgetBoard, PACE, SPLIT, STACK } from './budget-charts.js';
+import { budgetDatasets, budgetRanges, periodText, budgetBoard, PACE, SPLIT, STACK } from './budget-charts.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -65,7 +65,7 @@ export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'c
 /** Screens that became a part of another one: their addresses still open that part. */
 export const BUDGET_PART = { charts: 'months', insights: 'months', cards: 'labels' };
 const TITLE = { month: 'החודש', charges: 'כל החיובים', fixed: 'התחייבויות', months: 'מגמות', labels: 'כרטיסים וקטגוריות' };
-export function createBudgetView({ getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
+export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
   const history = [];
@@ -172,14 +172,14 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   const openCharges = { says: 'לחיצה על שורה מציגה את כל החיובים של בית העסק.', go: r => find(r.name) };
   const boards = typeof document === 'undefined' ? null : createBoards({   // the tests have no page
     root: 'budChartsPanel', get: () => getStore().budgetBoards, set: d => { setStore({ ...getStore(), budgetBoards: d }); persist(); },
-    ready: () => budgetBoard(hasGoals(state())), ranges: () => budgetRanges(months(state())), datasets: range => chartData({ range }),
+    ready: () => budgetBoard(hasGoals(state())), ranges: () => budgetRanges(months(state())), span: range => periodText(months(seen(state())), range), datasets: range => chartData({ range }),
     hasData: () => true, open: { charges: openCharges, shops: openCharges }, first: { dataset: 'charges', x: 'month', grain: 'month', metrics: [{ field: 'amount', agg: 'sum' }], type: 'bar' },
   });
   const strips = {};
-  function strip(id, cfgs, D, height) {
+  function strip(id, cfgs, D, height, span = '') {
     const el = $(id);
     strips[id] = { cfgs, D };
-    el.innerHTML = cfgs.map((c, i) => `<section class="card widget${cfgs.length === 1 ? ' is-l' : ''}" data-strip="${i}"><header><h2>${esc(c.title)}</h2></header><div class="widget-body"></div></section>`).join('');
+    el.innerHTML = cfgs.map((c, i) => `<section class="card widget${cfgs.length === 1 ? ' is-l' : ''}" data-strip="${i}"><header><h2>${esc(c.title)}</h2>${span ? `<span class="span-text">${esc(span)}</span>` : ''}</header><div class="widget-body"></div></section>`).join('');
     cfgs.forEach((c, i) => { const box = el.children[i].lastElementChild; box.innerHTML = drawResult(ChartData.compute(c, D, {}), c, box.clientWidth, height); });
   }
   function onStrip(e) {
@@ -372,7 +372,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const s = seen(all);
     const C = B.catalog(s);
     const keys = months(s);
-    strip('budMonthsCharts', [STACK], chartData(), 230);
+    strip('budMonthsCharts', [STACK], chartData(), 230, periodText(keys));
     const S = keys.map(k => [k, B.summary(s.months[k].rows, s.settings)]);
     const sum = n => S.reduce((t, x) => t + (x[1].cat[n] || 0), 0);
     const names = [...new Set(S.flatMap(x => Object.keys(x[1].cat)))].sort((a, b) => sum(b) - sum(a));
@@ -649,6 +649,8 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const picked = [...e.target.files];
     e.target.value = '';
     if (!picked.length) return;
+    // A backup chosen here by mistake is restored, not read as a statement.
+    if (picked.some(f => /\.(json|anav)$/i.test(f.name))) { if (picked.length > 1) tell('קובץ גיבוי משחזרים לבד, בלי קבצים נוספים.'); else await restore(picked[0]); return; }
     const files = [];
     for (const f of picked) {
       try { files.push({ name: f.name, sheets: await I.open(await f.arrayBuffer(), f.name) }); }
@@ -746,6 +748,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
       save(next);
       render();
       say('גיבוי התקציב שוחזר.');
+      onDone();
     } catch (_) { tell('זה לא קובץ גיבוי תקין של ההוצאות.'); }
   }
   const clearHistory = () => { history.length = 0; onHistory(); };

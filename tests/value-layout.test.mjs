@@ -63,7 +63,7 @@ test('layouts and boards: what is saved is cleaned', () => {
 
 test('the position in money, and how far its entry can be dragged', () => {
   const s = { ...Object.fromEntries(CALCS.position.fields.map(f => [f[0], f[5]])), ...CALCS.position.extras }, p = positionIn(s, 'ILS'), h = positionHints(p);
-  assert.match(h.risk, /\$278.*₪1,000/); assert.match(h.stop, /95.*5/); assert.match(h.maxPos, /\$6,944/);
+  assert.match(h.risk, /\$278.*₪1,000/); assert.equal(h.stop, undefined, 'the prices are on the chart only'); assert.match(h.maxPos, /\$6,944/);
   assert.equal(positionHints(positionIn(s, 'USD')).account, '', 'an account in dollars is not repeated');
   assert.deepEqual(lineValue(s, p, 'entry', 101.234), ['entry', 101.23]);
   assert.deepEqual(entryLimits({ ...s, stopBy: 'price', target: 'price' }, p, 80, 120, 1), [96, 109]);

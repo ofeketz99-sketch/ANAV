@@ -420,6 +420,8 @@ input[type="range"]:disabled { cursor: not-allowed; }
 .is-leaving { position: absolute; pointer-events: none; }
 .motion-pick { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .motion-pick select { flex: 1; min-width: 0; min-height: 0; padding-block: 6px; font-size: 13px; }
+.mix-open { margin: 8px 4px 0; }
+.note.motion-note { margin: 8px 4px 0; }
 .mix { margin: 10px 4px 0; }
 .mix ul { display: grid; gap: 2px; margin: 8px 0; padding: 0; list-style: none; }
 .mix li { display: grid; grid-template-columns: 118px minmax(0, 1fr) 62px 26px; align-items: center; gap: 8px; font-size: 13px; }
@@ -437,6 +439,9 @@ input[type="range"]:disabled { cursor: not-allowed; }
 
 /* ── The backdrop (js/backdrop.js) ─────────────────────────────── */
 .scene { position: absolute; inset: 0; overflow: hidden; }
+.scene > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bg-art .scene > canvas { animation: scene-in .7s ease-out; }
+@keyframes scene-in { from { opacity: 0; } }
 .scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bg-art:not([data-kind="shapes"]) > .art { display: none; }
 .scene-aurora > i { position: absolute; width: 75%; aspect-ratio: 1.5; border-radius: 50%; }
@@ -522,12 +527,15 @@ html { overflow-x: clip; scrollbar-gutter: stable; }
 :is(.seg, .notes-mode) .slide-mark { background: var(--surface); box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }
 
 /* ── Hover and press ──────────────────────────────────────────────
-   Neutral grey, border and shadow (the accent colour is only for what is chosen, never a glow); and icons that turn on their own. Scaling, turning or gliding a thing with text makes
+   Neutral grey, border and shadow (the accent colour is only for what is chosen and for the number of a box under the pointer, never a glow); and icons that turn on their own. Scaling, turning or gliding a thing with text makes
    the browser draw it as a picture for the length of the movement, and the text goes soft until it ends. The one
    exception is the box under the pointer, which turns its face to it (initTilt in motion.js). */
 @media (hover: hover) {
   .main .card { transition: box-shadow .15s ease, border-color .15s ease; }
   .main .kpi:hover { border-color: var(--line-strong); box-shadow: var(--shadow-hover), inset 0 1px 0 var(--sheen); }
+  /* The number of the box under the pointer takes the accent colour, whatever its own; the box itself stays neutral. */
+  .kpi-value, .kpi-value * { transition: color .15s ease; }
+  .main .kpi:hover .kpi-value, .main .kpi:hover .kpi-value :not(small) { color: var(--accent); }
   .tree-item .ico { transition: background-color .14s ease, color .14s ease, box-shadow .14s ease; }
   .main .btn-ghost:hover:not(:disabled), .icon-btn:hover { border-color: var(--line-strong); background: var(--hover); color: var(--ink); }
   .btn-primary:not(:disabled) { background-image: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .38) 50%, transparent 60%); background-size: 300% 100%; background-position: 100% 0; }
@@ -551,6 +559,20 @@ html { overflow-x: clip; scrollbar-gutter: stable; }
 :is(.subtle, .pocket-keys button):hover { border-color: var(--line-strong); background: var(--hover); }
 .pocket-keys .pocket-eq:hover { background: var(--a600); }
 :is(.icon-btn, .btn-ghost, .btn-primary, .subtle, .inv-chip, .pocket-keys button, .area-tabs button, .seg button):active:not(:disabled) { box-shadow: inset 0 0 0 100px rgba(15, 23, 42, .07); }
+/* What a press feels like (js/press.js says which is for what). The main action is a raised key: it goes down at once, by whole
+   pixels and without a slide, so that its words stay sharp. */
+@property --dent { syntax: '<number>'; inherits: false; initial-value: 0; }
+:root:not([data-press="off"]) :is(.btn-primary:not(.is-danger), .pocket-keys button):not(:disabled) { --side: color-mix(in srgb, var(--accent) 68%, black); box-shadow: 0 3px 0 var(--side); }
+:root:not([data-press="off"]) .pocket-keys button:not(.pocket-eq):not(:disabled) { --side: rgba(15, 23, 42, .16); }
+:root:not([data-press="off"]) :is(.btn-primary:not(.is-danger), .pocket-keys button):hover:not(:disabled) { box-shadow: 0 3px 0 var(--side), 0 9px 16px -6px rgba(15, 23, 42, .28); }
+:root:not([data-press="off"]) :is(.btn-primary:not(.is-danger), .pocket-keys button):active:not(:disabled) { translate: 0 2px; box-shadow: 0 1px 0 var(--side); transition: none; }
+/* A hollow under the finger, that fills again slowly. */
+.dent { background-image: radial-gradient(circle 64px at var(--px) var(--py), rgb(15 23 42 / calc(var(--dent) * .2)), rgb(15 23 42 / calc(var(--dent) * .03))) !important; box-shadow: inset 0 1px 4px rgb(15 23 42 / calc(var(--dent) * .26)) !important; transition: --dent .26s ease-out !important; }
+.dent.is-down { --dent: 1; transition-duration: .06s !important; }
+.sparks { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; }
+.sparks i { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--accent); }
+.sparks i:nth-child(3n) { width: 5px; height: 5px; background: var(--a400); }
+.sparks i:nth-child(3n + 1) { background: #38bdf8; }
 .btn-ghost:disabled { opacity: .5; cursor: default; }
 .icon-btn svg, .btn-ghost svg { transition: rotate .3s cubic-bezier(.34, 1.4, .64, 1); }
 #sidebarToggle[aria-expanded="true"] svg { rotate: 180deg; }
@@ -622,20 +644,70 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media screen and (min-width: 1100px) { #budMonthsPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } #budMonthsPanel > :not(#budSizes, #budDays), #budMonthsPanel[data-lone] > * { grid-column: 1 / -1; } }
 
 /* ── Position calculator ── */
-.pos-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-#posSymbol { width: 9em; padding-block: 7px; font-size: 14px; text-transform: uppercase; }
+/* The paper is one line: its logo, its symbol (a field to type in) over its name, its price, and the way back to the market's price. */
+.paper-box { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 12px; margin-bottom: 14px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg-canvas); transition: border-color .12s ease, box-shadow .12s ease; }
+.paper-box[hidden] { display: none; }
+.paper-box:hover { border-color: var(--line-strong); }
+.paper-box:has(#posSymbol:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+#positionSetup, .sym-box { display: contents; }
+.sym-box > svg { grid-area: 1 / 1; width: 17px; height: 17px; color: var(--ink-3); }
+.paper-box:has(.paper-head:not([hidden])) .sym-box > svg { display: none; }
+#posSymbol { grid-area: 1 / 2; width: 100%; min-height: 0; height: 24px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 16px; font-weight: 700; text-align: right; text-transform: uppercase; cursor: text; }
+.paper-box:not(:has(.paper-head:not([hidden]))) #posSymbol { height: 32px; font-size: 14px; }
+.paper-head:not([hidden]) { display: contents; }
+.paper-head .paper-logo { grid-area: 1 / 1 / 3; } .paper-head .paper-name { grid-area: 2 / 2; } .paper-head :is(.paper-price, .paper-said) { grid-area: 1 / 3 / 3; } .paper-head .live-chip { grid-area: 1 / 4 / 3; }
+/* The account: one line that says it, and opens for a change. */
+.acct { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.acct[hidden] { display: none; }
+.acct > summary { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 6px 12px; color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; list-style: none; cursor: pointer; }
+.acct > summary::-webkit-details-marker { display: none; }
+.acct > summary:hover { color: var(--ink); } .acct > summary:focus-visible { outline: none; border-radius: 9px; box-shadow: 0 0 0 3px var(--accent-halo); }
+.acct > summary svg { width: 16px; height: 16px; color: var(--ink-3); } .acct > summary .chev { margin-inline-start: auto; transition: rotate .2s ease; } .acct[open] > summary .chev { rotate: 180deg; }
+.acct > .sliders { padding: 2px 10px 10px; }
+.acct-tools { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; padding: 0 10px 10px; } .acct-tools > span { display: flex; gap: 8px; margin-inline-start: auto; } .acct-tools [hidden] { display: none; }
+.pos-markets { flex: none; }
+.pos-markets button { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
+.pos-markets svg { width: 21px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(15, 23, 42, .1); filter: grayscale(1); opacity: .5; transition: filter .15s ease, opacity .15s ease; }
+.pos-markets svg.is-coin { width: 18px; height: 18px; border-radius: 50%; box-shadow: none; }
+.pos-markets button:is(:hover, [aria-pressed="true"]) svg { filter: none; opacity: 1; }
+/* Square buttons: an action is a picture, its words are in the tooltip. */
+.icon-btn.sq { position: relative; flex: none; color: var(--ink-2); cursor: pointer; }
+.icon-btn.sq:hover, .icon-btn.sq[aria-expanded="true"] { color: var(--ink); }
+.icon-btn.sq:is(:focus-visible, :has(:focus-visible)) { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.icon-btn.sq > :is(select, input) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; font-size: 14px; }
+.sq-count { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--ink-2); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sq-count:empty { display: none; }
+.data-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+#calcView .data-head h2 { margin: 0; }
+.data-tools, .data-tools > span, #positionSaved { display: flex; gap: 8px; }
+.data-tools [hidden] { display: none; }
+.data-tools .icon-btn { width: 34px; height: 34px; } .data-tools .icon-btn svg { width: 17px; height: 17px; }
+#linksBox:not([open]) { display: none; }
+#positionLog { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+#positionLog[hidden] { display: none; }
+#positionLog svg { width: 17px; height: 17px; }
+@media print { .data-tools { display: none; } }
 #posSymbol::placeholder { text-transform: none; font-weight: 500; }
-.pos-frac { flex-direction: row; align-items: center; cursor: pointer; }
-/* The ways to set one value: small letters beside its name. */
-.mode-switch { display: inline-flex; gap: 2px; pointer-events: auto; }
-.mode-switch button { min-width: 24px; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-3); font-size: 11.5px; font-weight: 700; transition: background-color .12s ease, color .12s ease; }
-.mode-switch button:hover { background: var(--hover); color: var(--ink); }
-.mode-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.mode-switch button:focus-visible { outline: 2px solid var(--accent); }
+.pos-frac { width: 38px; height: 38px; font-size: 17px; font-weight: 700; }
+.pos-frac:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* The unit of a value is a square at the end of its row. Where the value can be set in other ways, it is a button to the next one. */
+.unit-btn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; flex: none; width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; pointer-events: auto; cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.unit-btn svg { width: 10px; height: 12px; margin-inline-end: -2px; color: var(--ink-3); }
+.unit-btn:not(.is-fixed):hover { border-color: var(--line-strong); background: var(--hover); color: var(--ink); }
+.unit-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.unit-btn.is-fixed { border-color: transparent; background: none; color: var(--ink-3); pointer-events: none; }
+.is-position .slider-value > span { display: none; }
+.is-position .slider-head { gap: 5px; }
+.is-position .slider-value { font-size: 16px; }
+.is-position { grid-template-columns: minmax(0, 1fr); }
+/* At rest a row is only its name and its value; the default's notch and the small tools come with the pointer. */
+.default-mark.is-own { background: var(--accent); }
+.is-position .edge { stroke-width: 3; }
+.is-position .slider-row:not(:hover, :focus-within) :is(.default-mark, .slider-tools) { opacity: 0; pointer-events: none; }
+.is-position .slider-row:not(:hover, :focus-within, .is-dragging) .edge { stroke: transparent; }
 .form-actions > .form-actions { margin: 0; }
 .pos-panel { display: grid; gap: 16px; align-content: start; }
 .pos-reason, .pos-empty { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
-.pos-reason { min-height: 3em; } /* two lines, so the chart does not move while a line is dragged */
 .pos-reason[data-limit="fees"] { color: var(--loss); font-weight: 600; }
 /* As on a trading chart: each area is strongest at its own line and fades towards the entry. The stop and the target can be
    dragged, by the line or by the name on it. */
@@ -644,14 +716,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pos-chart::after { content: ''; position: absolute; inset: 0 var(--axis) 0 auto; border-right: 1px solid var(--line); }
 .pos-chart .is-target { --c: var(--gain); --f: var(--gain-fill); } .pos-chart .is-entry { --c: var(--ink-2); } .pos-chart .is-stop { --c: var(--loss); --f: var(--loss-fill); }
 .pos-chart i { font-style: normal; }
-.pos-grid { position: absolute; left: 0; right: var(--axis); height: 1px; background: var(--chart-grid); }
+.pos-grid { position: absolute; left: 0; right: var(--axis); height: 0; }
 .pos-grid b { position: absolute; left: calc(100% + 12px); top: -9px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; line-height: 18px; font-variant-numeric: tabular-nums; }
 .chart .pos-past { position: absolute; left: 6px; top: 0; width: calc(var(--x) - 14px); height: 100%; min-height: 0; overflow: hidden; }
 .pos-past path { vector-effect: non-scaling-stroke; } .pos-past .is-up { --c: var(--gain-fill); } .pos-past .is-down { --c: var(--loss-fill); }
 .pos-zone { position: absolute; left: var(--x); right: var(--axis); background: linear-gradient(var(--to, 0deg), color-mix(in srgb, var(--f) 8%, transparent), color-mix(in srgb, var(--f) 26%, transparent)); }
 .pos-zone.is-stop { --to: 180deg; }
-.pos-step { position: absolute; left: var(--x); right: var(--axis); border-top: 1px dashed color-mix(in srgb, var(--gain) 32%, transparent); }
-.pos-step b { position: absolute; right: 7px; top: -15px; color: var(--gain); font-size: 10.5px; line-height: 14px; opacity: .8; }
 .pos-line { position: absolute; left: var(--x); right: 0; height: 26px; margin-top: -13px; }
 .pos-line::before { content: ''; position: absolute; inset: 12px var(--axis) 12px 0; background: var(--c); }
 .pos-line.is-entry::before { inset-block: 12.5px; }
@@ -662,23 +732,17 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pos-line[data-line] > b::before { content: ''; width: 8px; height: 8px; background: linear-gradient(currentColor 0 1.5px, transparent 1.5px 3.25px, currentColor 3.25px 4.75px, transparent 4.75px 6.5px, currentColor 6.5px); opacity: .6; }
 .pos-line[data-line]:hover > b { background: color-mix(in srgb, var(--c) 10%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent); }
 .is-pulling { cursor: ns-resize; }
-.pos-text { position: absolute; left: var(--x); right: var(--axis); height: 24px; margin-top: -12px; padding-inline: 78px 26px; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; gap: 0 8px; line-height: 1.15; color: var(--c); font-variant-numeric: tabular-nums; pointer-events: none; }
-.pos-text b { font-size: 16px; font-weight: 800; } .pos-text small { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .pos-tag { position: absolute; z-index: 3; right: 6px; width: calc(var(--axis) - 12px); height: 26px; margin-top: -13px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; line-height: 26px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--c) 60%, transparent); pointer-events: none; }
 .pos-tag::before { content: ''; position: absolute; left: -5px; top: 8px; border: 5px solid transparent; border-right-color: var(--c); border-left: 0; }
-@media (max-width: 480px) { .has-past .pos-step b { display: none; } .pos-chart { --axis: 78px; } .pos-chart.has-past { --x: 30%; } .pos-text { padding-inline: 70px 8px; } .pos-text b { font-size: 14px; } .pos-tag { font-size: 12px; } }
-.pos-share { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 13px; }
-.pos-bar { position: relative; grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--accent-soft); }
-.pos-bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
-.pos-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+@media (max-width: 480px) { .pos-chart { --axis: 78px; } .pos-chart.has-past { --x: 30%; } .pos-tag { font-size: 12px; } }
 .growth-dl { display: grid; margin: 0; font-size: 13px; }
 .growth-dl > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .growth-dl dt { color: var(--ink-2); }
 .growth-dl dd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pos-guides { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--line); }
-.pos-guides > div { flex: 1 1 140px; padding: 9px 12px; background: var(--surface); }
-.pos-guides dt { color: var(--ink-3); font-size: 12.5px; }
-.pos-guides dd { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pos-guides { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; }
+.pos-guides > div { display: flex; align-items: baseline; gap: 8px; }
+.pos-guides dt { color: var(--ink-3); font-size: 13px; }
+.pos-guides dd { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pos-guides dd span { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
 .pos-guides [data-tone="good"] dd span { color: var(--gain); }
 .pos-guides [data-tone="warn"] dd span { color: var(--loss); }
@@ -915,26 +979,23 @@ small .file-name { font-weight: 400; }
 .ticker-list span { overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 .ticker-list small { color: var(--ink-3); font-size: 11.5px; }
 .ticker-state { padding: 9px 10px; color: var(--ink-3); }
-#posSymbol { width: 13em; }
-.paper-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg-canvas); }
 .paper-head[hidden] { display: none; }
 .paper-logo { display: grid; place-items: center; width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 800; }
 .paper-logo img { width: 100%; height: 100%; padding: 4px; object-fit: contain; background: #e9edf5; }
 .paper-name, .paper-price { display: grid; line-height: 1.25; }
-.paper-name { flex: 1 1 130px; min-width: 0; justify-items: start; }
+.paper-name { flex: 1 1 60px; min-width: 0; justify-items: start; }
 .paper-name b { font-size: 16px; }
 .paper-name small { max-width: 100%; overflow: hidden; color: var(--ink-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .paper-price { justify-items: end; font-variant-numeric: tabular-nums; }
 .paper-price b { font-size: 17px; }
-.paper-price small { font-size: 12.5px; font-weight: 700; }
-.live-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-.live-chip:hover:not(:disabled) { border-color: var(--line-strong); color: var(--ink); }
-.live-chip:focus-visible, .offer:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-halo); }
-.live-chip small { color: var(--ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.paper-price small { font-size: 12px; } .paper-price small b { font-size: 12.5px; } .paper-price small span, .paper-said { color: var(--ink-3); }
+.live-chip .live-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--surface); }
+.live-chip:disabled { opacity: .55; cursor: default; }
+.offer:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-halo); }
 .live-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ink-3); }
 [data-live="on"] .live-dot, .live-dot[data-live="on"] { background: var(--gain-fill); animation: live-pulse 2.4s ease-out infinite; }
 [data-live="miss"] .live-dot { background: var(--loss-fill); }
-[data-live="typed"] { color: var(--accent); }
+.live-chip[data-live="typed"] .live-dot { background: var(--warn, #f59e0b); }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gain-fill) 45%, transparent); } 60%, 100% { box-shadow: 0 0 0 7px transparent; } }
 .live-line { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--ink-3); font-size: 12.5px; }
 .cell-note { display: block; color: var(--ink-3); font-size: 11px; font-weight: 500; }
@@ -959,6 +1020,10 @@ small .file-name { font-weight: 400; }
 .ch-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 12.5px; }
 .ch-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .ch-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.ch-legend :is(.is-dashes, .is-dots) { width: 22px; height: 0; border-top: 2px dashed var(--ink-2); border-radius: 0; }
+.ch-legend .is-dots { border-top-style: dotted; }
+.ch-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.span-text { color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .ch-legend :is(.is-up, .is-down) { width: 0; height: 0; border: 6px solid transparent; border-radius: 0; }
 .ch-legend .is-up { border-bottom: 10px solid var(--gain); border-top: 0; }
 .ch-legend .is-down { border-top: 10px solid var(--loss); border-bottom: 0; }
@@ -1344,13 +1409,10 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   #calcView > .grid-2 > .card { padding: 13px 16px; } #calcView > .grid-2 h2 { margin-bottom: 8px; }
   #calcView .grid-2 .form-actions { margin-top: 8px; } #formNote:empty { display: none; }
   .slider-track { height: clamp(30px, 4.5vh, 46px); } .sliders { gap: 4px; }
-  #calcView .grid-2 h2:has(+ .pos-setup:not([hidden])) { display: none; } #linksBox { margin-top: 6px; } #linksBox > summary { padding-block: 6px; }
-  .pos-setup { margin-bottom: 8px; } .pos-panel { gap: 9px; } .pos-reason { min-height: 0; font-size: 13px; } .pos-guides > div { padding: 4px 10px; } .pos-guides dd { font-size: 15.5px; } .pos-guides dt { font-size: 12px; }
-  .paper-head { flex-wrap: nowrap; gap: 8px; margin-bottom: 8px; padding: 6px 10px; } .paper-logo { width: 30px; height: 30px; } .paper-name { flex-basis: 40px; } .paper-price b, .paper-name b { font-size: 15px; } .paper-head .live-chip { flex: none; padding-inline: 8px; } .paper-head .live-chip small { display: none; }
-  .form-actions:has(> #positionActions:not([hidden])) { flex-wrap: nowrap; } .form-actions:has(> #positionActions:not([hidden])) > #resetBtn { flex: none; font-size: 0; } #positionActions { flex-wrap: nowrap; } #positionActions button { padding-inline: 10px; font-size: 12.5px; white-space: nowrap; }
+  .data-head { margin-bottom: 8px; } .is-position .slider-track { height: clamp(38px, 5vh, 46px); } #linksBox { margin-top: 6px; } #linksBox > summary { padding-block: 6px; }
+  .pos-panel { gap: 10px; }
+  .paper-box { margin-bottom: 8px; padding: 6px 10px; } .paper-logo { width: 30px; height: 30px; } .paper-name { flex-basis: 40px; } .paper-price b, .paper-name b { font-size: 15px; }
 }
-.pos-text b { white-space: nowrap; }
-@media screen and (min-width: 1051px) { .has-past.is-low .pos-text { padding-inline: 74px 4px; } .has-past.is-low .pos-text b { font-size: 14px; } .has-past.is-low .pos-text small, .has-past.is-low .pos-step b { display: none; } }
 /* The inputs stay beside the results they change; when they are taller than the window they scroll in their own place. */
 @media screen and (min-width: 1200px) { .growth-side { position: sticky; top: 78px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; } }
 @media (max-width: 640px) {
@@ -1367,14 +1429,10 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .port-panel .card-head > h2 { margin-inline-end: auto; }
 
 /* ── The position calculator: the same value in money beside its slider, and the saved positions ── */
-.slider-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; margin-inline-start: auto; color: var(--ink-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 0 2px var(--surface), 0 0 4px var(--surface); }
+.slider-name { display: grid; min-width: 0; }
+.slider-name label { overflow: hidden; text-overflow: ellipsis; }
+.slider-hint { overflow: hidden; color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 0 2px var(--surface), 0 0 4px var(--surface); }
 .slider-hint:empty { display: none; }
-.slider-hint:not(:empty) + .slider-value { margin-right: 0; }
-.pos-saved { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.pos-saved[hidden] { display: none; }
-.pos-saved .sub { margin: 0; }
-.pos-saved select { flex: 1; min-width: 0; min-height: 0; padding-block: 6px; font-size: 13.5px; }
-.pos-guides dd small { display: block; color: var(--ink-3); font-size: 11.5px; font-weight: 600; }
 
 /* ── The window that arranges a page: boards, with sizes and a few tools on each card ── */
 .is-put-away { display: none !important; }
@@ -1413,9 +1471,5 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #budHave .link-btn { text-decoration: underline; text-underline-offset: 3px; } #budHaveSum .link-btn { margin-inline-start: 6px; font-weight: 700; }
 .hl-size { white-space: nowrap; }
 @media (max-width: 640px) { .is-board > .hl-card.is-s { grid-column: span 3; } .hl-tools .icon-btn { width: 24px; } }
-/* A phone has no room beside the value: the money goes under the name. */
-@media (max-width: 640px) {
-  .slider-hint { position: absolute; right: 12px; bottom: 2px; font-size: 11px; } .slider-hint:not(:empty) + .slider-value { margin-right: auto; }
-  .slider-head:has(.slider-hint:not(:empty)) label { translate: 0 -8px; }
-}
-@media (max-width: 400px) { .mode-switch { gap: 0; } .mode-switch button { min-width: 20px; padding: 0 4px; } .slider-head:has(.mode-switch) { gap: 3px; } }
+/* The position calculator is as tall as what is in it, with no empty foot. */
+@media screen and (min-width: 1051px) { #calcView:has(#accountBox:not([hidden])) > .grid-2 > *, #calcView:has(#accountBox:not([hidden])) > #schedule { min-height: 0; } }

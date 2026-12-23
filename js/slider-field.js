@@ -19,7 +19,7 @@ export function paintRange(el, value = Number(el.value)) {
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/></svg>';
 
 /**
- * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', extra?: HTML shown beside the name,
+ * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', unitBtn?: HTML of a button in place of the unit (another way to set the same thing),
  *   range?: { lo, hi } the user set, fixed?: the range never changes }
  * on: { change(value, 'drag' | 'key' | 'type' | 'jump' | 'default'), settle?, keep?(), lock?(), range?({ lo, hi } | null) }
  */
@@ -40,10 +40,10 @@ export function createSliderField(spec, on) {
       ${def === undefined ? '' : '<i class="default-mark"></i>'}
       <input type="range" id="range-${id}" min="0" max="${STEPS}" step="any" />
       <div class="slider-head" dir="rtl">
-        <label for="range-${id}">${label}</label>
-        <span class="slider-tools">${spec.lock ? tool('tool-lock', LOCK + (spec.lock === 'goal' ? '<span></span>' : '')) : ''}${on.keep ? tool('tool-keep', icon('bookmark')) : ''}${def === undefined ? '' : tool('tool-back', icon('rotate-ccw'))}</span>${spec.extra || ''}
-        <span class="slider-badge" aria-hidden="true"></span><span class="slider-hint" dir="ltr"></span>
-        <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' || unit === 'R' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>
+        <span class="slider-name"><label for="range-${id}">${label}</label><span class="slider-hint" dir="ltr"></span></span>
+        <span class="slider-tools">${spec.lock ? tool('tool-lock', LOCK + (spec.lock === 'goal' ? '<span></span>' : '')) : ''}${on.keep ? tool('tool-keep', icon('bookmark')) : ''}${def === undefined ? '' : tool('tool-back', icon('rotate-ccw'))}</span>
+        <span class="slider-badge" aria-hidden="true"></span>
+        <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' || unit === 'R' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>${spec.unitBtn || ''}
       </div>
     </div><span class="slider-ends" dir="ltr" aria-hidden="true"><b></b><b></b></span>`;
   const $ = s => el.querySelector(s);
@@ -274,7 +274,7 @@ export function createSliderField(spec, on) {
   // Touch: a vertical swipe scrolls the page, a sideways one moves the edge from where it is, a tap brings it there, two taps go back to the default.
   let touch = null, lastTap = 0;
   track.addEventListener('touchstart', e => {
-    if (range.disabled || e.touches.length !== 1 || e.target.closest('.slider-value, .slider-tools')) return;
+    if (range.disabled || e.touches.length !== 1 || e.target.closest('.slider-value, .slider-tools, .unit-btn')) return;
     touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, mode: '' };
     hold(() => { touch = null; });
     e.preventDefault();
@@ -310,8 +310,8 @@ export function createSliderField(spec, on) {
       if (smooth) glide(v); else if (Math.abs(v - shown) > 1e-9 || !frame) { cancelAnimationFrame(frame); draw(v); }
       drawRest();
     },
-    // The same value in other units, beside it (a percent of the account in money, a distance as a price).
-    setHint(text = '') { const h = $('.slider-hint'); if (h.textContent !== text) { h.textContent = text; h.title = text; } },
+    // The same value in other units, under its name (a percent of the account in money, a distance as a price).
+    setHint(text = '') { const h = $('.slider-hint'); if (h.textContent !== text) h.textContent = text; },
     // The slider's far end and the field's largest value (the equity follows the price, a year follows the period).
     setMax(hi, top = hi) {
       if (asked === hi + '|' + top || (!asked && base.hi === hi && max === top)) return;
@@ -327,6 +327,7 @@ export function createSliderField(spec, on) {
       if (!keepBtn) return;
       const same = Math.abs(value - def) < 1e-9;
       keepBtn.classList.toggle('is-on', custom);
+      mark.classList.toggle('is-own', custom);
       keepBtn.disabled = same && !custom;
       say(keepBtn, same && custom ? 'ביטול ברירת המחדל האישית' : 'קביעת הערך הנוכחי כברירת מחדל');
     },

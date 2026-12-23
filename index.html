@@ -72,20 +72,28 @@
 
       <div class="grid-2">
         <section class="card">
-          <h2>נתונים</h2>
-          <div id="positionSaved" class="pos-saved" hidden></div>
-          <div id="positionSetup" class="pos-setup" hidden></div>
-          <div id="paperHead" class="paper-head" data-fold hidden></div>
+          <div class="data-head">
+            <h2>נתונים</h2>
+            <div class="data-tools" id="dataTools" role="group" aria-label="פעולות על הנתונים">
+              <span id="positionTools" hidden>
+                <span id="positionSaved" hidden></span>
+                <button type="button" id="positionSave" class="icon-btn sq" title="שמירת הפוזיציה" aria-label="שמירת הפוזיציה"><i data-icon="bookmark"></i></button>
+              </span>
+              <button type="button" id="linksOpen" class="icon-btn sq" title="חיבור למסכים אחרים" aria-label="חיבור למסכים אחרים" aria-controls="linksBox" aria-expanded="false" hidden><i data-icon="link"></i><b class="sq-count" id="linksBadge"></b></button>
+              <button type="button" id="resetBtn" class="icon-btn sq" title="איפוס לברירות המחדל" aria-label="איפוס לברירות המחדל"><i data-icon="rotate-ccw"></i></button>
+            </div>
+          </div>
+          <div class="paper-box" id="paperBox" hidden><div id="positionSetup"></div><div id="paperHead" class="paper-head" hidden></div></div>
           <form id="calcForm" class="sliders" autocomplete="off"></form>
+          <details class="acct" id="accountBox" hidden>
+            <summary><i data-icon="briefcase"></i><span id="accountSum"></span><i data-icon="chevron-down" class="chev"></i></summary>
+            <div class="sliders is-position" id="accountSliders"></div>
+            <div class="acct-tools" id="accountTools"><span id="accountMarket"></span><button type="button" id="positionFill" class="icon-btn sq" title="גודל התיק ושער הדולר מאזור ההשקעות" aria-label="גודל התיק ושער הדולר מאזור ההשקעות"><i data-icon="refresh-ccw"></i></button></div>
+          </details>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
-            <button type="button" id="resetBtn" class="btn-ghost" title="איפוס לברירות המחדל"><i data-icon="rotate-ccw"></i> איפוס לברירות המחדל</button>
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
-            <span id="positionActions" class="form-actions" hidden>
-              <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
-              <button type="button" id="positionSave" class="btn-ghost"><i data-icon="bookmark"></i> שמירת הפוזיציה</button>
-              <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה">נכנסתי, לרשום בלוג</button>
-            </span>
+            <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i> נכנסתי, לרשום בלוג</button>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
             <summary><span>חיבור למסכים אחרים</span><small id="linksCount"></small><i data-icon="chevron-down" class="chev"></i></summary>
@@ -162,7 +170,7 @@
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
             <button type="button" class="btn-ghost" id="budMore" aria-haspopup="true" aria-expanded="false">פעולות <i data-icon="chevron-down"></i></button>
-            <input type="file" id="budFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
+            <input type="file" id="budFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
             <input type="file" id="budRestoreFile" accept=".json,.anav" hidden />
           </div>
           <div class="more-menu" id="budMenu" popover aria-label="פעולות בתקציב">
@@ -497,8 +505,8 @@
             <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico" data-icon="upload"></i>שחזור מגיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא להשקעות (ברוקר או אקסל)</button></li>
           </ul>
-          <input type="file" id="restoreFile" accept="application/json,.json" hidden />
-          <input type="file" id="importFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
+          <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
+          <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
           <div class="set-row"><label for="startPick">מסך פתיחה</label><select id="startPick"></select></div>
           </div>
           <div data-settings-page="files" id="filesPage" hidden></div>
@@ -506,9 +514,13 @@
           <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
+          <div class="set-row"><label for="pressPick">אפקטי לחיצה</label><select id="pressPick"></select></div>
           <div class="motion-pick"><label for="transitionPick">מעבר בין דפים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <button type="button" class="btn-ghost mix-open" id="mixOpen">עריכת הרוטציה שלי</button>
           <div class="mix" id="transitionMix" hidden></div>
+          <p class="note motion-note">בדף עם תיבה גדולה מופיעים רק מעברים רגועים. מעבר אחר שנבחר מוחלף שם בעמעום.</p>
           <div class="backdrop-pick"><span id="backdropLabel">רקע</span><div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div></div>
+          <div class="set-row"><label for="backdropMove">תנועת הרקע</label><select id="backdropMove"></select></div>
           <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
           </div>
           <div data-settings-page="money" id="moneyPage" hidden></div>

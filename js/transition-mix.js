@@ -36,3 +36,31 @@ export function pickKind(mix, r) {
   for (const k of keys) { at -= mix[k]; if (at < 0) return k; }
   return keys.at(-1);
 }
+
+// ── A big box never turns, flies or changes its size much ──
+/** From this part of the screen (what is seen of the box) a box is big, and so is the page it is on. */
+export const BIG = 0.3;
+// What suits a page with a big box. Morph joins them only when the big boxes hardly change (`steady`).
+const CALM = ['sequence', 'fade', 'none'];
+export function isBig(r, screen) {
+  const w = Math.min(r.right, screen.width) - Math.max(r.left, 0), h = Math.min(r.bottom, screen.height) - Math.max(r.top, 0);
+  return w > 0 && h > 0 && w * h > BIG * screen.width * screen.height;
+}
+/** Whether one box can become the other without stretching or crossing the screen. */
+export function steady(a, b, screen) {
+  const near = (p, q) => Math.max(p, q) / Math.min(p, q) <= 1.3, mid = (r, from, size) => r[from] + r[size] / 2;
+  return near(a.width, b.width) && near(a.height, b.height)
+    && Math.abs(mid(a, 'left', 'width') - mid(b, 'left', 'width')) <= screen.width * 0.15 && Math.abs(mid(a, 'top', 'height') - mid(b, 'top', 'height')) <= screen.height * 0.15;
+}
+/** The kinds that suit a change of pages. `pairs`: [old box, new box], where a box with no partner has null beside it. */
+export function suitable(kinds, pairs, screen) {
+  const big = pairs.filter(p => p.some(r => r && isBig(r, screen)));
+  if (!big.length) return kinds;
+  const morph = big.every(([a, b]) => a && b && steady(a, b, screen));
+  return kinds.filter(k => CALM.includes(k) || (k === 'morph' && morph));
+}
+/** The kind of the user's rotation for this change: the same proportions among those that suit it, or a fade. */
+export function pickSuitable(mix, fit, r) {
+  const m = Object.fromEntries(Object.entries(mix).filter(([k]) => fit.includes(k)));
+  return pickKind(m, r) ?? 'fade';
+}

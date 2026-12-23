@@ -6,20 +6,21 @@ import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValu
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
-import { createSliderField, paintRange } from './slider-field.js';
+import { createSliderField, paintRange, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
 import { KINDS, MIXED, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
 import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { initBackdrop } from './backdrop.js';
+import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
 import { createBudgetView, BUDGET_VIEWS, BUDGET_PART } from './budget-view.js';
 import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
@@ -86,18 +87,21 @@ document.addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-calc], [data-view]').forEach(a => a.addEventListener('click', () => setPanel(menuPanel, menuBtn, false)));
 
 // ── Motion ────────────────────────────────────────────────────
-initBackdrop(document.querySelector('.bg-art'), $('backdropPick'));
+initBackdrop(document.querySelector('.bg-art'), $('backdropPick'), $('backdropMove'));
+initPress();
 initTilt();
 initMarkers();
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 $('transitionPick').value = getKind();
 $('transitionPick').addEventListener('change', e => { setKind(e.target.value); drawMix(); showTransition(); });
 $('transitionTry').addEventListener('click', () => showTransition());
+$('mixOpen').addEventListener('click', () => { setKind($('transitionPick').value = 'mix'); drawMix(); $('transitionMix').querySelector('input').focus(); });
 drawMix();
 // The user's own rotation: each transition with its chance, and a look at it alone.
 function drawMix() {
   const box = $('transitionMix');
   box.hidden = getKind() !== 'mix';
+  $('mixOpen').hidden = !box.hidden;
   if (box.hidden) return;
   if (!box.childElementCount) box.innerHTML = `<p class="note">האחוזים תמיד משלימים ל־100: העלאה של מעבר אחד מקטינה את האחרים באותו יחס.</p><ul>${MIXED.map(k => `<li data-mix="${k}"><label class="check"><input type="checkbox" /> ${KINDS[k]}</label><input type="range" min="0" max="100" step="1" aria-label="הסיכוי של ${KINDS[k]}" /><label class="mix-pct"><input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="הסיכוי של ${KINDS[k]} באחוזים" />%</label><button type="button" class="icon-btn mini" aria-label="הדגמה של ${KINDS[k]}" title="הדגמה">${icon('play')}</button></li>`).join('')}</ul><button type="button" class="btn-ghost" data-mix-even>סיכוי שווה לכולם</button>`;
   const mix = getMix(), shown = shownShares(mix);
@@ -122,8 +126,8 @@ $('transitionMix').addEventListener('click', e => {
   if (!b) return;
   if ('mixEven' in b.dataset) { setMix(evenMix(MIXED, MIXED.filter(k => k !== 'none'))); drawMix(); } else showTransition(b.closest('[data-mix]').dataset.mix);
 });
-// The open page changes places with itself, so the choice can be seen at once.
-function showTransition(as = '') { pageTransition($('main'), () => {}, { replay: true, as }); }
+// The open page changes places with itself, so the choice can be seen at once: one that was asked for by name, on any page.
+function showTransition(as = ['random', 'mix'].includes(getKind()) ? '' : getKind()) { pageTransition($('main'), () => {}, { replay: true, as }); }
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
@@ -154,6 +158,7 @@ function applyOrder() {
 applyOrder();
 applyLook(store.settings);
 setTilt(store.settings?.tilt);
+setPress(store.settings?.press);
 const spines = createSpines(document.querySelector('.tree'));
 initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
 const values = {};
@@ -186,27 +191,33 @@ function keepRange(key, id, r) {
 // The equity cannot be more than the price.
 const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equity' ? Math.min(f[3], Math.max(1, v.price)) : f[3]);
 
+// What belongs to the account and seldom changes: folded under the trade itself, with its values in one line.
+const ACCOUNT_FIELDS = ['account', 'maxPos', 'maxPosAmt', 'fee', 'fx'];
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
-  const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key);
+  const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key), isPos = key === 'position';
   builtShape = formShape(key);
   sliders = new Map();
-  form.replaceChildren(...fields.map(f => {
+  form.classList.toggle('is-position', key === 'position');
+  const rows = fields.map(f => {
     const [id, label, min, max] = f, unit = unitNow(key, f);
     const s = createSliderField(
-      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', extra: key === 'position' ? modeSwitch(values.position, id, signOf(curOf(key))) : '', range: rangeOf(key, id) },
+      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', unitBtn: key === 'position' ? modeSwitch(values.position, id, unit, signOf(curOf(key))) : '', range: rangeOf(key, id) },
       { change: (v, how) => changeValue(id, v, how), settle: endStep, range: r => keepRange(key, id, r), keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
     sliders.set(id, s);
     return s.el;
-  }));
+  }), ofAccount = el => isPos && ACCOUNT_FIELDS.includes(el.dataset.field);
+  form.replaceChildren(...rows.filter(el => !ofAccount(el)));
+  $('accountSliders').replaceChildren(...rows.filter(ofAccount));
+  $(isPos ? 'accountTools' : 'dataTools').prepend($('linksOpen'));
   if (saving) sliders.get('goal').el.insertAdjacentHTML('afterend', `<div class="goal-options" id="goalOptions" data-fold hidden><div>
     <span class="goal-ask" id="goalAsk">מה לחשב לפי היעד?</span>
     <div class="inv-chips" role="group" aria-labelledby="goalAsk">${SOLVE_CHOICES.map(([id, label]) => `<button type="button" class="inv-chip" data-solve="${id}">${label}</button>`).join('')}</div>
     <p class="goal-feedback" id="goalFeedback" role="status"></p></div></div>`);
   if (key === 'budget') sliders.get('savings').el.insertAdjacentHTML('beforeend', '<button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button>');
   if (saving) buildPlannedSliders();
-  $('positionActions').hidden = key !== 'position';
-  $('positionSetup').hidden = key !== 'position';
+  $('positionTools').hidden = $('positionLog').hidden = key !== 'position';
+  $('paperBox').hidden = $('accountBox').hidden = !isPos;
   if (key !== 'position') $('positionSaved').hidden = true;
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
@@ -214,7 +225,11 @@ function buildForm(key) {
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
   const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
-  if (current === 'position') syncPosition();
+  if (current === 'position') {
+    syncPosition();
+    const said = id => { const f = fieldsNow('position').find(x => x[0] === id); return f ? `<bdi dir="ltr">${withUnit(values.position[id], unitNow('position', f))}</bdi>` : ''; };
+    $('accountSum').innerHTML = `תיק ${said('account')} · תקרה ${said('maxPos') || said('maxPosAmt')} · עמלה ${said('fee')}`;
+  }
   const plan = planOf(store, current), pinned = pinnedOf(store, current), linked = linksOf(store, current);
   for (const f of fieldsNow(current)) {
     const id = f[0], s = sliders.get(id), top = topOf(current, f);
@@ -511,7 +526,7 @@ const rowKey = tr => tr.querySelector('[data-scenario-load]')?.dataset.scenarioL
 function drawSavedPositions() {
   const list = current === 'position' ? scenariosOf('position') : [], box = $('positionSaved');
   box.hidden = !list.length;
-  box.innerHTML = list.length ? `<span class="sub">שמורות</span><select id="positionOpen" aria-label="פתיחת פוזיציה שמורה"><option value="">פתיחת פוזיציה (${list.length})</option>${list.slice().reverse().map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select>` : '';
+  box.innerHTML = list.length ? `<label class="icon-btn sq" title="פתיחת פוזיציה שמורה">${icon('folder-open')}<b class="sq-count">${list.length}</b><select id="positionOpen" aria-label="פתיחת פוזיציה שמורה"><option value="">פתיחת פוזיציה (${list.length})</option>${list.slice().reverse().map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select></label>` : '';
 }
 $('positionSaved').addEventListener('change', e => { const rec = scenariosOf('position').find(x => x.id === e.target.value); if (rec) { loadScenario(rec.id); $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(rec.name)}" נפתחה עם המחיר שנשמר.</span>`; } });
 $('positionSave').addEventListener('click', () => {
@@ -527,6 +542,7 @@ $('positionSave').addEventListener('click', () => {
     saveScenario(name);
     sheet.close();
     $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(name)}" נשמרה.</span>`;
+    celebrate();
   });
 });
 $('scenarioSave').addEventListener('click', () => {
@@ -722,9 +738,10 @@ function syncPosition() {
   drawPaper();
   if (box.dataset.shape === shape) return;
   box.dataset.shape = shape;
-  const focus = document.activeElement?.closest('#positionSetup [data-pos-market]')?.dataset.posMarket;
+  const focus = document.activeElement?.closest('#accountMarket [data-pos-market]')?.dataset.posMarket;
   box.innerHTML = positionSetup(s);
-  if (focus) box.querySelector(`[data-pos-market="${focus}"]`)?.focus();
+  $('accountMarket').innerHTML = positionMarket(s);
+  if (focus) $('accountMarket').querySelector(`[data-pos-market="${focus}"]`)?.focus();
   attachTicker($('posSymbol'), { data: () => portfolioView.papers(), pick: pickPaper, bad: () => { $('formNote').textContent = 'לא נמצא סימול כזה. סימול הוא אותיות באנגלית ומספרים.'; } });
 }
 // A chosen paper brings its market and follows its price from now on (position-live.js).
@@ -740,7 +757,7 @@ const positionLive = createPositionLive({
     if (current === 'position' && !$('calcView').hidden) render(); else persistSoon();
   },
   quotes: () => portfolioView.market(),
-  busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.('#calcForm input, #calcForm .slider-value'),
+  busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.(':is(#calcForm, #accountSliders) :is(input, .slider-value)'),
   draw: () => { if (current === 'position') drawPaper(); },
   past(id, bars) { setBars(id, bars); if (current === 'position' && !$('calcView').hidden && !line) render(); },
 });
@@ -750,18 +767,18 @@ function drawPaper() {
   if (html && box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 $('paperHead').addEventListener('click', e => { if (e.target.closest('.live-chip')) positionLive.press(); });
-$('positionSetup').addEventListener('click', e => { const b = e.target.closest('[data-pos-market]'); if (b && b.dataset.posMarket !== values.position.market) setPosition({ market: b.dataset.posMarket }); });
-$('positionSetup').addEventListener('change', e => {
+$('accountMarket').addEventListener('click', e => { const b = e.target.closest('[data-pos-market]'); if (b && b.dataset.posMarket !== values.position.market) setPosition({ market: b.dataset.posMarket }); });
+$('accountMarket').addEventListener('change', e => {
   if (e.target.id === 'posFractional') setPosition({ fractional: e.target.checked });
 });
 // Another way to set a value starts from what it is now.
-$('calcForm').addEventListener('click', e => {
+for (const box of ['calcForm', 'accountSliders']) $(box).addEventListener('click', e => {
   const b = e.target.closest('[data-pos-mode]');
-  if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  if (!b) return;
   const g = positionModes[b.dataset.posMode], id = g.modes.find(m => m[0] === b.dataset.val)[1], f = CALCS.position.fields.find(x => x[0] === id);
   const v = positionModeValue(positionIn(values.position, curOf('position')), id);
   setPosition({ [g.key]: b.dataset.val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
-  document.querySelector(`[data-pos-mode="${b.dataset.posMode}"][data-val="${b.dataset.val}"]`)?.focus();
+  document.querySelector(`[data-pos-mode="${b.dataset.posMode}"]`)?.focus();
 });
 // The entry, the stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
 let line = null;
@@ -872,7 +889,8 @@ const amountIn = (v, cur) => (v === null ? 'אין נתון' : signOf(cur) + fmt
 function renderLinks() {
   const able = LINKABLE[current] || [], links = linksOf(store, current), takers = takersOf(store, current), n = Object.keys(links).length;
   const labelOf = (key, id) => CALCS[key].fields.find(f => f[0] === id)[1];
-  $('linksBox').hidden = !able.length;
+  $('linksBox').hidden = $('linksOpen').hidden = !able.length;
+  $('linksBadge').textContent = n || '';
   $('linksCount').textContent = [n && `${n} מחוברים`, takers.length && `מזין ${takers.length}`].filter(Boolean).join(' · ');
   if (!$('linksBox').open) return;
   const data = dataSources();
@@ -889,7 +907,8 @@ function renderLinks() {
   [$('linkField'), $('linkSource')].forEach((el, i) => { if ([...el.options].some(o => o.value === chosen[i])) el.value = chosen[i]; });
   document.querySelector('.links-add').hidden = !free.length;
 }
-$('linksBox').addEventListener('toggle', renderLinks);
+$('linksBox').addEventListener('toggle', () => { $('linksOpen').setAttribute('aria-expanded', String($('linksBox').open)); renderLinks(); });
+$('linksOpen').addEventListener('click', () => { const box = $('linksBox'); box.open = !box.open; if (box.open) box.scrollIntoView({ block: 'nearest' }); });
 $('linkAdd').addEventListener('click', () => {
   const id = $('linkField').value, source = $('linkSource').value;
   if (!id || !source) return;
@@ -909,7 +928,7 @@ $('linksList').addEventListener('click', e => {
 // ── Areas: the calculators, investments (four screens) and the spending (five); older addresses open the part they became. One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
-function logImports(list, text) { store.imports = addImports(store, list); persist(); settings.refresh(); files.say(text); if (!$('homeView').hidden) home.render(); }
+function logImports(list, text) { store.imports = addImports(store, list); persist(); settings.refresh(); files.say(text); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
 // The window of the files: it imports from where it is, and deletes a file with what came from it.
 const files = createFiles({
   getStore: () => store, importCharges: () => $('budFile').click(), importTrades: () => $('importFile').click(),
@@ -923,7 +942,7 @@ const files = createFiles({
 });
 function openFiles(tab) { setPanel(menuPanel, menuBtn, false); for (const [p, b] of PANELS) setPanel(p, b, false); files.open(tab); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open-files]'); if (b) openFiles(b.dataset.openFiles); });
-const budgetView = createBudgetView({ onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
+const budgetView = createBudgetView({ onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
 portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
@@ -1074,6 +1093,7 @@ document.addEventListener('visibilitychange', liveTick);
 function applySettings() {
   applyLook(store.settings);
   setTilt(store.settings?.tilt);
+  setPress(store.settings?.press);
   applyOrder();
   spines.reorder();
   settings.refresh();
@@ -1083,7 +1103,7 @@ const settings = createSettings({
   get: () => ({ ...store.settings, start: startNow() }), getStore: () => store, rates,
   areas: () => AREAS.map(a => ({ id: a.id, title: a.title, items: [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ key: x.dataset.sub || x.dataset.calc, title: x.textContent.trim(), hash: x.getAttribute('href') })) })),
   on: {
-    look(patch) { setSettings(patch); applyLook(store.settings); setTilt(store.settings.tilt); },
+    look(patch) { setSettings(patch); applyLook(store.settings); setTilt(store.settings.tilt); setPress(store.settings.press); },
     money(patch) { setSettings(patch); route(); },
     order(area, keys) { setSettings({ order: area ? { ...store.settings?.order, [area]: keys } : {} }); applyOrder(); spines.reorder(); },
     // The dollar goes to the investments; the others stay here.
@@ -1133,6 +1153,7 @@ $('backupState').addEventListener('click', () => $('backupBtn').click());
 $('backupBtn').addEventListener('click', () => {
   downloadBackup();
   $('saveStatus').textContent = 'קובץ גיבוי נוצר';
+  celebrate();
   try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (_) { /* no storage */ }
   backupReminder();
 });
@@ -1149,15 +1170,21 @@ $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
 $('restoreFile').addEventListener('change', async e => {
   const file = e.target.files?.[0];
   e.target.value = '';
-  if (!file) return;
+  if (file) await restoreFrom(file);
+});
+const isBackup = f => /\.(json|anav)$/i.test(f.name);
+async function restoreFrom(file) {
   try {
     if (file.size > 25000000) throw new Error('קובץ גדול מדי');
     const data = parseBackup(await file.text());
-    if (!await ask('לשחזר את הנתונים מהקובץ? הם יחליפו את הנתונים הנוכחיים. לפני כן יורד למחשב קובץ עם מה שיש כאן עכשיו.', { yes: 'שחזור' })) return;
+    const part = data.values ? '' : data.budget ? `ההוצאות (${many(Object.keys(data.budget.months || {}).length, 'חודש אחד', 'חודשים')})` : `ההשקעות (${many((data.portfolio.transactions || []).length, 'פעולה אחת', 'פעולות')})`;
+    if (!await ask((part ? `בקובץ יש רק את ${part}. לשחזר אותן? הן יחליפו את מה שיש כאן, וכל השאר יישאר כמו שהוא. לפני` : 'לשחזר את הנתונים מהקובץ? הם יחליפו את הנתונים הנוכחיים. לפני') + ' כן יורד למחשב קובץ עם מה שיש כאן עכשיו.', { yes: 'שחזור' })) return;
     downloadBackup('ANAV-before-restore-');
     const list = restoredImports(store, data), { version, values: incoming, ...rest } = mergeRestore(store, data);
-    const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
-    for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
+    if (!part) {
+      const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
+      for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
+    }
     store = adoptGoalLocks(buildData({}, rest));
     store.imports = addImports({ imports: list }, [{ kind: 'restore', name: file.name }]);
     persist();
@@ -1167,10 +1194,12 @@ $('restoreFile').addEventListener('change', async e => {
     redoLayouts();
     route();
     $('saveStatus').textContent = 'הגיבוי שוחזר';
+    celebrate();
   } catch (err) {
     tell('לא ניתן לשחזר: ' + err.message);
   }
-});
+}
+const many = (n, one, more) => (n === 1 ? one : n + ' ' + more);
 
 // ── Excel import (נתונים ← ייבוא מאקסל): the preview opens over the investments, or over the window of the files ──
 $('importBtn').addEventListener('click', () => $('importFile').click());
@@ -1178,6 +1207,8 @@ $('importFile').addEventListener('change', async e => {
   const chosen = [...e.target.files];
   e.target.value = '';
   if (!chosen.length) return;
+  // A backup chosen here by mistake is restored, not read as a broker's file.
+  if (chosen.some(isBackup)) { if (chosen.length > 1) tell('קובץ גיבוי משחזרים לבד, בלי קבצים נוספים.'); else await restoreFrom(chosen[0]); return; }
   setPanel(menuPanel, menuBtn, false);
   if (!files.isOpen()) go('#portfolio/log');
   await portfolioView.importFiles(chosen);

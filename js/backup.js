@@ -4,7 +4,7 @@
 
 export const STORAGE_KEY = 'mirvach.finance.calculators.v1';
 const BACKUP_KIND = 'finance-calculators-backup';
-const SITE_FORMAT = 'anav-site-backup';
+const SITE_FORMAT = 'anav-site-backup', BUDGET_FORMAT = 'anav-budget-backup', PORTFOLIO_FORMAT = 'anav-portfolio-backup';
 
 // Read the saved state from the browser. Returns null when there is none or it is not a version 1 state.
 export function loadSaved(storage = globalThis.localStorage) {
@@ -58,26 +58,32 @@ export function siteBackupText(store, now = new Date()) {
   }, null, 1);
 }
 
+function budgetOf(file) {
+  if (file.format !== BUDGET_FORMAT || !isObj(file.budget)) throw new Error('חלק התקציב בקובץ לא תקין');
+  if (file.version > 1 || file.budget.schema > 1) throw new Error('הקובץ נשמר בגרסה חדשה יותר של האתר');
+  return file.budget;
+}
+function portfolioOf(file) {
+  if (file.format !== PORTFOLIO_FORMAT || !isObj(file.portfolio)) throw new Error('חלק ההשקעות בקובץ לא תקין');
+  return { ...file.portfolio, ...(isObj(file.market) ? { market: file.market } : {}) };
+}
+
 // Checks a backup file (the calculators' file or a whole-site file) and returns its data, or throws a Hebrew message.
 // A whole-site file (ANAV-OLD 98-site-backup.js) also brings its budget, portfolio and savings plan, each checked
-// the way the old site checks it; a part the file does not have is simply absent from the result.
+// the way the old site checks it; a part the file does not have is simply absent from the result. A file of the budget alone
+// (also the one kept in a folder, anav-budget.json) or of the investments alone gives only that part, without `values`.
 export function parseBackup(text) {
   let parsed;
   try { parsed = JSON.parse(text); } catch (_) { throw new Error('הקובץ אינו JSON תקין'); }
-  if (parsed?.format === 'anav-budget-backup') throw new Error('זה גיבוי של התקציב בלבד. משחזרים אותו במסך "הוצאות בפועל"');
+  if (parsed?.format === BUDGET_FORMAT) return { budget: budgetOf(parsed) };
+  if (parsed?.format === PORTFOLIO_FORMAT) return { portfolio: portfolioOf(parsed) };
   const site = parsed?.format === SITE_FORMAT ? parsed : null;
   if (site) parsed = site.calculators || {};
   if (parsed?.kind !== BACKUP_KIND || !isValidData(parsed.data)) throw new Error('זה אינו קובץ גיבוי נתמך');
   if (!site) return parsed.data;
   const data = { ...parsed.data };
-  if (site.budget) {
-    if (site.budget.format !== 'anav-budget-backup' || !isObj(site.budget.budget)) throw new Error('חלק התקציב בקובץ לא תקין');
-    data.budget = site.budget.budget;
-  }
-  if (site.portfolio) {
-    if (site.portfolio.format !== 'anav-portfolio-backup' || !isObj(site.portfolio.portfolio)) throw new Error('חלק ההשקעות בקובץ לא תקין');
-    data.portfolio = { ...site.portfolio.portfolio, ...(isObj(site.portfolio.market) ? { market: site.portfolio.market } : {}) };
-  }
+  if (site.budget) data.budget = budgetOf(site.budget);
+  if (site.portfolio) data.portfolio = portfolioOf(site.portfolio);
   const planner = site.extras?.planner;
   if (isObj(planner) && Array.isArray(planner.items)) data.allocation = planner;
   const growth = site.extras?.prefs?.[OLD_KEYS.growth];
@@ -93,8 +99,9 @@ export function parseBackup(text) {
 }
 
 // Restoring a file: the file's state, with the budget, portfolio and savings plan kept from here when the file has none
-// (as the old site leaves a missing part as it is).
+// (as the old site leaves a missing part as it is). A file of one part alone changes that part and nothing else.
 export function mergeRestore(current, incoming) {
+  if (!incoming.values) return { ...current, ...incoming };
   const out = { ...incoming };
   for (const k of [...PARTS, ...CHOICES]) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
   return out;

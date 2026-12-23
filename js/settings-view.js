@@ -3,6 +3,7 @@
 import { ACCENTS, TONES, accentOf } from './look.js';
 import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
+import { PRESSES } from './press.js';
 import { icon } from './icons.js';
 import { fileCounts } from './files-view.js';
 
@@ -48,6 +49,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
+    $('pressPick').innerHTML = options(Object.entries(PRESSES), s.press || 'on');
   }
   $('accentPick').addEventListener('click', e => {
     const b = e.target.closest('[data-accent-pick]');
@@ -60,7 +62,8 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   $('accentPick').addEventListener('change', e => { if (e.target.type === 'color') drawLook(); });
   $('tonesPick').addEventListener('change', e => on.look({ tones: e.target.value }));
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
-  $('lookReset').addEventListener('click', () => { on.look({ accent: undefined, tones: undefined, tilt: undefined }); drawLook(); });
+  $('pressPick').addEventListener('change', e => on.look({ press: e.target.value }));
+  $('lookReset').addEventListener('click', () => { on.look({ accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
 
   // ── Currency ──
   function drawMoney(note = '') {

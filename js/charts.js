@@ -54,6 +54,8 @@ const text = (x, y, s, o = {}) => `<text x="${(+x).toFixed(1)}" y="${(+y).toFixe
 const hline = (x1, x2, y, zero) => `<line x1="${x1}" x2="${x2}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(${zero ? '--line-strong' : '--line'})" stroke-opacity="${zero ? 1 : .55}"/>`;
 const none = t => `<p class="ch-none">${t}</p>`;
 const hebrew = s => /^[^A-Za-z\u0590-\u05FF]*[\u0590-\u05FF]/.test(s);
+/** The lines a chart is compared with, above it: each with its own dashes and its value. */
+const refLegend = (refs, unit) => (refs.length ? `<ul class="ch-legend is-refs">${refs.map((f, i) => `<li><i class="${i % 2 ? 'is-dots' : 'is-dashes'}"></i>${esc(f.label)} <b><bdi>${full(f.value, unit)}</bdi></b></li>`).join('')}</ul>` : '');
 export const legendHtml = items => `<ul class="ch-legend">${items.map(([c, t]) => `<li><i style="background:${c}"></i>${esc(t)}</li>`).join('')}</ul>`;
 // A bar with a rounded end, flat where it stands on the axis.
 function bar(x, y0, y1, w, fill, round = true) {
@@ -118,14 +120,14 @@ function axes(r, cfg, W, H, from, named) {
     g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), at.map(({ s, p }) => [s.name || '', full(p.y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
   });
   if (cfg.labels && n <= 24) r.series.forEach(s => s.points.forEach((p, i) => { if (Number.isFinite(p.y)) g += text(X(i), Y(p.y) - 6, short(p.y, unit), { size: 10, ink: '--ink-2' }); }));
-  // Drawn over the marks; each names itself, at opposite ends so that two that are close do not cover each other.
+  // Drawn over the marks. What they are and how much is written in the legend, so that nothing covers the bars.
   refs.forEach((f, i) => {
-    const y = Y(f.value), t = f.label + ' ' + short(f.value, unit), wide = t.length * 6.4 + 10, x = i % 2 ? L + 2 : W - R - wide - 2;
-    g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/><rect x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" width="${wide.toFixed(1)}" height="17" rx="4" fill="var(--surface)" stroke="var(--line)"/>${text(x + wide / 2, y + 3.5, t, { ink: '--ink-2', extra: ' direction="rtl"' })}</g>`;
+    const y = Y(f.value);
+    g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/></g>`;;
   });
   const head = named ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
   const legend = cfg.legend === false || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
-  return head + svg(W, H, g, cfg.title) + legend;
+  return head + refLegend(refs, unit) + svg(W, H, g, cfg.title) + legend;
 }
 
 // Sorted bars with their names beside them; the first and the last ten of a long list.

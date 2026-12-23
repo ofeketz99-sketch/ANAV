@@ -1,11 +1,16 @@
-// What is behind the page: a choice of quiet scenes, kept in this browser. Each is drawn here once, as plain SVG or CSS;
-// the small pictures in the settings are the same drawings. Nothing follows the pointer: movement behind the text made it
-// go soft for a moment on every hover.
-export const BACKDROPS = { aurora: 'זוהר רך', waves: 'גלי שוק', contour: 'קווי גובה', dots: 'רשת נקודות', shapes: 'צורות תלת־ממד', plain: 'נקי' };
-const KEY = 'anav.backdrop';
+// What is behind the page: a choice of quiet scenes, kept in this browser. Five are rendered and move very slowly
+// (backdrop-gl.js); the others are drawn here once, as plain SVG or CSS. The small pictures in the settings are the same
+// drawings. Nothing follows the pointer: movement behind the text made it go soft for a moment on every hover.
+import { GL_SCENES, playScene, drawSmall } from './backdrop-gl.js';
+import { motionOff } from './motion.js';
+
+export const BACKDROPS = { silk: 'קפלי משי', glass: 'זכוכית נוזלית', paper: 'שכבות נייר', ink: 'דיו במים', caustic: 'אור במים', aurora: 'זוהר רך', waves: 'גלי שוק', contour: 'קווי גובה', dots: 'רשת נקודות', shapes: 'צורות תלת־ממד', plain: 'נקי' };
+const KEY = 'anav.backdrop', MOVE_KEY = 'anav.backdrop.motion';
+const MOVES = { calm: 'איטית מאוד', off: 'בלי תנועה' };
 export function getBackdrop() {
-  try { const k = localStorage.getItem(KEY); return Object.hasOwn(BACKDROPS, k) ? k : 'aurora'; } catch (_) { return 'aurora'; }
+  try { const k = localStorage.getItem(KEY); return Object.hasOwn(BACKDROPS, k) ? k : 'silk'; } catch (_) { return 'silk'; }
 }
+const moves = () => { try { return localStorage.getItem(MOVE_KEY) !== 'off'; } catch (_) { return true; } };
 
 const W = 1600, H = 900;
 const svg = inner => `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${inner}</svg>`;
@@ -47,17 +52,24 @@ function contour() {
   }
   return svg(out);
 }
-const DRAW = { waves, contour, aurora: () => '<i></i><i></i><i></i>' };
+const DRAW = { ...Object.fromEntries(Object.keys(GL_SCENES).map(k => [k, () => '<canvas></canvas>'])), waves, contour, aurora: () => '<i></i><i></i><i></i>' };
 const drawn = {};
 const sceneOf = kind => (drawn[kind] ??= DRAW[kind]?.() ?? '');
 
-export function initBackdrop(root, picker) {
+export function initBackdrop(root, picker, movePick) {
   const scene = document.createElement('div');
+  let live = null;   // the rendered scene that is playing
   root.append(scene);
   const show = kind => {
     root.dataset.kind = kind;
     scene.className = 'scene scene-' + kind;
-    scene.innerHTML = sceneOf(kind);
+    live?.stop();
+    live = null;
+    const gl = Object.hasOwn(GL_SCENES, kind);
+    scene.innerHTML = gl ? '' : sceneOf(kind);
+    // A browser that cannot render it gets the soft glow in its place; the choice itself is kept.
+    if (gl) live = playScene(scene, kind, { still: () => motionOff() || !moves(), onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
+    movePick.closest('.set-row').hidden = !gl;
     picker.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.backdrop === kind)));
   };
   picker.innerHTML = Object.entries(BACKDROPS).map(([k, label]) =>
@@ -68,5 +80,18 @@ export function initBackdrop(root, picker) {
     try { localStorage.setItem(KEY, b.dataset.backdrop); } catch (_) { /* no storage */ }
     show(b.dataset.backdrop);
   });
+  movePick.innerHTML = Object.entries(MOVES).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
+  movePick.value = moves() ? 'calm' : 'off';
+  movePick.addEventListener('change', () => { try { localStorage.setItem(MOVE_KEY, movePick.value); } catch (_) { /* no storage */ } live?.wake(); });
+  document.addEventListener('visibilitychange', () => live?.wake());
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => live?.wake());
+  // The small rendered pictures are made when the settings first show them, and again when the main colour has changed.
+  let made = '';
+  new IntersectionObserver(([x]) => {
+    const colour = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    if (!x.isIntersecting || made === colour) return;
+    made = colour;
+    drawSmall([...picker.querySelectorAll('button')].filter(b => Object.hasOwn(GL_SCENES, b.dataset.backdrop)).map(b => [b.querySelector('canvas'), b.dataset.backdrop]));
+  }).observe(picker);
   show(getBackdrop());
 }

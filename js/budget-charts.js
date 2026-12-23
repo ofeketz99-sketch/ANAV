@@ -8,6 +8,12 @@ const DOM = Array.from({ length: 31 }, (_, i) => String(i + 1));
 export const budgetRanges = months => [['all', 'כל החודשים'], ...[3, 6, 12].filter(n => months.length > n).map(n => ['m' + n, n + ' החודשים האחרונים']), ...[...new Set(months.map(k => k.slice(0, 4)))].reverse().map(y => ['y' + y, y])];
 const within = (months, range) => { const n = /^m(\d+)$/.exec(range || ''), y = /^y(\d{4})$/.exec(range || ''); return n ? months.slice(-n[1]) : y ? months.filter(k => k.startsWith(y[1])) : months; };
 
+/** The months a choice covers, in words: from which to which, and how many there really are. */
+export function periodText(months, range = 'all') {
+  const l = within(months, range);
+  return !l.length ? 'אין חודשים בתקופה' : l.length === 1 ? B.monthName(l[0]) : `${B.monthName(l[0])} עד ${B.monthName(l.at(-1))} · ${l.length} חודשים`;
+}
+
 /** s: the budget (already of one card, if one is chosen). shown: { cur, rate }. range: a key of budgetRanges. last: the newest
  * month of the comparison between months. whole: every card is counted, so the user's ceiling for a month applies. */
 export function budgetDatasets(s, { shown = { cur: 'ILS', rate: 1 }, range = 'all', last = '', whole = true } = {}) {

@@ -1,7 +1,7 @@
 // The user's own rotation of page transitions: real chances that always add up to 100.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evenMix, readMix, setShare, toggleKind, shownShares, pickKind } from '../js/transition-mix.js';
+import { evenMix, readMix, setShare, toggleKind, shownShares, pickKind, isBig, suitable, pickSuitable } from '../js/transition-mix.js';
 const K = ['morph', 'cascade', 'flip', 'gather', 'sequence', 'pop', 'fade', 'none'], usual = K.filter(k => k !== 'none');
 const total = m => Object.values(m).reduce((a, b) => a + b, 0);
 
@@ -32,4 +32,29 @@ test('in and out of the rotation; the last one stays', () => {
 test('what was saved is read safely', () => {
   for (const bad of [null, undefined, 7, {}, { pop: -3, zzz: 5 }, { pop: 'x' }]) assert.deepEqual(readMix(bad, K, usual), evenMix(K, usual));
   assert.equal(readMix({ pop: 3, fade: 1 }, K).pop, 75);
+});
+
+// ── Pages with a big box ──
+const screen = { width: 1000, height: 800 }, rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+const small = rect(0, 0, 200, 100), big = rect(0, 100, 800, 3000);
+test('a big box, leaving or arriving, leaves only calm transitions', () => {
+  assert.deepEqual(suitable(K, [[small, small], [null, small]], screen), K);
+  for (const pair of [[big, small], [small, big], [big, null], [null, big]]) assert.deepEqual(suitable(K, [[small, small], pair], screen), ['sequence', 'fade', 'none']);
+});
+test('only what is seen of a box counts', () => {
+  assert.ok(!isBig(rect(0, 700, 1000, 5000), screen));
+  assert.ok(isBig(rect(0, -4000, 1000, 4500), screen));
+  assert.ok(!isBig(rect(-900, -900, 100, 100), screen));
+});
+test('a big box may change into one much like it', () => {
+  assert.ok(suitable(K, [[big, rect(20, 110, 850, 3100)]], screen).includes('morph'));
+  assert.ok(!suitable(K, [[big, rect(0, 100, 800, 900)]], screen).includes('morph'));
+  assert.ok(!suitable(K, [[rect(0, 0, 600, 800), rect(400, 0, 600, 800)]], screen).includes('morph'));
+});
+test('the rotation keeps its proportions among what suits, or fades', () => {
+  const fit = ['sequence', 'fade', 'none'], m = readMix({ flip: 60, sequence: 30, fade: 10 }, K), n = 1000;
+  const hits = Array.from({ length: n }, (_, i) => pickSuitable(m, fit, (i + 0.5) / n));
+  assert.equal(hits.filter(k => k === 'sequence').length, 750);
+  assert.equal(hits.filter(k => k === 'fade').length, 250);
+  assert.equal(pickSuitable(readMix({ flip: 1, pop: 1 }, K), fit, 0.5), 'fade');
 });

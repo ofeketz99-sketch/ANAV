@@ -44,8 +44,8 @@ export function autoTitle(cfg, D) {
 }
 
 /** ctx: get() the saved boards, set(boards), datasets(range), period(key) → {all, from, to}, hasData(), open: { dataset: record => … }.
- * For the budget also: root (the id of its box), ready() its first board, first (what a new chart starts from), and ranges() the periods
- * to choose from inside the bar. */
+ * For the budget also: root (the id of its box), ready() its first board, first (what a new chart starts from), ranges() the periods
+ * to choose from inside the bar, and span(key) that period in words. */
 export function createBoards(ctx) {
   const root = document.getElementById(ctx.root || 'boardsBody');
   let win = null, D = null;   // win: the window that arranges the board, while it is open
@@ -61,7 +61,7 @@ export function createBoards(ctx) {
     if (!ctx.hasData()) { root.innerHTML = '<section class="card empty-card"><h2>אין עדיין נתונים לגרפים</h2><p class="sub">הגרפים נבנים מהפעולות, מהאחזקות ומהביצועים, ויתמלאו לבד אחרי הרישום הראשון.</p></section>'; return; }
     const tool = (act, name, ic) => `<button type="button" class="icon-btn" data-bd="${act}" title="${name}" aria-label="${name}">${icon(ic)}</button>`, shown = b.widgets.filter(w => !b.off.includes(w.id));
     root.innerHTML = `<div class="board-bar">${s.boards.length > 1 ? `<select data-bd-pick aria-label="לוח">${s.boards.map(x => `<option value="${esc(x.id)}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<h2>${esc(b.name)}</h2>`}
-        ${ctx.ranges ? `<label class="period">תקופה<select data-bd-range>${ctx.ranges().map(([k, l]) => `<option value="${k}"${k === b.range ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+        ${ctx.ranges ? `<label class="period">תקופה<select data-bd-range>${ctx.ranges().map(([k, l]) => `<option value="${k}"${k === b.range ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}${ctx.span ? `<span class="span-text">${esc(ctx.span(b.range))}</span>` : ''}
         <span class="board-tools"><button type="button" class="btn-ghost" data-bd="mode">${icon('grip-vertical')} סידור הלוח</button><button type="button" class="btn-primary" data-bd="add">${icon('plus')} גרף חדש</button></span></div>
       ${shown.length ? `<div class="board">${shown.map(w => `<section class="card widget is-${w.size}" data-w="${esc(w.id)}"><header><h2>${esc(w.cfg.title || 'גרף')}</h2><span class="widget-tools">${tool('edit', 'עריכת הגרף', 'pencil')}${tool('save', 'הורדה כתמונה', 'download')}</span></header><div class="widget-body"></div></section>`).join('')}</div>` : '<section class="card empty-card"><h2>הלוח ריק</h2><p class="sub">אפשר להוסיף גרף ראשון בכפתור "גרף חדש".</p></section>'}`;
     draw(b);
@@ -187,7 +187,7 @@ export function createBoards(ctx) {
   function savePicture(w) {
     const el = root.querySelector(`[data-w="${CSS.escape(w.id)}"] svg.ch-svg`);
     if (!el) { ask('לגרף הזה אין תמונה להורדה: הוא מספר או טבלה.', { yes: 'הבנתי', no: '' }); return; }
-    const stamp = new Date().toISOString().slice(0, 10), pic = exportSvg(el, w.cfg.title || '', stamp), url = URL.createObjectURL(new Blob([pic.text], { type: 'image/svg+xml' })), img = new Image();
+    const stamp = new Date().toISOString().slice(0, 10), lines = [...el.parentElement.querySelectorAll('.is-refs li')].map(x => x.textContent), pic = exportSvg(el, [w.cfg.title || '', ...lines].join(' · '), stamp), url = URL.createObjectURL(new Blob([pic.text], { type: 'image/svg+xml' })), img = new Image();
     img.onload = () => {
       const c = document.createElement('canvas'), x = c.getContext('2d');
       c.width = pic.width * 2; c.height = pic.height * 2;

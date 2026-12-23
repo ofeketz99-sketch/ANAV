@@ -93,3 +93,11 @@ test('a whole-site file brings the growth screen too', () => {
   const data = parseBackup(JSON.stringify({ format: 'anav-site-backup', version: 1, calculators: calcPart, extras: { prefs: { 'anav.growth.v1': growth } } }));
   assert.deepEqual(data.growth, growth);
 });
+
+test('a file of one part alone brings that part and leaves everything else', () => {
+  const here = { version: 1, values: { savings: { rate: 3 } }, notes: 'הערה', budget: { months: { a: 1 } }, portfolio: { transactions: [1] } };
+  const budget = parseBackup(JSON.stringify({ format: 'anav-budget-backup', version: 1, budget: { schema: 1, months: { '2026-01': {} } } }));
+  assert.deepEqual(mergeRestore(here, budget), { ...here, budget: { schema: 1, months: { '2026-01': {} } } });
+  const ledger = parseBackup(JSON.stringify({ format: 'anav-portfolio-backup', version: 1, portfolio: { transactions: [] }, market: { fx: {} } }));
+  assert.deepEqual(mergeRestore(here, ledger), { ...here, portfolio: { transactions: [], market: { fx: {} } } });
+});

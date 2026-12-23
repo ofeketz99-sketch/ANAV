@@ -2,7 +2,7 @@
 // The new page is always applied at once; what leaves the screen is a picture of the old one, so a quick click never
 // meets a half-switched page. With reduced motion, or in a hidden tab, things simply switch.
 
-import { readMix, pickKind } from './transition-mix.js';
+import { readMix, pickSuitable, suitable } from './transition-mix.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const motionOff = () => reduced.matches || document.hidden;
@@ -29,17 +29,16 @@ const shuffle = list => {
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 };
-// Each kind comes up once before any repeats, and never the same one twice in a row.
+// Each kind comes up once before any repeats, and never the same one twice in a row. `fit`: the kinds that suit this
+// change of pages. One that does not suit waits in the bag for a page that it does.
 let bag = [], lastKind = '';
-function nextKind() {
+function nextKind(fit) {
   const chosen = getKind();
-  if (chosen === 'mix') return pickKind(getMix(), Math.random());
-  if (chosen !== 'random') return chosen;
-  if (!bag.length) {
-    bag = shuffle(Object.keys(KINDS).filter(k => MIXED.includes(k) && k !== 'none'));
-    if (bag.at(-1) === lastKind) bag.reverse();
-  }
-  return (lastKind = bag.pop());
+  if (chosen === 'mix') return pickSuitable(getMix(), fit, Math.random());
+  if (chosen !== 'random') return fit.includes(chosen) ? chosen : 'fade';
+  if (!bag.length) bag = shuffle(MIXED.filter(k => k !== 'none'));
+  const can = k => k !== 'none' && k !== lastKind && fit.includes(k), at = bag.findLastIndex(can);
+  return (lastKind = at < 0 ? shuffle(fit.filter(can))[0] : bag.splice(at, 1)[0]);
 }
 
 const ease = {
@@ -78,7 +77,7 @@ const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => play(c,
   [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
-const CONTAINERS = '#calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
+const CONTAINERS = '#homeView, #homeBody, #quizView, #quizBody, .q-cols, #trainingView, #trainingBody, .tr-grid, #calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
 const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr';
 const onScreen = r => r.bottom > 0 && r.top < innerHeight;
 const centre = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -121,11 +120,11 @@ function partsOf({ el }) {
   return [...el.querySelectorAll(PARTS)].filter(p => { const r = p.getBoundingClientRect(); return r.width && onScreen(r); }).slice(0, 26);
 }
 // The objects of a box settle one after another as it arrives. Table rows only fade and shrink: they sit in a scroller.
-function partsIn(unit, delay) {
+function partsIn(unit, delay, calm) {
   const parts = partsOf(unit), order = shuffle(parts.map((_, i) => i));
   return parts.map((p, i) => {
     const row = p.matches('tr');
-    const from = row ? { s: 0.97 } : { x: rand(-22, 22), y: rand(8, 26), s: 0.94 };
+    const from = calm ? (row ? {} : { y: 8 }) : row ? { s: 0.97 } : { x: rand(-22, 22), y: rand(8, 26), s: 0.94 };
     return fly(p, from, {}, { dur: 180, delay: delay + 20 + Math.min(80, (row ? i : order[i]) * 5), opacity: t => t * 1.8 });
   });
 }
@@ -169,9 +168,9 @@ const LEAVE = {
     }
     return 170;
   },
-  sequence(ghosts) {
+  sequence(ghosts, { calm }) {
     const step = Math.min(16, 90 / Math.max(1, ghosts.length));
-    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 90, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
+    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, calm ? { s: 0.985 } : { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 90, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
     return ghosts.length * step + 50;
   },
 };
@@ -179,7 +178,7 @@ const LEAVE = {
 const ARRIVE = {
   cascade: (u, delay) => fly(u.el, { y: -u.rect.bottom - 40, r: rand(-3, 3) }, {}, { dur: rand(220, 310), delay: delay + rand(0, 90), easing: ease.drop }),
   gather: (u, delay, { to }) => { const c = centre(u.rect); return fly(u.el, { x: to.x - c.x, y: to.y - c.y, s: 0.03, r: rand(-30, 30) }, {}, { dur: 240, delay: delay + rand(0, 50), bend: rand(-130, 130), opacity: appear }); },
-  sequence: (u, delay, { order, step }) => fly(u.el, { y: 22, s: 0.9 }, {}, { dur: 180, delay: delay + order.get(u) * step, easing: ease.back, opacity: t => t * 2 }),
+  sequence: (u, delay, { order, step, calm }) => fly(u.el, calm ? { y: 10, s: 0.985 } : { y: 22, s: 0.9 }, {}, { dur: 180, delay: delay + order.get(u) * step, easing: calm ? ease.out : ease.back, opacity: t => t * 2 }),
 };
 
 // Each new box with the old box nearest to it; `left` are old boxes nobody took.
@@ -230,11 +229,11 @@ function finish() {
 reduced.addEventListener('change', finish);
 
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
- * `replay`: the same page again, to show what the chosen transition looks like. `as`: this transition, whatever is chosen. */
+ * `replay`: the same page again, to show what the chosen transition looks like. `as`: this transition, whatever is chosen.
+ * A page with a big box, the old or the new, gets only a calm transition (`suitable` in transition-mix.js), unless `as` asks. */
 export function pageTransition(root, apply, { first = false, replay = false, as = '' } = {}) {
-  const kind = as || (first ? 'sequence' : nextKind());
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
-  if (motionOff() || kind === 'none') { finish(); apply(); toTop(); return; }
+  if (motionOff() || (as || (!first && getKind())) === 'none') { finish(); apply(); toTop(); return; }
 
   // A click while the old page is still leaving: let it finish, and only change what comes in.
   const now = performance.now();
@@ -267,12 +266,17 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     }
   }
 
+  const screen = { width: innerWidth, height: innerHeight }, { pairs, left } = pairUp(units, ghosts);
+  const fit = suitable(MIXED, [...units.map(u => [pairs.get(u)?.rect, u.rect]), ...[...left].map(g => [g.rect, null])], screen);
+  const calm = fit.length < MIXED.length, kind = as || (first ? 'sequence' : nextKind(fit));
+  if (kind === 'none') { entering.forEach(a => a.cancel()); finish(); layer.remove(); return; }
+
   const box = root.getBoundingClientRect();
   const stage = { left: box.left + 60, right: box.right - 60, top: Math.max(90, box.top), bottom: innerHeight - 60 };
   const side = x => ({ x, y: rand(stage.top + 60, stage.bottom - 60) });
   const [from, to] = shuffle([side(stage.left), side(stage.right)]);
   const step = Math.min(20, 120 / Math.max(1, units.length));
-  const scene = { box, from, to, step, order: new Map(shuffle(units).map((u, i) => [u, i])) };
+  const scene = { box, from, to, step, calm, order: new Map(shuffle(units).map((u, i) => [u, i])) };
 
   let clear = 0, end, charts = 100;
   const separate = !!ARRIVE[kind] || !!leaving;
@@ -282,7 +286,7 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
       entering.push(arrive(u, clear, scene));
-      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60)));
+      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60), calm));
     }
     end = clear + 300;
     if (arrive === ARRIVE.cascade) charts = 200;
@@ -292,7 +296,6 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     if (kind === 'morph') charts = 160;
   } else {
     // Each new box takes the place of the old box nearest to it, at its own random moment.
-    const { pairs, left } = pairUp(units, ghosts);
     const pop = kind === 'pop';
     const swapOut = (g, d) => {
       melt(g.el, { dur: pop ? 100 : 160, delay: d });

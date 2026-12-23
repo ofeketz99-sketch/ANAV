@@ -1,6 +1,7 @@
 // The live side of the position calculator: choosing a paper sets its market, its price and the dollar rate, and the entry
 // follows the market until a price is typed (`live` in the calculator's values; `fxLive` for the dollar rate). A typed number
 // is never replaced: one press on the price takes the market's again. Above the sliders: who the paper is and what it costs now.
+import { icon } from './icons.js';
 import { MarketData } from './market-data.js';
 import { PositionQuote as Q } from './position-quote.js';
 import { positionMarkets, positionModeOf, positionModeValue, positionPlan, positionPrice } from './position.js';
@@ -100,9 +101,9 @@ export function createPositionLive({ get, put, quotes, busy, draw, past = () => 
     const title = { wait: '', miss: 'לחיצה מנסה שוב', typed: 'מחיר הכניסה הוקלד ידנית ולכן לא מתעדכן. לחיצה מחזירה אותו למחיר השוק.', closed: 'המסחר סגור. מחיר הכניסה הוא המחיר האחרון, ויתעדכן כשהמסחר ייפתח.', on: 'מחיר הכניסה עוקב אחרי השוק. הקלדה של מחיר אחר עוצרת את זה.' }[state];
     const mono = esc(s.symbol.replace(/[^A-Z0-9]/g, '').slice(0, 2));
     return `<span class="paper-logo">${w?.logo ? `<img src="${w.logo}" alt="" />` : mono}</span>
-      <span class="paper-name"><b dir="ltr">${esc(s.symbol)}</b><small>${esc([w?.name, w?.exchange || positionMarkets[s.market]?.label].filter(Boolean).join(' · '))}</small></span>
-      ${q ? `<span class="paper-price"><b dir="ltr">${esc(positionPrice(q.price, sign))}</b>${day === null ? '' : `<small dir="ltr" class="${day > 0.005 ? 'is-gain' : day < -0.005 ? 'is-loss' : ''}" title="${kind(s) === 'crypto' ? 'השינוי ב־24 שעות' : 'השינוי מול הסגירה הקודמת'}">${day > 0 ? '+' : day < 0 ? '−' : ''}${Math.abs(day).toFixed(2)}%</small>`}</span>` : ''}
-      <button type="button" class="live-chip" data-live="${state}" title="${esc([title, said?.title].filter(Boolean).join(' '))}"${state === 'wait' ? ' disabled' : ''}><i class="live-dot" aria-hidden="true"></i>${esc(text)}${said && state !== 'miss' ? `<small>${esc(Q.when(q.asOf, now))}</small>` : ''}</button>`;
+      <span class="paper-name"><small dir="ltr" title="${esc([w?.name, w?.exchange].filter(Boolean).join(' · '))}">${esc(w?.name || w?.exchange || positionMarkets[s.market]?.label || '')}</small></span>
+      ${q ? `<span class="paper-price"><b dir="ltr">${esc(positionPrice(q.price, sign))}</b><small>${day === null ? '' : `<b dir="ltr" class="${day > 0.005 ? 'is-gain' : day < -0.005 ? 'is-loss' : ''}" title="${kind(s) === 'crypto' ? 'השינוי ב־24 שעות' : 'השינוי מול הסגירה הקודמת'}">${day > 0 ? '+' : day < 0 ? '−' : ''}${Math.abs(day).toFixed(2)}%</b>`}${said ? ` <span>${esc(Q.when(q.asOf, now))}</span>` : ''}</small></span>` : `<small class="paper-said">${esc(text)}</small>`}
+      <button type="button" class="icon-btn sq live-chip" data-live="${state}" title="${esc([text + '.', title, said?.title].filter(Boolean).join(' '))}" aria-label="${esc([text + '.', title].filter(Boolean).join(' '))}"${state === 'wait' ? ' disabled' : ''}>${icon('refresh-ccw')}<i class="live-dot" aria-hidden="true"></i></button>`;
   }
   function press() {
     const s = get();

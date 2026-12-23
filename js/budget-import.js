@@ -1,13 +1,15 @@
-// Ported unchanged from ANAV-OLD scripts/src/97-budget-import.js (ES module; logic not changed).
+// Ported from ANAV-OLD scripts/src/97-budget-import.js. Added here: any file format (file-reader.js), and other companies' statements
+// (card-statement.js) when the exact reader below does not know the file.
 import { BudgetEngine } from './budget-engine.js';
-import { ExcelImport } from './excel-import.js';
+import { readFile } from './file-reader.js';
+import { cardStatements } from './card-statement.js';
 
   // Reads the card company's statement (Isracard, "פירוט עסקאות") and the user's own budget workbook. No DOM.
   // The statement is checked against the total printed in it; nothing is saved here.
 export const BudgetImport=(()=>{
     const B=BudgetEngine,clean=B.clean;
     const cellsOf=sheet=>sheet.rows.map(r=>Array.from(r.cells,c=>c?.v??null));
-    async function open(buffer){return ExcelImport.readWorkbook(await ExcelImport.unzip(buffer)).sheets.map(s=>({name:s.name,rows:cellsOf(s),nums:s.rows.map(r=>r.n)}));}
+    async function open(buffer,name){return (await readFile(buffer,name)).sheets.map(s=>({name:s.name,rows:cellsOf(s),nums:s.rows.map(r=>r.n)}));}
     function date(v){
       if(typeof v==='number'&&v>20000&&v<80000)return new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5).toISOString().slice(0,10);
       const m=clean(v).match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);if(!m)return null;
@@ -42,7 +44,8 @@ export const BudgetImport=(()=>{
           const get=h=>col[h]===undefined?null:raw[col[h]];
           const amount=num(get('סכום חיוב')??get('סכום עסקה'));
           if(amount===null){out.problems.push(at+': סכום לא מזוהה');return;}
-          const cur=clean(get('מטבע חיוב')||'₪');
+          // A pending charge has only the sum of the purchase, in the purchase's own currency.
+          const cur=clean(get('מטבע חיוב')||(get('סכום חיוב')===null?get('מטבע עסקה'):'')||'₪');
           if(cur!=='₪'){out.problems.push(at+': חיוב ב־'+cur+' לא נכלל');return;}
           const ex=String(get('פירוט נוסף')??'').split(/[\r\n]+/).map(clean).filter(Boolean).join(' · '),inst=ex.match(/תשלום (\d+) מתוך (\d+)/);
           out.sections[sec].push({date:d,name:clean(get('שם בית עסק')),cents:B.cents(amount),orig:num(get('סכום עסקה')),origCur:clean(get('מטבע עסקה')),voucher:clean(get("מס' שובר")),
@@ -95,14 +98,19 @@ export const BudgetImport=(()=>{
       return out.rows?out:null;
     }
     // What a set of files holds. Several downloads of one month and card: only the newest counts.
-    function plan(files,state){
-      const statements=[];let hist=null;const bad=[];
+    function plan(files,state,kept){
+      const statements=[],maps=[];let hist=null;const bad=[];
       for(const f of files){
         if(f.error){bad.push({file:f.name,message:f.error});continue;}
         try{
-          const s=statement(f.sheets);
+          let s=null,why=null;try{s=statement(f.sheets);}catch(e){why=e;}
           if(s)statements.push({file:f.name,s,pending:false,skip:''});
-          else{const h=history(f.sheets,state);if(h)hist=h;else bad.push({file:f.name,message:'לא זוהה כפירוט עסקאות של ישראכרט או כאקסל "פיננסים"'});}
+          else{const h=history(f.sheets,state);if(h)hist=h;else{
+            const g=cardStatements(f.sheets,f.name,kept);
+            for(const x of g.list)statements.push({file:f.name,s:x,pending:false,skip:''});
+            for(const m of g.maps)if(!maps.some(x=>x.t.form===m.t.form))maps.push(m);
+            if(!g.list.length&&!g.maps.length)throw why||Error('לא נמצאה בקובץ טבלה של חיובים');
+          }}
         }catch(e){bad.push({file:f.name,message:e.message||'לא ניתן לקרוא'});}
       }
       const key=p=>p.s.period+'|'+p.s.card;
@@ -112,7 +120,7 @@ export const BudgetImport=(()=>{
         if(statements.slice(i+1).some(x=>key(x)===key(p)))p.skip='יש קובץ חדש יותר לחודש הזה';
         else if(cur?.asOf&&p.s.asOf&&p.s.asOf<cur.asOf)p.skip='כבר נקלט קובץ חדש יותר';
       });
-      return {statements,history:hist,bad};
+      return {statements,history:hist,bad,maps};
     }
     return {open,date,num,statement,history,canon,plan};
   })();

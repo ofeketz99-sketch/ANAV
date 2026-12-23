@@ -20,7 +20,7 @@ export function importList(store) {
   const before = Object.keys(months).sort().reverse().flatMap(month => Object.keys(months[month].cards || {})
     .filter(card => !seen.has(month + '|' + card)).map(card => ({ month, card, n: countOf(month, card) })));
   const trades = all.filter(x => x.kind === 'trades'), logged = trades.reduce((sum, x) => sum + (x.transactions || 0), 0);
-  const fromExcel = (store?.portfolio?.transactions || []).filter(t => t.source === 'excel').length;
+  const fromExcel = (store?.portfolio?.transactions || []).filter(t => t.source === 'excel' || t.source === 'broker').length;
   return { charges, before, trades, tradesBefore: Math.max(0, fromExcel - logged), restores: all.filter(x => x.kind === 'restore') };
 }
 // After a restore: the file's own list, and from here only what tells of parts the file did not replace.

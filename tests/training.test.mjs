@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../js/training.js';
+import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
+import { PAPERS } from '../js/training-papers.js';
+import { niceTicks, spread, tradeChart, INDICATORS } from '../js/trade-chart.js';
+import { closedGroups } from '../js/menu-groups.js';
+import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
+
+const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} ≠ ${b}`);
+// Quiet made-up days: a price that moves by `step` a day, with a range of 1 to each side.
+const START = Date.parse('2015-01-01T00:00:00Z'), dateAt = i => new Date(START + i * 864e5).toISOString().slice(0, 10);
+const made = (n, step = 0, base = 100) => Array.from({ length: n }, (_, i) => { const c = base + i * step, o = c - step; return [dateAt(i), o, Math.max(o, c) + 1, Math.min(o, c) - 1, c]; });
+const long = { side: 1, entry: 100, stop: 95, target: 110 }, bar = (o, h, l, c, i = 0) => [dateAt(i), o, h, l, c];
+
+test('indicators: averages, RSI, Stoch RSI, MACD and ATR', () => {
+  assert.deepEqual(sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
+  assert.deepEqual(ema([2, 4, 6, 8], 3), [null, null, 4, 6]);
+  assert.deepEqual(ema([null, 2, 4], 2), [null, null, 3]);
+  // The textbook example of Wilder's RSI.
+  const v = [44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42, 45.84, 46.08, 45.89, 46.03, 45.61, 46.28, 46.28, 46.00, 46.03];
+  near(rsi(v)[14], 70.46, 0.1); near(rsi(v)[15], 66.25, 0.1); assert.equal(rsi(v)[13], null);
+  assert.equal(rsi(Array(20).fill(5)).at(-1), 50);
+  const wave = Array.from({ length: 120 }, (_, i) => 100 + 10 * Math.sin(i / 5)), st = stochRsi(wave);
+  assert.ok(st.k.filter(x => x !== null).every(x => x >= -1e-9 && x <= 100 + 1e-9)); assert.equal(st.k.findIndex(x => x !== null), 14 + 13 + 2);
+  const m = macd(wave); assert.equal(m.line.findIndex(x => x !== null), 25); assert.equal(m.signal.findIndex(x => x !== null), 33); near(m.hist.at(-1), m.line.at(-1) - m.signal.at(-1));
+  near(atr(made(40)).at(-1), 2);
+});
+test('an indicator never looks at days that were not shown yet', () => {
+  const wave = Array.from({ length: 200 }, (_, i) => 100 + 10 * Math.sin(i / 7) + i / 9), cut = wave.slice(0, 150);
+  for (const f of [v => sma(v, 20), v => ema(v, 21), rsi, v => stochRsi(v).d, v => macd(v).signal]) assert.deepEqual(f(wave).slice(0, 150), f(cut));
+});
+test('the papers: known symbols, once each', () => {
+  assert.ok(PAPERS.length > 100);
+  assert.equal(new Set(PAPERS.map(p => p.symbol)).size, PAPERS.length);
+  assert.ok(PAPERS.every(p => /^[A-Z.]{1,5}$/.test(p.symbol) && p.name && /^\d+$/.test(p.cik) && p.since > 1950));
+});
+test('a chart is drawn from a random stretch, leaves out recent papers, and ends before today', () => {
+  for (const r of [0, 0.5, 0.9999]) {
+    const d = T.draw(PAPERS, '2026-12-23', [PAPERS[0].symbol], () => r);
+    assert.notEqual(d.paper.symbol, PAPERS[0].symbol);
+    assert.ok(d.from >= '2003-01-01' && d.to < '2026-12-23' && d.from < d.to);
+  }
+  const list = made(700, 0.01);
+  for (const r of [0, 0.4, 0.9999]) { const at = T.pickDay(list, () => r); assert.ok(at >= T.BEFORE - 1 && list.length - 1 - at >= T.AFTER); assert.ok(T.frame(list, list[at][0])); }
+  assert.equal(T.pickDay(made(300)), -1);
+  assert.equal(T.pickDay(made(700).map((b, i) => (i > 420 ? b.map((x, k) => (k ? x * 3 : x)) : b)), () => 0), -1, 'a broken price is not used');
+});
+test('the price of the decision day is always 100', () => {
+  const f = T.frame(made(700, 0.5, 40), dateAt(500));
+  near(f.bars[f.at][4], 100); assert.equal(f.bars[f.at][0], dateAt(500)); assert.equal(f.bars.length, T.BEFORE + T.AFTER);
+  const p = T.firstPlan(f); assert.equal(T.planError(p), ''); near(T.ratioOf(p), 2, 0.02);
+  assert.equal(T.planError(T.firstPlan(f, -1)), '');
+});
+test('a plan has to make sense for its side', () => {
+  assert.match(T.planError({ ...long, stop: 101 }), /מתחת/); assert.match(T.planError({ ...long, side: -1 }), /מעל/); assert.match(T.planError({ ...long, target: NaN }), /צריך/); assert.match(T.planError({ ...long, target: 99 }), /מעל/);
+});
+test('the stop, the target, and a day that touches both', () => {
+  assert.equal(T.play(long, [bar(100, 104, 98, 103), bar(103, 111, 102, 108)]).kind, 'target');
+  const t = T.play(long, [bar(100, 104, 98, 103), bar(103, 111, 102, 108)]); assert.equal(t.r, 2); assert.equal(t.at, 1); assert.equal(t.worst, -0.4);
+  const s = T.play(long, [bar(100, 101, 94, 96)]); assert.equal(s.kind, 'stop'); assert.equal(s.r, -1);
+  assert.equal(T.play(long, [bar(100, 112, 94, 111)]).kind, 'stop');
+});
+test('a price that opens past the stop or the target is paid at the opening', () => {
+  const s = T.play(long, [bar(100, 101, 99, 100), bar(90, 92, 88, 91)]); assert.equal(s.exit, 90); assert.equal(s.r, -2);
+  const t = T.play(long, [bar(100, 101, 99, 100), bar(115, 116, 112, 113)]); assert.equal(t.exit, 115); assert.equal(t.r, 3);
+});
+test('the market entry is bought at the next opening, and the risk stays as planned', () => {
+  const o = T.play(long, [bar(102, 111, 101, 110)]); assert.equal(o.fill, 102); near(o.r, 1.6);
+  assert.equal(T.play(long, [bar(94, 99, 93, 98)]).kind, 'void'); assert.equal(T.play(long, [bar(111, 112, 109, 110)]).kind, 'void');
+});
+test('an order away from the price waits, and is dropped after ten days', () => {
+  const wait = { ...long, entry: 98, stop: 95, target: 104 };
+  const o = T.play(wait, [bar(100, 101, 99, 100), bar(100, 105, 97, 99), bar(99, 105, 98, 104)]);
+  assert.equal(o.start, 1); assert.equal(o.fill, 98); assert.equal(o.at, 2, 'the high of the buying day came at an unknown hour, so it is not a target');
+  assert.equal(T.play(wait, Array(20).fill(bar(100, 101, 99, 100))).kind, 'unfilled');
+  const up = { ...long, entry: 103 }; assert.equal(T.play(up, [bar(100, 104, 99, 103.5), bar(103, 111, 102, 110)]).fill, 103);
+});
+test('a short is the mirror of a long', () => {
+  const short = { side: -1, entry: 100, stop: 105, target: 90 };
+  assert.equal(T.play(short, [bar(100, 102, 89, 91)]).r, 2); assert.equal(T.play(short, [bar(100, 106, 99, 104)]).r, -1);
+  assert.equal(T.play(short, [bar(100, 102, 96, 97), bar(97, 98, 95, 96)], 1).kind, 'left');
+});
+test('time runs out at the last close, and leaving early counts the close of that day', () => {
+  const flat = Array(60).fill(bar(100, 103, 98, 101)); assert.equal(T.play(long, flat).kind, 'time'); near(T.play(long, flat).r, 0.2);
+  const l = T.play(long, flat, 4); assert.equal(l.kind, 'left'); assert.equal(l.at, 4);
+});
+
+// A quiet chart, and the same one with a jump of 20% on the fifth day after the decision.
+const quiet = made(T.BEFORE + T.AFTER), leap = quiet.map((b, i) => (i >= T.BEFORE + 4 ? [b[0], ...b.slice(1).map(x => x * 1.2)] : b)), day = dateAt(T.BEFORE - 1), plan = { side: 1, entry: 100, stop: 96, target: 108 };
+const round = (f, p, act) => ({ act, ...p, out: T.play(p, f.bars.slice(f.at + 1)) });
+test('a rise that came from one jump is bad luck and not a mistake', () => {
+  const f = T.frame(leap, day), r = round(f, plan, 'pass');
+  assert.ok(r.out.r >= 1);
+  assert.deepEqual(T.jumps(f).map(j => j.i), [4]);
+  const w = T.judge(f, r, null, []);
+  assert.equal(w.verdict, 'luck'); assert.equal(w.jump.move, 20); assert.equal(w.cause, 'unknown'); assert.equal(w.market, null);
+});
+test('a steady rise was there to be seen; a pass on a loss was right', () => {
+  const rise = made(T.BEFORE + T.AFTER, 0.35, 60), f = T.frame(rise, day), p = { side: 1, entry: 100, stop: 97, target: 105 }, w = T.judge(f, round(f, p, 'pass'));
+  assert.ok(['missed', 'unclear'].includes(w.verdict)); assert.equal(w.jump, undefined);
+  const g = T.frame(made(T.BEFORE + T.AFTER, -0.1, 200), day); assert.equal(T.judge(g, round(g, plan, 'pass')).verdict, 'right');
+  const small = T.frame(quiet, day); assert.equal(T.judge(small, round(small, { ...plan, entry: 99.5, stop: 95 }, 'pass')).verdict, 'small');
+});
+test('what stood behind a jump: the whole market, a report of the company, or nothing known', () => {
+  const j = { date: '2025-04-09', move: 12 }, spy = new Map([['2025-04-09', 9.5], ['2024-05-02', 0.2]]);
+  assert.equal(T.causeOf(j, spy, []).cause, 'market'); assert.match(T.causeOf(j, spy, []).text, /מכסים/);
+  const k = { date: '2024-05-02', move: 12 }, why = e => T.causeOf(k, spy, e);
+  assert.equal(why([{ date: '2024-05-01', after: true, items: ['2.02', '9.01'] }]).text, 'פרסום תוצאות כספיות');
+  assert.equal(why([{ date: '2024-05-02', after: true, items: ['2.02'] }]).cause, 'unknown', 'results after the close did not move the day before');
+  assert.equal(why([{ date: '2024-05-06', after: false, items: ['1.01'] }]).text, 'חתימה על הסכם מהותי');
+  assert.equal(why([{ date: '2024-05-02', after: false, items: ['5.07'] }]).cause, 'unknown');
+  assert.equal(why(null).cause, 'unknown');
+  assert.equal(T.causeOf({ date: '2024-05-06', move: 9 }, null, [{ date: '2024-05-03', after: true, items: ['8.01'] }]).cause, 'company', 'after Friday\'s close comes Monday');
+});
+test('a taken trade that a jump decided is marked', () => {
+  const f = T.frame(leap, day), up = T.judge(f, round(f, plan, 'enter')); assert.equal(typeof up.luck, 'boolean'); assert.equal(up.verdict, undefined);
+  const short = { side: -1, entry: 100, stop: 104, target: 98.8 }, shorted = round(f, short, 'enter'); assert.ok(shorted.out.r !== 0);
+});
+const saved = (o = {}) => ({ id: 'a', at: '2026-12-23T10:00:00.000Z', symbol: 'AAPL', date: '2015-05-05', act: 'enter', side: 1, entry: 100, stop: 95, target: 110, tags: ['מגמה'], out: { kind: 'target', r: 2, at: 3 }, ...o });
+test('statistics count each kind of decision, and luck stays out of the score', () => {
+  const list = [saved(), saved({ out: { kind: 'stop', r: -1, at: 1 }, why: { luck: true } }), saved({ out: { kind: 'unfilled', r: 0, at: 9 } }), ...['right', 'luck', 'missed', 'small', 'unclear'].map(v => saved({ act: 'pass', why: { verdict: v } })), saved({ act: 'pass', why: { verdict: 'missed' }, mine: 'luck' })];
+  const s = T.stats(list);
+  assert.equal(s.entered, 2); assert.equal(s.idle, 1); assert.equal(s.passed, 6); assert.equal(s.total, 1); assert.equal(s.winRate, 0.5); assert.equal(s.badLuck, 1);
+  assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
+  assert.equal(s.decided, 5); assert.equal(s.score, 40); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
+  assert.equal(T.stats([]).score, null);
+});
+test('practice and tests are kept apart, and an open test shows nothing', () => {
+  const s = T.readTraining({ rounds: [saved(), saved({ id: 'b', test: 't1', size: 5 }), saved({ id: 'c', test: 't2', size: 5 }), { id: 'x' }, saved({ symbol: '<b>' })], test: { id: 't2', size: 5, at: 'x', open: { symbol: 'AAPL', date: 'bad' } }, prefs: { days: 7, show: ['rsi', 3] } });
+  assert.equal(s.rounds.length, 3); assert.deepEqual(T.practiceOf(s).map(r => r.id), ['a']); assert.deepEqual(T.testsOf(s).map(t => t.id), ['t1']);
+  assert.equal(s.test.open, null); assert.equal(s.prefs.days, null); assert.deepEqual(s.prefs.show, ['rsi']);
+  assert.deepEqual(T.readTraining(null).rounds, []);
+});
+test('the chart draws every indicator, and hides the dates until the end', () => {
+  const f = T.frame(made(700, 0.02), dateAt(500)), o = { bars: f.bars.slice(0, f.at + 1), first: f.at - 119, slots: 180, width: 800, height: 600, plan: long, show: INDICATORS.map(i => i[0]), cut: f.at, from: f.at + 1, to: f.at + 60, edit: true, label: 'x' };
+  const { svg } = tradeChart(o);
+  assert.ok(!/NaN|undefined|Infinity/.test(svg)); assert.ok(!/\d\d\/\d\d\/\d\d/.test(svg)); assert.match(svg, /data-line="stop"/);
+  assert.match(tradeChart({ ...o, dates: true, edit: false }).svg, /\d\d\/\d\d\/\d\d/);
+  assert.deepEqual(niceTicks(0, 10, 5), [0, 2, 4, 6, 8, 10]);
+  const y = spread([10, 12, 100], 20, 0, 200); assert.ok(y[1] - y[0] >= 19.9 && y[2] === 100);
+});
+test('the menu remembers which groups were closed', () => {
+  assert.deepEqual(closedGroups('{"closed":["השקעות",4]}'), ['השקעות']); assert.deepEqual(closedGroups('nope'), []); assert.deepEqual(closedGroups(null), []);
+});
+test('the reports of a company, in New York time, with the older files when they are needed', async () => {
+  resetEventsCache();
+  const recent = { form: ['8-K', '4', '8-K'], filingDate: ['2024-05-01', '2024-04-02', '2024-01-10'], acceptanceDateTime: ['2024-05-01T20:05:00.000Z', '', '2024-01-10T13:00:00.000Z'], items: ['2.02,9.01', '', '1.01'] };
+  assert.deepEqual(normalizeFilings(recent), [{ date: '2024-05-01', after: true, items: ['2.02', '9.01'] }, { date: '2024-01-10', after: false, items: ['1.01'] }]);
+  const asked = [], fetchFn = async u => { asked.push(String(u)); return new Response(JSON.stringify(/submissions-001/.test(u) ? { form: ['8-K'], filingDate: ['2010-03-03'], acceptanceDateTime: ['2010-03-03T13:00:00.000Z'], items: ['8.01'] } : { filings: { recent, files: [{ name: 'CIK0000320193-submissions-001.json', filingFrom: '2009-01-01', filingTo: '2015-01-01' }, { name: '../x.json', filingFrom: '2009-01-01', filingTo: '2015-01-01' }] } })); };
+  const get = async q => (await handle(new Request('https://x.test/api/market?' + q), {}, fetchFn));
+  assert.equal((await (await get('events=320193&start=2024-04-01&end=2024-06-01')).json()).events.length, 1); assert.equal(asked.length, 1);
+  assert.deepEqual((await (await get('events=320193&start=2010-01-01&end=2010-06-01')).json()).events.map(e => e.date), ['2010-03-03']); assert.equal(asked.length, 2);
+  assert.equal((await get('events=abc&start=2010-01-01&end=2010-06-01')).status, 400);
+});

@@ -21,8 +21,9 @@ export function withPrice(s, price, fresh) {
 export const dayChange = q => (q?.price > 0 && q.previousClose > 0 ? 100 * (q.price / q.previousClose - 1) : null);
 
 /** get: the calculator's values · put(values): saves and draws them, with no undo step · quotes: the portfolio's market
+ *  past(id, bars): the paper's last days came
  *  busy: a slider or a line is being moved, or a number typed · draw: the head has something new to show */
-export function createPositionLive({ get, put, quotes, busy, draw }) {
+export function createPositionLive({ get, put, quotes, busy, draw, past = () => {} }) {
   let paper = '', status = 'idle', quote = null, fx = null, fresh = false, tried = 0, running = 0;
   const who = new Map();   // "AAPL|US" → { name, exchange, logo } or null while asked
   const idOf = s => (s.symbol ? s.symbol + '|' + s.market : '');
@@ -41,6 +42,19 @@ export function createPositionLive({ get, put, quotes, busy, draw }) {
     who.set(id, { name: String(body?.name || ''), exchange: String(body?.exchange || ''), logo });
     if (!body) setTimeout(() => who.delete(id), RETRY);
     if (idOf(get()) === id) draw();
+  }
+  // The last days of the paper, for the chart. Once for each paper; without them the chart shows the plan alone.
+  const asked = new Set();
+  async function days(s) {
+    const id = idOf(s);
+    if (asked.has(id)) return;
+    asked.add(id);
+    const iso = t => new Date(t).toISOString().slice(0, 10);
+    try {
+      const r = await MarketData.fetchHistory(s.symbol, s.market, iso(Date.now() - 100 * 864e5), iso(Date.now()), {});
+      if (r.bars.length > 5 && idOf(get()) === id) past(id, r.bars);
+      else if (!r.bars.length || idOf(get()) !== id) asked.delete(id);
+    } catch (_) { setTimeout(() => asked.delete(id), RETRY); }
   }
   // The number goes into the calculator only while it is the market's to set.
   function apply() {
@@ -71,6 +85,7 @@ export function createPositionLive({ get, put, quotes, busy, draw }) {
     if (id !== paper) { paper = id; quote = null; fresh = true; status = id ? 'loading' : 'idle'; running++; force = false; tried = 0; }
     if (!id) return;
     identify(s);
+    days(s);
     const due = force || MarketData.needsRefresh(quote, kind(s), Date.now(), s.market);
     if (due && (force || status === 'ok' || Date.now() - tried >= RETRY)) load(force); else if (quote && status === 'ok') apply();
   }

@@ -7,6 +7,7 @@ import { BudgetEngine as B } from './budget-engine.js';
 import { MarketData } from './market-data.js';
 import { timeChart, drawResult, full, dayLabel } from './charts.js';
 import { icon } from './icons.js';
+import { arrange, layoutOf, placed } from './home-layout.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const SPY_KEY = 'anav.home.v1';
@@ -62,16 +63,25 @@ export function createHome(ctx) {
   }
   const bars = (months, list) => ({ xs: months, grain: 'month', kind: 'date', units: ['ILS'], count: months.length, series: list.map(([name, ys]) => ({ name, group: list.length > 1 ? name : '', unit: 'ILS', axis: 0, points: ys.map(y => ({ y, ids: [] })) })) });
 
+  // One chart at a time, chosen by its tab.
+  const CHARTS = { value: ['שווי התיק', 'שווי התיק מול מה שהופקד', '#portfolio/performance'], months: ['חודשים', 'חודש אחר חודש', '#budgets/months'], due: ['תשלומים', 'תשלומים שכבר התחייבת להם', '#budgets/fixed'] };
+  const chartNow = () => (Object.hasOwn(CHARTS, ctx.ui().chart || '') ? ctx.ui().chart : 'value');
+  function chartCard({ bud: b, inv: i }) {
+    const k = chartNow(), [, title, hash] = CHARTS[k], plot = `<div data-plot="${k}"></div>`;
+    const tabs = `<span class="inv-chips" role="group" aria-label="איזה גרף">${Object.entries(CHARTS).map(([id, [name]]) => `<button type="button" class="inv-chip" data-chart="${id}" aria-pressed="${id === k}">${name}</button>`).join('')}</span>`;
+    const body = k === 'value' ? (i?.series.length > 1 ? plot : none(i ? 'אין מספיק ערכים בתקופה שנבחרה.' : 'הגרף יופיע אחרי שיהיו שני ערכים של התיק.'))
+      : k === 'months' ? (b ? plot : none('אין עדיין חיובים.')) : b?.due.months.length ? `<p class="sub">סך הכול <b>${ils(b.due.total)}</b></p>${plot}` : none(b ? 'אין תשלומים פתוחים.' : 'אין עדיין חיובים.');
+    return card('', title, hash, tabs, body);
+  }
+
   function render() {
     data = collect();
-    const { bud: b, inv: i } = data, focus = document.activeElement?.dataset?.period;
-    root.innerHTML = investCard(data) + budgetCard(data) + todoCard(data)
-      + card('is-wide', 'שווי התיק מול מה שהופקד', '#portfolio/performance', '', i?.series.length > 1 ? '<div data-plot="value"></div>' : none(i ? 'אין מספיק ערכים בתקופה שנבחרה.' : 'הגרף יופיע אחרי שיהיו שני ערכים של התיק.'))
-      + moversCard(data) + changesCard(data)
-      + card('', 'חודש אחר חודש', '#budgets/months', '', b ? '<div data-plot="months"></div>' : none('אין עדיין חיובים.'))
-      + card('', 'תשלומים שכבר התחייבת להם', '#budgets/fixed', b?.due.total ? `<b>${ils(b.due.total)}</b>` : '', b?.due.months.length ? '<div data-plot="due"></div>' : none(b ? 'אין תשלומים פתוחים.' : 'אין עדיין חיובים.'));
+    const { bud: b, inv: i } = data, held = document.activeElement?.dataset, focus = held?.period ? `[data-period="${held.period}"]` : held?.chart ? `[data-chart="${held.chart}"]` : '';
+    const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, list = placed(layoutOf(ctx.ui()));
+    root.innerHTML = list.map(({ id, wide }) => draws[id]().replace(/home-card( is-wide)? ?/, wide ? 'home-card is-wide ' : 'home-card ')).join('')
+      || '<section class="card empty-card is-wide"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-arrange>סידור הדף</button></section>';
     draw();
-    if (focus) root.querySelector(`[data-period="${focus}"]`)?.focus({ preventScroll: true });
+    if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
     loadIndex(i);
   }
   function draw() {
@@ -98,10 +108,12 @@ export function createHome(ctx) {
     } catch (_) { /* not shown */ }
   }
   function press(e) {
-    const t = e.target.closest('[data-period], [data-todo], [data-go], [data-charges], [data-backup]');
+    const t = e.target.closest('[data-period], [data-chart], [data-arrange], [data-todo], [data-go], [data-charges], [data-backup]');
     if (!t) return;
     const d = t.dataset;
     if (d.period) { ctx.setUi({ period: d.period }); render(); }
+    else if (d.chart) { ctx.setUi({ chart: d.chart }); render(); }
+    else if (d.arrange !== undefined) openArrange();
     else if (d.backup !== undefined) { ctx.saveBackup(); render(); }
     else if (d.charges) budget.charges(...d.charges.split('|'));
     else if (d.go === 'import') ctx.importCharges();
@@ -113,6 +125,8 @@ export function createHome(ctx) {
       else ctx.go(`#${g.area === 'budget' ? 'budgets' : 'portfolio'}/${g.view}`);
     }
   }
+  const openArrange = () => arrange({ get: () => ctx.ui(), set: patch => { ctx.setUi(patch); render(); } });
+  document.getElementById('homeArrange').addEventListener('click', openArrange);
   root.addEventListener('click', press);
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-charges]')) { e.preventDefault(); press(e); } });
   let timer = 0;

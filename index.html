@@ -47,12 +47,19 @@
   <div class="shell">
     <main class="main" id="main">
       <section id="homeView" aria-labelledby="homeTitle" hidden>
-        <div class="page-head"><p class="eyebrow">בית</p><h1 id="homeTitle">מבט כללי</h1><p class="sub">ההשקעות, החיובים ומה שמחכה לטיפול. לחיצה על כותרת פותחת את המסך המלא.</p></div>
+        <div class="page-head"><p class="eyebrow">בית</p><h1 id="homeTitle">מבט כללי</h1><p class="sub">ההשקעות, החיובים ומה שמחכה לטיפול. לחיצה על כותרת פותחת את המסך המלא.</p><button type="button" class="btn-ghost" id="homeArrange"><i data-icon="sliders-horizontal"></i> סידור הדף</button></div>
         <div class="home" id="homeBody"></div>
       </section>
       <section id="quizView" aria-labelledby="quizTitle" hidden>
         <div class="page-head"><p class="eyebrow">תוכן</p><h1 id="quizTitle">הציון הפיננסי המנטלי</h1><p class="sub">שאלון על הרגלים, חוסן, תכנון וידע, כ־15 דקות. כל תשובה נשמרת, ואפשר לעצור ולהמשיך. התשובות נשארות בדפדפן הזה.</p></div>
         <div class="port-stack" id="quizBody"></div>
+      </section>
+      <section id="trainingView" aria-labelledby="trainingTitle" hidden>
+        <div class="page-head"><p class="eyebrow">תוכן</p><h1 id="trainingTitle">בחינת פוזיציה</h1><p class="sub">גרף אמיתי של מניה שלא תדע את שמה ולא את התאריך. מחליטים אם להיכנס או לוותר, ורואים מה קרה אחר כך.</p></div>
+        <nav class="area-tabs" id="trainTabs" role="tablist" aria-label="בחינת פוזיציה">
+          <button type="button" role="tab" data-train="practice">אימון</button><button type="button" role="tab" data-train="test">בחינה</button><button type="button" role="tab" data-train="stats">סטטיסטיקה</button><button type="button" role="tab" data-train="log">יומן</button>
+        </nav>
+        <div class="port-stack" id="trainingBody"></div>
       </section>
       <div id="calcView">
       <div class="page-head">
@@ -153,7 +160,7 @@
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
             <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
-            <input type="file" id="budFile" accept=".xlsx" multiple hidden />
+            <input type="file" id="budFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
             <button type="button" class="btn-ghost" id="budExcel">ייצוא ל־Excel</button>
             <button type="button" class="btn-ghost" id="budBackup">גיבוי התקציב</button>
             <button type="button" class="btn-ghost" id="budRestore">שחזור התקציב</button>
@@ -165,6 +172,7 @@
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
           <div id="budImport" data-fold hidden>
+            <div id="budMaps"></div>
             <ul id="budImportList"></ul>
             <div class="import-actions">
               <button type="button" id="budConfirm" class="btn-ghost" disabled>ייבוא</button>
@@ -298,8 +306,8 @@
         </nav>
 
         <section class="card import-card" id="importPanel" data-fold aria-labelledby="importTitle" hidden>
-          <div class="float-head"><h2 id="importTitle">ייבוא מאקסל: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
-          <p class="sub">כל גיליון מזוהה לפי הכותרות שלו. שורה שכבר יובאה לא תיובא שוב. שום דבר לא נשמר לפני האישור.</p>
+          <div class="float-head"><h2 id="importTitle">ייבוא קבצים: תצוגה מקדימה</h2><button type="button" class="icon-btn" id="importCancel" aria-label="ביטול הייבוא"><i data-icon="x"></i></button></div>
+          <p class="sub">אפשר לבחור כמה קבצים יחד: תנועות מהברוקר, או האקסל שלך. הקבצים נקראים בדפדפן ולא נשלחים לשום מקום. שורה שכבר יובאה לא תיובא שוב. שום דבר לא נשמר לפני האישור.</p>
           <div id="importSheets"></div>
           <div class="import-actions"><button type="button" id="importConfirm" class="btn-ghost"><i data-icon="check"></i> ייבוא</button> <span class="note" id="importStatus" role="status"></span></div>
         </section>
@@ -380,6 +388,9 @@
 
     <aside class="sidebar" id="sidebar" aria-label="ניווט">
       <nav class="tree">
+        <div class="tree-head"><b>תפריט</b>
+          <button type="button" class="icon-btn mini" id="treeOpen" aria-label="פתיחת כל הקבוצות" title="פתיחת כל הקבוצות"><i data-icon="chevrons-up-down"></i></button>
+          <button type="button" class="icon-btn mini" id="treeClose" aria-label="סגירת כל הקבוצות" title="סגירת כל הקבוצות"><i data-icon="chevrons-down-up"></i></button></div>
         <details class="tree-group" open>
           <summary><span>מחשבונים</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul data-area="calc">
@@ -419,6 +430,7 @@
           <summary><span>תוכן</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
             <li><a class="tree-item" href="#quiz" data-view="quiz"><i class="ico" data-icon="check"></i>הציון הפיננסי המנטלי</a></li>
+            <li><a class="tree-item" href="#training" data-view="training"><i class="ico" data-icon="candles"></i>בחינת פוזיציה</a></li>
           </ul>
         </details>
       </nav>
@@ -498,10 +510,10 @@
             <li><button type="button" class="tree-item tree-btn" id="portExcelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא תיק ההשקעות ל-Excel</button></li>
             <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
             <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico" data-icon="upload"></i>שחזור מגיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא מאקסל</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא להשקעות (ברוקר או אקסל)</button></li>
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json" hidden />
-          <input type="file" id="importFile" accept=".xlsx" hidden />
+          <input type="file" id="importFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
           <div class="set-row"><label for="startPick">מסך פתיחה</label><select id="startPick"></select></div>
           </div>
           <div data-settings-page="files" id="filesPage" hidden></div>

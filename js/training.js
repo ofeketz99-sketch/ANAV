@@ -1,0 +1,223 @@
+// Position training: real daily candles of an unnamed company, cut at an unnamed day. The user plans a position or passes,
+// and what followed is played. Here are the rules only: which chart, what became of the plan, whether a jump that nobody
+// could see decided it, and the statistics. No page, no network and no storage.
+import { closes, sma, rsi, stochRsi, macd, atr } from './indicators.js';
+
+export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
+const ORDER_DAYS = 10;                       // how long an order away from the price waits
+const LIMIT = 1000;                          // rounds kept
+const round = (v, d = 2) => Number(v.toFixed(d));
+const DAY = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
+export const shiftDay = (d, n) => iso(Date.parse(d + 'T00:00:00Z') + n * DAY);
+
+// ── Which chart ──
+/** A company and a random stretch of its history: { paper, from, to }. recent: symbols to leave out. */
+export function draw(papers, today, recent = [], random = Math.random) {
+  const free = papers.filter(p => !recent.includes(p.symbol)), paper = (free.length ? free : papers)[Math.floor(random() * (free.length || papers.length))];
+  // The first year of a paper is left out, and so are the years before 2003, whose prices are less reliable.
+  const first = Date.parse(Math.max(2003, paper.since + 1) + '-01-01T00:00:00Z'), last = Date.parse(today + 'T00:00:00Z') - 1000 * DAY;
+  const from = first + Math.floor(random() * Math.max(1, (last - first) / DAY)) * DAY;
+  return { paper, from: iso(from), to: iso(Math.min(from + 1000 * DAY, Date.parse(today + 'T00:00:00Z') - DAY)) };
+}
+/** The day to decide on, as an index in the bars, or -1 when this stretch cannot serve. */
+export function pickDay(bars, random = Math.random) {
+  const room = bars.length - AFTER - BEFORE;
+  if (room < 1) return -1;
+  for (let n = 0; n < 8; n++) {
+    const at = BEFORE - 1 + Math.floor(random() * room), part = bars.slice(at - BEFORE + 1, at + AFTER + 1);
+    // A day that moves by more than half is nearly always a broken price, not a real day.
+    if (part.every((b, i) => i === 0 || Math.abs(b[4] / part[i - 1][4] - 1) < 0.5) && part.some(b => b[2] > b[3])) return at;
+  }
+  return -1;
+}
+/** The chart around a day, with its close as 100: { bars, at } (at: the index of the decision day). null when days are missing. */
+export function frame(bars, date) {
+  const i = bars.findIndex(b => b[0] === date);
+  if (i < BEFORE - 1 || bars.length - 1 - i < AFTER) return null;
+  const k = 100 / bars[i][4];
+  return { bars: bars.slice(i - BEFORE + 1, i + AFTER + 1).map(b => [b[0], ...b.slice(1).map(v => v * k)]), at: BEFORE - 1 };
+}
+/** The dates to ask for when a round is opened again. */
+export const rangeOf = date => ({ from: shiftDay(date, -Math.ceil(BEFORE * 1.5) - 10), to: shiftDay(date, Math.ceil(AFTER * 1.5) + 10) });
+
+// ── The plan ──
+export function firstPlan(f, side = 1) {
+  const a = atr(f.bars.slice(0, f.at + 1)).at(-1) || 2, risk = Math.min(30, Math.max(0.5, 2 * a));
+  return { side, entry: 100, stop: round(100 - side * risk), target: round(100 + side * 2 * risk) };
+}
+export const planError = p => {
+  if (![p.entry, p.stop, p.target].every(v => Number.isFinite(v) && v > 0)) return 'צריך מחיר כניסה, סטופ ויעד.';
+  if ((p.entry - p.stop) * p.side <= 0) return p.side > 0 ? 'בלונג הסטופ צריך להיות מתחת לכניסה.' : 'בשורט הסטופ צריך להיות מעל הכניסה.';
+  if ((p.target - p.entry) * p.side <= 0) return p.side > 0 ? 'בלונג היעד צריך להיות מעל הכניסה.' : 'בשורט היעד צריך להיות מתחת לכניסה.';
+  return '';
+};
+export const ratioOf = p => Math.abs(p.target - p.entry) / Math.abs(p.entry - p.stop);
+
+// What became of the plan. An entry at the last close is bought at the next opening; any other price is an order that waits.
+// R counts from the price really paid, against the risk that was planned. A day that touches both the stop and the target
+// counts as a stop, because daily prices do not say which came first.
+// days: bars after the decision. leave: index of a day at whose close the user left.
+export function play(plan, days, leave = Infinity) {
+  const { side, entry, stop, target } = plan, risk = Math.abs(entry - stop), atMarket = Math.abs(entry - 100) < 0.005;
+  let fill = null, start = -1, best = 0, worst = 0;
+  const r = price => (price - fill) * side / risk;
+  const end = (kind, at, price) => ({ kind, start, at, fill: fill === null ? null : round(fill, 4), exit: price === null ? null : round(price, 4), r: fill === null ? 0 : round(r(price), 3), best: round(best, 3), worst: round(worst, 3) });
+  for (let i = 0; i < days.length; i++) {
+    const [, open, high, low, close] = days[i];
+    let from = open, opened = false, inside = false;   // inside: bought during the day, so what the day did before is unknown
+    if (fill === null) {
+      if (atMarket) fill = open;
+      else {
+        const above = entry > (i ? days[i - 1][4] : 100);
+        if (above ? open >= entry : open <= entry) fill = open;
+        else if (above ? high >= entry : low <= entry) { fill = entry; from = entry; inside = true; }
+        else if (i + 1 >= ORDER_DAYS) return end('unfilled', i, null);
+        else continue;
+      }
+      if ((fill - stop) * side <= 0 || (target - fill) * side <= 0) { fill = null; return end('void', i, null); }
+      start = i;
+      opened = true;
+    }
+    if (!opened && (from - stop) * side <= 0) { worst = Math.min(worst, r(from)); return end('stop', i, from); }
+    if (!opened && (from - target) * side >= 0) { best = Math.max(best, r(from)); return end('target', i, from); }
+    const against = side > 0 ? low : high, along = inside ? close : side > 0 ? high : low;
+    if ((against - stop) * side <= 0) { worst = Math.min(worst, r(stop)); return end('stop', i, stop); }
+    worst = Math.min(worst, r(against));
+    if ((along - target) * side >= 0) { best = Math.max(best, r(target)); return end('target', i, target); }
+    best = Math.max(best, r(along));
+    if (i >= leave) return end('left', i, close);
+  }
+  return fill === null ? end('unfilled', days.length - 1, null) : end('time', days.length - 1, days.at(-1)[4]);
+}
+
+// ── Could it be seen? ──
+/** Days that moved from close to close by far more than this paper usually does: [{ i, date, move (%), size (in usual days) }]. */
+export function jumps(f, until = AFTER) {
+  const usual = (atr(f.bars.slice(0, f.at + 1)).at(-1) || 2) / 100, out = [];
+  for (let i = 0; i <= Math.min(until, AFTER - 1); i++) {
+    const b = f.bars[f.at + 1 + i], move = b[4] / f.bars[f.at + i][4] - 1;
+    if (Math.abs(move) >= 2.5 * usual && Math.abs(move) >= 0.03) out.push({ i, date: b[0], move: round(move * 100, 1), size: round(Math.abs(move) / usual, 1) });
+  }
+  return out;
+}
+// The same days without the given ones: what comes after a removed day continues from the price before it.
+export function without(f, list) {
+  let k = 1;
+  const out = [];
+  for (let i = 0; i < AFTER; i++) {
+    const b = f.bars[f.at + 1 + i];
+    if (list.includes(i)) k *= f.bars[f.at + i][4] / b[4];
+    else out.push([b[0], ...b.slice(1).map(v => v * k)]);
+  }
+  return out;
+}
+// What the chart said on the day of the decision, for the side of the plan: [text, supports].
+export function signs(f, side) {
+  const bars = f.bars.slice(0, f.at + 1), v = closes(bars), last = v.at(-1), s20 = sma(v, 20).at(-1), s50 = sma(v, 50).at(-1), s200 = sma(v, 200).at(-1);
+  const x = rsi(v).at(-1), h = macd(v).hist, st = stochRsi(v), up = side > 0, is = b => (up ? b : !b);
+  return [
+    [last > s50 ? 'המחיר מעל ממוצע 50' : 'המחיר מתחת לממוצע 50', is(last > s50)],
+    [s20 > s50 ? 'ממוצע 20 מעל ממוצע 50' : 'ממוצע 20 מתחת לממוצע 50', is(s20 > s50)],
+    [last > s200 ? 'המחיר מעל ממוצע 200' : 'המחיר מתחת לממוצע 200', is(last > s200)],
+    [`RSI ${Math.round(x)}`, up ? x >= 45 && x <= 70 : x >= 30 && x <= 55],
+    [h.at(-1) > h.at(-2) ? 'המומנטום ב־MACD מתחזק' : 'המומנטום ב־MACD נחלש', is(h.at(-1) > h.at(-2))],
+    [st.k.at(-1) > st.d.at(-1) ? 'Stoch RSI פונה למעלה' : 'Stoch RSI פונה למטה', is(st.k.at(-1) > st.d.at(-1))],
+  ];
+}
+// Days on which the whole market moved because of something in the news. Only days that are widely agreed on.
+export const WORLD = {
+  '2008-09-15': 'קריסת ליהמן ברדרס', '2008-09-29': 'הקונגרס דחה את תוכנית החילוץ של הבנקים', '2008-10-13': 'תוכניות חילוץ לבנקים בארה״ב ובאירופה',
+  '2010-05-10': 'תוכנית החילוץ האירופית', '2011-08-08': 'הורדת דירוג האשראי של ארה״ב', '2015-08-24': 'ירידות חדות בסין', '2016-06-24': 'משאל הברקזיט',
+  '2016-11-09': 'בחירת טראמפ לנשיא', '2020-02-24': 'התפשטות הקורונה מחוץ לסין', '2020-03-09': 'קורונה ומלחמת מחירי הנפט', '2020-03-12': 'קורונה: הכרזת מגפה והגבלות טיסה',
+  '2020-03-13': 'הכרזת מצב חירום ותמריצים בארה״ב', '2020-03-16': 'קורונה: סגרים והורדת ריבית חירום', '2020-03-24': 'ציפייה לחבילת התמריצים בארה״ב', '2020-11-09': 'תוצאות החיסון של פייזר',
+  '2022-02-24': 'הפלישה הרוסית לאוקראינה', '2022-11-10': 'אינפלציה נמוכה מהצפוי בארה״ב', '2024-08-05': 'ירידות חדות ביפן', '2024-11-06': 'בחירת טראמפ לנשיא',
+  '2025-04-03': 'הכרזת המכסים של טראמפ', '2025-04-04': 'מכסים: תגובת סין', '2025-04-09': 'השהיית המכסים',
+};
+// The sections of a company's report to the SEC (form 8-K) that can move a price, most telling first.
+const ITEMS = { '1.01': 'חתימה על הסכם מהותי', '2.01': 'השלמת רכישה או מכירה', '1.03': 'הליך חדלות פירעון', '2.02': 'פרסום תוצאות כספיות', '1.02': 'סיום הסכם מהותי', '5.01': 'שינוי שליטה', '4.02': 'תיקון דוחות קודמים', '2.05': 'תוכנית צמצום', '2.06': 'מחיקת ערך', '3.01': 'אזהרת מחיקה מהמסחר', '5.02': 'שינוי בהנהלה', '8.01': 'הודעת החברה', '7.01': 'הודעת החברה למשקיעים' };
+const LATE = ['1.01', '1.02', '1.03', '2.01', '5.01', '5.02'];   // sections that companies announce first and file within four days
+export const itemText = items => { const k = Object.keys(ITEMS).find(x => (items || []).includes(x)); return k ? ITEMS[k] : ''; };
+
+/** Why a day jumped: { cause: 'market' | 'company' | 'unknown', text, filed }.
+ *  spy: Map date → move of the S&P 500 in %, or null · events: the company's reports, or null when they could not be read. */
+export function causeOf(jump, spy, events) {
+  const m = spy?.get(jump.date), together = m !== undefined && Math.sign(m) === Math.sign(jump.move);
+  if (together && (Math.abs(m) >= 2 || WORLD[jump.date] && Math.abs(m) >= 1)) return { cause: 'market', text: (WORLD[jump.date] ? WORLD[jump.date] + '. ' : '') + `כל השוק זז באותו יום (S&P 500 ${m > 0 ? '+' : '−'}${Math.abs(m).toFixed(1)}%)` };
+  // A report reaches the price on its own day, or the next one when it came after the close.
+  const near = (events || []).map(e => ({ ...e, text: itemText(e.items), gap: (Date.parse(e.date) - Date.parse(jump.date)) / DAY }))
+    .filter(e => {
+      const late = e.items.some(x => LATE.includes(x)) ? 4 : 0, monday = new Date(jump.date + 'T00:00:00Z').getUTCDay() === 1;
+      return e.text && (e.after ? e.gap === -1 || monday && e.gap >= -3 && e.gap < 0 || late && e.gap >= 0 && e.gap <= late : e.gap >= 0 && e.gap <= late);
+    })
+    .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Object.keys(ITEMS).findIndex(k => a.items.includes(k)) - Object.keys(ITEMS).findIndex(k => b.items.includes(k)));
+  if (near.length) return { cause: 'company', text: near[0].text, filed: near[0].date };
+  return { cause: 'unknown', text: events ? 'לא נמצאה הודעה של החברה סביב היום הזה' : 'הדיווחים של החברה לא נטענו' };
+}
+
+export const VERDICTS = {
+  right: 'צדקת שוויתרת', small: 'לא היה כאן הרבה', luck: 'מהלך שלא היה אפשר לדעת', missed: 'פספסת משהו בטרייד', unclear: 'מהלך בלי סימנים ברורים',
+};
+/** The judgement of a round. For a pass: what the plan on the chart would have done, and whether a rise was one to be seen.
+ *  For a position: whether the result turned on a jump. { verdict, luck, jump, cause, text, filed, signs, market } */
+export function judge(f, r, spy = null, events = null) {
+  const days = f.bars.slice(f.at + 1), out = r.out, list = jumps(f, out.at), side = r.side;
+  const sum = (from, to) => { let m = 1; for (const b of f.bars.slice(from, to + 1)) m *= 1 + (spy.get(b[0]) || 0) / 100; return round((m - 1) * 100, 1); };
+  const market = spy ? sum(f.at + 1, f.at + 1 + out.at) : null, said = signs(f, side), base = { market, signs: said.map(([t, ok]) => [t, ok ? 1 : 0]) };
+  // The jumps that pushed the way the result went, and the same plan without them.
+  const won = out.r > 0, pushed = list.filter(j => Math.sign(j.move) === side * (won ? 1 : -1)), top = pushed.toSorted((a, b) => b.size - a.size)[0];
+  const calm = pushed.length ? play({ ...r }, without(f, pushed.map(j => j.i))) : out;
+  const shown = top ? { jump: top, ...causeOf(top, spy, events) } : {};
+  if (r.act === 'enter') return { ...base, ...shown, luck: !!top && (won ? calm.r <= 0 : out.r < 0 && calm.r >= 0) };
+  if (out.r <= 0) return { ...base, verdict: 'right' };
+  if (out.r < 1) return { ...base, verdict: 'small' };
+  if (top && calm.r < 1) return { ...base, ...shown, verdict: 'luck', luck: true };
+  return { ...base, verdict: said.filter(x => x[1]).length >= 4 ? 'missed' : 'unclear' };
+}
+export const verdictOf = r => r.mine || r.why?.verdict || null;
+
+// ── Statistics ──
+export const isRight = r => {
+  if (r.act === 'enter') return ['unfilled', 'void'].includes(r.out.kind) ? null : r.out.r > 0;
+  const v = verdictOf(r);
+  return v === 'right' ? true : v === 'missed' || v === 'unclear' ? false : null;   // a small move or bad luck says nothing about the decision
+};
+const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+export function stats(rounds) {
+  const inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), out = rounds.filter(r => r.act === 'pass'), rs = inn.map(r => r.out.r), wins = rs.filter(x => x > 0), losses = rs.filter(x => x <= 0);
+  const decided = rounds.map(isRight).filter(x => x !== null), count = k => out.filter(r => verdictOf(r) === k).length;
+  let run = 0;
+  const curve = inn.map(r => round(run += r.out.r, 2));
+  const by = new Map();
+  for (const r of inn) for (const t of r.tags || []) { if (!by.has(t)) by.set(t, []); by.get(t).push(r.out.r); }
+  return {
+    n: rounds.length, entered: inn.length, passed: out.length, idle: rounds.length - inn.length - out.length,
+    total: round(rs.reduce((a, b) => a + b, 0), 2), avg: mean(rs), winRate: inn.length ? wins.length / inn.length : null, avgWin: mean(wins), avgLoss: mean(losses),
+    score: decided.length ? Math.round(100 * decided.filter(Boolean).length / decided.length) : null, decided: decided.length,
+    pass: { right: count('right'), small: count('small'), luck: count('luck'), missed: count('missed'), unclear: count('unclear') },
+    badLuck: inn.filter(r => r.why?.luck && r.out.r < 0).length, goodLuck: inn.filter(r => r.why?.luck && r.out.r > 0).length, curve,
+    sides: [1, -1].map(s => { const l = inn.filter(r => r.side === s).map(r => r.out.r); return { side: s, n: l.length, avg: mean(l) }; }),
+    tags: [...by].map(([tag, l]) => ({ tag, n: l.length, avg: mean(l), win: l.filter(x => x > 0).length / l.length })).sort((a, b) => b.n - a.n || b.avg - a.avg),
+  };
+}
+
+// ── The saved part ──
+const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+const DATE = /^\d{4}-\d{2}-\d{2}$/, SYMBOL = /^[A-Z0-9.\-]{1,12}$/;
+const goodOpen = o => (obj(o) && SYMBOL.test(o.symbol) && DATE.test(o.date) ? { symbol: o.symbol, date: o.date } : null);
+export function readTraining(v) {
+  const o = obj(v) || {}, p = obj(o.prefs) || {};
+  const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
+    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite)).slice(-LIMIT);
+  const t = obj(o.test);
+  return {
+    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1 },
+    open: goodOpen(o.open), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: goodOpen(t.open) } : null,
+  };
+}
+/** The rounds of practice; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
+export const practiceOf = s => s.rounds.filter(r => !r.test);
+export function testsOf(s) {
+  const by = new Map();
+  for (const r of s.rounds) if (r.test && r.test !== s.test?.id) { if (!by.has(r.test)) by.set(r.test, []); by.get(r.test).push(r); }
+  return [...by].map(([id, rounds]) => ({ id, at: rounds.at(-1).at, size: rounds[0].size || rounds.length, rounds, stats: stats(rounds) })).reverse();
+}

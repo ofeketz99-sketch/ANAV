@@ -235,19 +235,22 @@ export const ExcelImport=(()=>{
     }
     // Same day: deposits, then buys, then sales (the 2025 sheet lists a trade's sale row first).
     const RANK={deposit:0,withdrawal:0,fx:1,buy:2,sell:3};
+    // A broker's own list (broker-activity.js) already is in the order things happened, so its rows keep it within the day.
     function merge(state,result){
       const take=sh=>sh.include!==false;
-      const tx=[],snaps=[],quotes={};let fx=null;
+      const tx=[],snaps=[],quotes={},place=new Map();let fx=null;
       for(const sh of result.sheets){
         if(!sh.kind||!take(sh))continue;
         for(const row of sh.rows){
           if(row.status!=='new'||!row.record)continue;
-          if(sh.kind==='trades'||sh.kind==='cashflows')tx.push(row.record);
+          if(sh.kind==='activity'){place.set(row.record,1+row.order/1e6);tx.push(row.record);}
+          else if(sh.kind==='trades'||sh.kind==='cashflows')tx.push(row.record);
           else if(sh.kind==='equity')snaps.push(row.record);
           else if(row.record.fx)fx=row.record.rate;else quotes[row.record.symbol]=row.record.price;
         }
       }
-      tx.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(RANK[a.type]??5)-(RANK[b.type]??5));
+      const rank=t=>place.get(t)??RANK[t.type]??5;
+      tx.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:rank(a)-rank(b));
       const instruments={...state.instruments};
       for(const t of tx)if(t.symbol&&!instruments[t.symbol]&&result.instruments[t.symbol])instruments[t.symbol]=result.instruments[t.symbol];
       return {state:{...state,instruments,transactions:[...state.transactions,...tx],snapshots:[...state.snapshots,...snaps]},quotes,fx,counts:{transactions:tx.length,snapshots:snaps.length,prices:Object.keys(quotes).length+(fx?1:0)}};

@@ -129,3 +129,16 @@ test('forecast by category: today plus what usually still comes after this day',
   assert.equal(b.catForecast[id],(150+300)*100,'150 so far, and 300 usually comes after the 10th');
   assert.deepEqual(plain(H.budget(month(s,'2026-10',[],{asOf:'2026-11-11'}),'2026-11-20').catForecast),{},'nothing for a whole month');
 });
+
+test('the cards of the home: a saved order is cleaned, and no hole is left beside a half card',async()=>{
+  const {CARDS,layoutOf,placed,moved}=await import('../js/home-layout.js'),ids=CARDS.map(c=>c[0]);
+  assert.deepEqual(layoutOf(undefined),{order:ids,off:[]});
+  assert.deepEqual(layoutOf({order:['chart','x','chart','invest'],off:['todo','y']}).off,['todo']);
+  const l=layoutOf({order:['chart','x','chart','invest']});assert.equal(l.order.length,ids.length);assert.equal(l.order[0],'chart');
+  const show=(order,off=[])=>placed({order,off}).map(c=>c.id+(c.wide?'!':'')).join(' ');
+  assert.equal(show(ids),'invest budget todo! chart! movers changes');
+  assert.equal(show(ids,['budget']),'invest! todo! chart! movers changes');
+  assert.equal(show(moved(ids,'changes','todo')),'invest budget changes! todo! chart! movers!');
+  assert.equal(show(ids,ids),'');
+  assert.deepEqual(moved(ids,'invest','changes').at(-1),'invest');
+});

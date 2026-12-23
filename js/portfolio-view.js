@@ -6,6 +6,9 @@ import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
 import { MarketData } from './market-data.js';
 import { ExcelImport } from './excel-import.js';
+import { readFile } from './file-reader.js';
+import { planTrades, learnedFrom } from './trade-import.js';
+import { mapForm, bindMaps } from './map-columns.js';
 import { portfolioXlsx } from './portfolio-export.js';
 import { signOf } from './money.js';
 import { attachTicker } from './ticker.js';
@@ -370,17 +373,20 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   function renderTrades(r) {
     const money = (v, cur) => (v === null || v === undefined ? DASH : cur === 'USD' ? usd(v) : ils(v));
     $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
-      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button></td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
+      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
       <td class="num">${t.days}</td><td class="num">${money(t.net, t.currency)}</td><td class="num">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
       || '<tr><td colspan="8" class="note">עדיין אין עסקאות. כל קנייה ומכירה שתרשום כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 
+  const fmt4 = v => Number(Number(v).toFixed(4));
+  // A security in Tel Aviv may be kept by its number, which says nothing without its name.
+  const named = symbol => { const n = /^\d+$/.test(symbol) && raw().instruments?.[symbol]?.name; return n ? ' ' + esc(n) : ''; };
   function ledgerRows(list) {
     return list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map(t => {
       const detail = t.type === 'buy' || t.type === 'sell'
-        ? `${esc(t.symbol)} · ${t.qty} × ${t.price}`
-        : t.type === 'fx' ? `${t.from} ${t.amount} · שער ${t.rate}` : `${t.currency} ${t.amount}${t.symbol ? ' · ' + esc(t.symbol) : ''}`;
-      return `<tr><td>${t.date}</td><td>${TYPE_LABEL[t.type] || t.type}</td><td>${detail}${t.note ? ' · ' + esc(t.note) : ''}</td>
+        ? `${esc(t.symbol)}${named(t.symbol)} · ${t.qty} × ${fmt4(t.price)}`
+        : t.type === 'fx' ? `${t.from} ${t.amount} · שער ${fmt4(t.rate)}` : `${t.currency} ${Math.abs(t.amount)}${t.symbol ? ' · ' + esc(t.symbol) : ''}`;
+      return `<tr><td>${t.date}</td><td>${t.type === 'fee' && t.amount < 0 ? 'החזר' : TYPE_LABEL[t.type] || t.type}</td><td>${detail}${t.note ? ' · ' + esc(t.note) : ''}</td>
         <td><button type="button" class="subtle" data-tx-delete="${t.id}">מחק</button></td></tr>`;
     }).join('');
   }
@@ -499,20 +505,35 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
 
 
-  // ── Excel import (ייבוא מאקסל): preview first, nothing is saved until the user confirms ──
-  let pending = null;   // { result } while a preview is open
-  const STATUS_TEXT = { new: 'חדש', dup: 'כפול', error: 'שגיאה', conflict: 'התנגשות', skip: 'לא ייובא' };
-  async function importFile(file) {
-    try {
-      const files = await ExcelImport.unzip(await file.arrayBuffer());
-      const workbook = ExcelImport.readWorkbook(files);
-      pending = { name: file.name, result: ExcelImport.plan(portfolio(), workbook, marketOf()) };
-      $('importPanel').hidden = false;
-      renderImport();
-      $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
-    } catch (err) {
-      tell('לא ניתן לייבא: ' + err.message);
-    }
+  // ── Import of files (the user's workbook, or a broker's list of movements): preview first, nothing is saved until the user confirms ──
+  let pending = null;   // { files, result, maps, answers, forced } while a preview is open
+  const STATUS_TEXT = { new: 'חדש', dup: 'כפול', error: 'שגיאה', conflict: 'התנגשות', skip: 'לא ייובא', need: 'חסר סימול' };
+  const HOW = { typed: 'נבחר כאן', file: 'כתוב בקובץ', learned: 'מייבוא קודם', log: 'לפי הלוג שלך', name: 'לפי השם', number: 'מספר הנייר', none: 'צריך להשלים' };
+  async function importFiles(list) {
+    const files = await Promise.all(list.map(async f => {
+      try { return { name: f.name, sheets: (await readFile(await f.arrayBuffer(), f.name)).sheets }; }
+      catch (err) { return { name: f.name, error: err.message || 'לא ניתן לקרוא' }; }
+    }));
+    if (files.every(f => f.error)) { tell('לא ניתן לייבא: ' + files.map(f => f.error).join(' · ')); return; }
+    pending = { files, maps: getStore().importMaps || {}, answers: {}, forced: new Set() };
+    replan();
+    $('importPanel').hidden = false;
+    $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  // The whole reading is done again after every answer, so a row is never left with a status from before it.
+  function replan() {
+    const { files, maps, answers, forced, result: was } = pending, off = new Set((was?.sheets || []).filter(s => s.include === false).map(s => s.file + '|' + s.name));
+    pending.result = planTrades(portfolio(), files, marketOf(), { maps, answers, forced, learned: raw().securityIds });
+    if (off.size) { for (const s of pending.result.sheets) if (off.has(s.file + '|' + s.name)) s.include = false; ExcelImport.revalidate(portfolio(), pending.result); }
+    renderImport();
+  }
+  // Each security of a broker's file with the ticker it was given. What is missing or taken from the name comes first.
+  function securitiesForm(list) {
+    if (!list.length) return '';
+    const rank = { none: 0, name: 1, number: 2 }, rows = list.toSorted((a, b) => (rank[a.how] ?? 3) - (rank[b.how] ?? 3)), open = list.filter(s => !s.symbol).length, shown = $('importSheets').querySelector('.import-names')?.open ?? !!open;
+    return `<details class="import-sheet import-names"${shown ? ' open' : ''}><summary><h3>סימולים של ${list.length} ניירות${open ? ` · <b class="is-loss">${open} חסרים</b>` : ''}</h3></summary>
+      <p class="sub">הברוקר רושם שמות ולא סימולים. כדאי לעבור על אלה שזוהו לפי השם. נייר בתל אביב נרשם לפי המספר שלו, ומחיר חי יגיע רק אם ייכתב כאן הסימול.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>שם בקובץ</th><th>מאיפה</th><th>פעולות</th></tr></thead><tbody>${rows.map(s => `<tr><td><input dir="ltr" size="9" data-security="${esc(s.key)}" value="${esc(s.symbol)}" aria-label="סימול של ${esc(s.name)}" /></td><td>${esc(s.name)}${s.number ? `<small class="cell-note">${esc(s.number)}</small>` : ''}</td><td>${HOW[s.how]}</td><td>${s.count}</td></tr>`).join('')}</tbody></table></div></details>`;
   }
   function renderImport() {
     if (!pending) return;
@@ -521,39 +542,55 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       const c = ExcelImport.counts(sh);
       const include = sh.kind ? `<label class="import-include"><input type="checkbox" data-sheet="${i}" ${sh.include === false ? '' : 'checked'} /> לייבא את הגיליון</label>` : '';
       const summary = sh.kind
-        ? `${sh.label}: ${c.new || 0} חדשות · ${c.dup || 0} כפולות · ${c.error || 0} שגיאות · ${c.conflict || 0} התנגשויות`
+        ? `${sh.label}${sh.span ? ` (${sh.span.map(d => d.split('-').reverse().join('/')).join(' עד ')})` : ''}: ${c.new || 0} חדשות${c.need ? ` · <b class="is-loss">${c.need} מחכות לסימול</b>` : ''}${c.skip ? ` · ${c.skip} לא ייובאו` : ''} · ${c.dup || 0} כפולות · ${c.error || 0} שגיאות · ${c.conflict || 0} התנגשויות`
         : 'לא זוהה כגיליון נתונים';
       const notes = (sh.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
-      const rows = (sh.rows || []).slice(0, 60).map(r => `<tr><td>${r.row}</td><td>${esc(STATUS_TEXT[r.status] || r.status)}</td><td>${esc(r.message || r.note || '')}</td></tr>`).join('');
+      // What needs a look comes first; within each kind the order of the file is kept.
+      const first = r => (r.status === 'error' || r.status === 'conflict' || r.choice ? 0 : r.status === 'need' ? 1 : r.note ? 2 : r.status === 'new' ? 3 : 4);
+      const rows = (sh.kind === 'activity' ? sh.rows.toSorted((a, b) => first(a) - first(b)) : sh.rows || []).slice(0, 60).map(r => `<tr><td>${r.row}</td><td>${esc(STATUS_TEXT[r.status] || r.status)}</td><td>${esc([r.what, r.message, r.note].filter(Boolean).join(' · '))}${r.choice ? ` <label class="check"><input type="checkbox" data-force="${esc(r.choice)}"${pending.forced.has(r.choice) ? ' checked' : ''} /> לייבא בכל זאת</label>` : ''}</td></tr>`).join('');
       const more = (sh.rows || []).length > 60 ? `<p class="note">מוצגות 60 שורות מתוך ${sh.rows.length}.</p>` : '';
-      return `<div class="import-sheet"><h3>${esc(sh.name)}</h3><p class="sub">${summary}</p>${include}${notes ? `<ul class="note-list">${notes}</ul>` : ''}
+      return `<div class="import-sheet"><h3>${esc(sh.kind === 'activity' || !sh.file || sh.file === sh.name ? sh.name : sh.file + ' · ' + sh.name)}</h3><p class="sub">${summary}</p>${include}${notes ? `<ul class="note-list">${notes}</ul>` : ''}
         ${sh.kind ? `<div class="table-wrap"><table class="table"><thead><tr><th>שורה</th><th>מצב</th><th>פרטים</th></tr></thead><tbody>${rows || '<tr><td colspan="3">אין שורות.</td></tr>'}</tbody></table></div>${more}` : ''}</div>`;
     }).join('');
-    $('importSheets').innerHTML = html || '<p class="note">לא נמצאו גיליונות.</p>';
+    const bad = result.bad.map(b => `<p class="note">${esc(b.file)}: ${esc(b.message)}</p>`).join('');
+    const lacking = result.sheets.some(sh => sh.kind === 'activity' && sh.rows.some(r => r.oversell)) ? '<p class="note">יש מכירות בלי קנייה לפניהן. כנראה שהקנייה הייתה לפני התקופה שבקובץ. ביטול, ובחירה של כל הקבצים יחד כולל התקופה הקודמת, יפתרו את זה.</p>' : '';
+    $('importSheets').innerHTML = bad + lacking + mapForm('activity', result.maps) + securitiesForm(result.securities) + html || '<p class="note">לא נמצאו גיליונות.</p>';
     const writable = result.sheets.some(sh => sh.kind && sh.include !== false && (sh.rows || []).some(r => r.status === 'new' && r.record));
     $('importConfirm').disabled = !writable;
     $('importStatus').textContent = writable ? '' : 'אין שורות חדשות לייבוא.';
   }
   function confirmImport() {
     if (!pending) return;
-    const { result, name } = pending;
+    const { result, files, maps } = pending, brokers = result.sheets.some(sh => sh.kind === 'activity' && sh.include !== false);
     const merged = ExcelImport.merge(portfolio(), result);
     const today = E.todayIso();
     const prices = { ...(raw().prices || {}) };
     for (const [sym, price] of Object.entries(merged.quotes)) prices[sym] = { price, asOf: today };
     const fx = { ...(raw().fx || {}) };
     if (merged.fx) fx.USDILS = { rate: merged.fx, asOf: today };
-    save({ ...raw(), transactions: merged.state.transactions, snapshots: merged.state.snapshots, instruments: merged.state.instruments, prices, fx });
+    save({ ...raw(), transactions: merged.state.transactions, snapshots: merged.state.snapshots, instruments: merged.state.instruments, prices, fx, ...(brokers ? { securityIds: learnedFrom(result, raw().securityIds) } : {}) });
+    if (Object.keys(maps).length) { setStore({ ...getStore(), importMaps: maps }); persist(); }
     const c = merged.counts;
-    onImport([{ kind: 'trades', name, ...c }]);
+    // Each file with what came from it.
+    onImport(files.filter(f => !f.error).map(f => {
+      const of = result.sheets.filter(sh => sh.file === f.name || (sh.kind === 'activity' && sh.name === f.name)), m = ExcelImport.merge(E.defaults(), { sheets: of, instruments: {} });
+      return { kind: 'trades', name: f.name, ...m.counts };
+    }).filter(x => x.transactions || x.snapshots || x.prices));
     pending = null;
     $('importPanel').hidden = true;
     $('importSheets').innerHTML = '';
     render();
-    $('saveStatus').textContent = `יובאו ${c.transactions} פעולות, ${c.snapshots} שווים ו-${c.prices} מחירים מהאקסל.`;
+    $('saveStatus').textContent = `יובאו ${c.transactions} פעולות, ${c.snapshots} שווים ו-${c.prices} מחירים.`;
   }
   function cancelImport() { pending = null; $('importPanel').hidden = true; $('importSheets').innerHTML = ''; }
   function onSheetToggle(e) {
+    const { security, force } = e.target.dataset;
+    if (pending && security !== undefined) { pending.answers[security] = E.cleanSymbol(e.target.value);
+      // The list is drawn again once the focus has moved on, and the focus returns to where it went.
+      setTimeout(() => { if (!pending) return; const at = document.activeElement?.dataset?.security; replan(); if (at) $('importSheets').querySelector(`[data-security="${CSS.escape(at)}"]`)?.focus(); });
+      return;
+    }
+    if (pending && force !== undefined) { e.target.checked ? pending.forced.add(force) : pending.forced.delete(force); replan(); return; }
     const i = Number(e.target.dataset.sheet);
     if (!pending || !Number.isInteger(i) || !pending.result.sheets[i]) return;
     pending.result.sheets[i].include = e.target.checked;
@@ -583,6 +620,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('importConfirm').addEventListener('click', confirmImport);
     $('importCancel').addEventListener('click', cancelImport);
     $('importSheets').addEventListener('change', onSheetToggle);
+    bindMaps($('importSheets'), 'activity', () => pending.result.maps, (form, col) => { pending.maps = { ...pending.maps, [form]: col }; replan(); });
     // Opening the screen refreshes what is stale (the layer decides by age, so this is cheap when nothing is due).
     refreshPrices(false);
     $('snapAdd').addEventListener('click', addSnapshot);
@@ -623,5 +661,5 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFile, exportXlsx, setView, view: () => view };
+  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, exportXlsx, setView, view: () => view };
 }

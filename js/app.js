@@ -9,6 +9,7 @@ import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
 import { KINDS, getKind, setKind, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
+import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { initBackdrop } from './backdrop.js';
 import { createPortfolioView } from './portfolio-view.js';
@@ -17,13 +18,14 @@ import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, modeSwitch, positionNote, CHART_H, priceRange, holdPrices, lineValue } from './position-view.js';
+import { positionIn, positionSetup, modeSwitch, positionNote, setBars, CHART_H, priceRange, holdPrices, lineValue } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
 import { signOf, convert, currencyOf, CURRENCIES, SHEET_MONEY } from './money.js';
 import { applyLook, ordered } from './look.js';
 import { LINKABLE, GIVES, screenOf, linksOf, canFeed, takersOf } from './links.js';
+import { createTraining } from './training-view.js';
 import { createSettings } from './settings-view.js';
 import { addImports, restoredImports } from './imports.js';
 import { createPalette } from './palette.js';
@@ -120,6 +122,7 @@ applyOrder();
 applyLook(store.settings);
 setTilt(store.settings?.tilt);
 const spines = createSpines(document.querySelector('.tree'));
+initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
 const values = {};
 for (const [key, c] of Object.entries(CALCS)) {
   values[key] = { ...defaultsOf(c), ...(store.values?.[key] || {}) };
@@ -291,7 +294,7 @@ function undo() {
   $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
-const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz'].find(a => !$(a + 'View').hidden);
+const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training'].find(a => !$(a + 'View').hidden);
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' && budgetView.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : undo()));
 $('printBtn').addEventListener('click', () => window.print());
@@ -669,6 +672,7 @@ const positionLive = createPositionLive({
   quotes: () => portfolioView.market(),
   busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.('#calcForm input, #calcForm .slider-value'),
   draw: () => { if (current === 'position') drawPaper(); },
+  past(id, bars) { setBars(id, bars); if (current === 'position' && !$('calcView').hidden && !line) render(); },
 });
 function drawPaper() {
   const html = positionLive.head(), box = $('paperHead');
@@ -845,9 +849,11 @@ budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
 const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => importCharges(), saveBackup: () => $('backupBtn').click(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
 const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
+const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const SHELL_KEY = 'anav.shell.v1';
 const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
+const TRAIN_VIEWS = ['practice', 'test', 'stats', 'log'];
 const BUDGET_VIEWS = ['month', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
 function readShell() {
   try { const v = JSON.parse(localStorage.getItem(SHELL_KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; }
@@ -862,6 +868,7 @@ function showView(name) {
   $('growthView').hidden = name !== 'growth';
   $('homeView').hidden = name !== 'home';
   $('quizView').hidden = name !== 'quiz';
+  $('trainingView').hidden = name !== 'training';
 }
 // Exactly one item in the menu is the current page.
 function markMenu(area, key) {
@@ -895,14 +902,22 @@ function route() {
   } else if (head === 'quiz') {
     showView('quiz'); markMenu('quiz');
     quiz.render();
+  } else if (head === 'training') {
+    const v = TRAIN_VIEWS.includes(sub) ? sub : (TRAIN_VIEWS.includes(shell.trainView) ? shell.trainView : 'practice');
+    showView('training'); markMenu('training');
+    training.setView(v);
+    saveShell({ trainView: v });
   } else {
     openCalc(head || 'mortgage');
     saveShell({ area: 'calc', calc: current });
   }
+  if (areaNow() !== 'training') training.leave();
+  // The screen itself, for the next visit: also the ones that have no area of their own.
+  saveShell({ last: head ? '#' + head + (sub ? '/' + sub : '') : '#' + current });
   syncTopbar();
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
-const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', portfolio: () => portfolioView.view() })[areaNow()]();
+const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', portfolio: () => portfolioView.view() })[areaNow()]();
 const narrow = matchMedia('(max-width: 640px)');   // a phone has room for the sign only
 narrow.addEventListener('change', () => syncTopbar());
 function syncTopbar() {
@@ -936,11 +951,18 @@ if (growthView.fromLink(location.search)) history.replaceState(null, '', locatio
 if (!location.hash) {
   const shell = readShell(), start = store.settings?.start;
   if (start === '#home' || start && [...document.querySelectorAll('.tree-item[href]')].some(a => a.getAttribute('href') === start)) history.replaceState(null, '', start);
+  else if (/^#[a-z]+(\/[a-z]+)?$/.test(shell.last || '')) history.replaceState(null, '', shell.last);
   else if (shell.area === 'invest') history.replaceState(null, '', '#portfolio');
   else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
   else if (CALCS[shell.calc] || shell.calc === 'growth') history.replaceState(null, '', '#' + shell.calc);
 }
 pageTransition($('main'), route, { first: true });
+// Where the page stood when it was left: only for the same screen, and only if nothing moved it since.
+{
+  const { scroll } = readShell();
+  if (scroll?.y > 0 && scroll.at === location.hash) requestAnimationFrame(() => requestAnimationFrame(() => { if (scrollY < 2) scrollTo({ top: scroll.y, behavior: 'instant' }); }));
+}
+window.addEventListener('pagehide', () => saveShell({ scroll: { at: location.hash, y: Math.round(scrollY) } }));
 backupReminder();
 // Prices follow the market while the window is in view, on the screen that shows them. Each layer decides by the age of
 // its price and by the market's hours whether there is anything to ask (market-data.js).
@@ -995,10 +1017,11 @@ const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
     { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'הציון הפיננסי המנטלי', also: 'שאלון תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
+    ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'בחינת פוזיציה', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · בלוג', icon: 'trending-up', run: () => showSymbol(s) })),
     ...[['הורדת גיבוי', 'download', () => $('backupBtn').click()], ['שחזור מגיבוי', 'upload', () => $('restoreBtn').click()], ['ייבוא דפי חיוב', 'file-spreadsheet', importCharges],
-      ['ייבוא לוג השקעות מאקסל', 'file-spreadsheet', () => $('importBtn').click()], ['ייצוא ל-Excel', 'file-spreadsheet', () => $('excelBtn').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
+      ['ייבוא להשקעות: קובץ מהברוקר או אקסל', 'file-spreadsheet', () => $('importBtn').click()], ['ייצוא ל-Excel', 'file-spreadsheet', () => $('excelBtn').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
       ['פנקס', 'notebook-pen', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
       ['קבצים שיובאו', 'file-spreadsheet', () => openSettings('files')], ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
@@ -1041,7 +1064,7 @@ $('restoreFile').addEventListener('change', async e => {
     store.imports = addImports({ imports: list }, [{ kind: 'restore', name: file.name }]);
     persist();
     undoStack.length = 0; updateUndo();
-    budgetView.replaced(); quiz.reset();
+    budgetView.replaced(); quiz.reset(); training.reset();
     applySettings();
     route();
     $('saveStatus').textContent = 'הגיבוי שוחזר';
@@ -1053,12 +1076,12 @@ $('restoreFile').addEventListener('change', async e => {
 // ── Excel import (נתונים ← ייבוא מאקסל): opens the investments screen with a preview ──
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async e => {
-  const file = e.target.files?.[0];
+  const files = [...e.target.files];
   e.target.value = '';
-  if (!file) return;
+  if (!files.length) return;
   setPanel(menuPanel, menuBtn, false);
   go('#portfolio/log');
-  await portfolioView.importFile(file);
+  await portfolioView.importFiles(files);
 });
 
 // ── Savings split (פילוח החיסכון): goals with monthly amounts, as in ANAV-OLD 98-allocation-planner.js ──

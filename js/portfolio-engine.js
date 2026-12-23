@@ -89,6 +89,8 @@ export const PortfolioEngine=(()=>{
       const out=tx.from==='ILS'?tx.amount/tx.rate:tx.amount*tx.rate;
       return [[tx.from,-cents(tx.amount)],[to,cents(out)]];
     }
+    // A fee or tax below zero was given back (only a broker's file brings one; the form asks for a positive sum).
+    if(tx.type==='fee'&&tx.amount<0)return [[tx.currency,cents(-tx.amount)]];
     const sign=tx.type==='deposit'||tx.type==='dividend'?1:-1;
     return [[tx.currency,sign*cents(Math.abs(tx.amount))]];
   }

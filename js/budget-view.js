@@ -2,6 +2,7 @@
 // All numbers come from BudgetEngine, parsing from BudgetImport. This file only reads the form, shows results and saves.
 import { BudgetEngine as B } from './budget-engine.js';
 import { BudgetImport as I } from './budget-import.js';
+import { mapForm, bindMaps } from './map-columns.js';
 import { BudgetInsights as X } from './budget-insights.js';
 import { signOf } from './money.js';
 import { BudgetFile } from './budget-file.js';
@@ -594,10 +595,26 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     if (!picked.length) return;
     const files = [];
     for (const f of picked) {
-      try { files.push({ name: f.name, sheets: await I.open(await f.arrayBuffer()) }); }
+      try { files.push({ name: f.name, sheets: await I.open(await f.arrayBuffer(), f.name) }); }
       catch (err) { files.push({ name: f.name, error: err.message || 'לא ניתן לקרוא' }); }
     }
-    pending = I.plan(files, state());
+    readPlan(files, getStore().importMaps || {});
+  }
+  function readPlan(files, kept) {
+    pending = { ...I.plan(files, state(), kept), files, kept };
+    renderImport();
+  }
+  // What a file of another company does not say, or was only understood from its text, is shown to be corrected.
+  function askLine(p, i) {
+    const { s } = p, old = (state().months[s.period]?.rows || []).filter(r => r.card === s.card).length;
+    return `<div class="import-ask"><label>חודש ההוצאות <input type="month" data-stmt="${i}" data-part="period" value="${esc(s.period)}" /></label><label>4 ספרות של הכרטיס <input inputmode="numeric" maxlength="4" size="5" data-stmt="${i}" data-part="card" value="${esc(/^\d{4}$/.test(s.card) ? s.card : '')}" placeholder="0000" /></label>${s.ask.month ? '<span class="note">החודש לא כתוב בקובץ. כדאי לבדוק אותו.</span>' : ''}${old ? `<span class="note">כבר רשומים ${old} חיובים בחודש ובכרטיס האלה, והם יוחלפו.</span>` : ''}</div>`;
+  }
+  const unread = s => (s.problems.length ? `<details class="note"><summary>${s.problems.length} שורות לא נכללו</summary><p>${s.problems.slice(0, 40).map(esc).join('<br>')}</p></details>` : '');
+  function setPart(e) {
+    const { stmt, part } = e.target.dataset, s = pending?.statements[stmt]?.s, v = e.target.value;
+    if (!s) return;
+    if (part === 'period' && B.isMonth(v)) { s.period = v; s.month = B.shift(v, 1); s.ask.month = false; }
+    if (part === 'card') s.card = /^\d{4}$/.test(v) ? v : 'ללא מספר';
     renderImport();
   }
   function renderImport() {
@@ -606,11 +623,12 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
       const sec = p.s.sections;
       const n = sec.regular.length + sec.immediate.length + (p.pending ? sec.pending.length : 0);
       const status = p.skip ? `<span class="note">לא ייובא: ${esc(p.skip)}</span>` : `<span>${n} חיובים</span>`;
-      return `<li><strong>${esc(p.file)}</strong> · ${esc(B.monthName(p.s.period))} · כרטיס ${esc(p.s.card)} · ${status}${!p.skip && p.s.matches === false ? ' <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${!p.skip && sec.pending.length ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${sec.pending.length} עסקאות שטרם נקלטו</label>` : ''}</li>`;
+      return `<li><strong>${esc(p.file)}</strong> · ${esc(B.monthName(p.s.period))} · כרטיס ${esc(p.s.card)} · ${status}${!p.skip && p.s.matches === false ? ' <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${!p.skip && p.s.generic ? askLine(p, i) : ''}${p.skip ? '' : unread(p.s)}${!p.skip && sec.pending.length ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${sec.pending.length} עסקאות שטרם נקלטו</label>` : ''}</li>`;
     });
     const bad = pending.bad.map(b => `<li class="note">${esc(b.file)}: ${esc(b.message)}</li>`);
     const hist = pending.history ? `<li><strong>האקסל "פיננסים"</strong> · ${pending.history.rows} חיובים מסווגים ב־${pending.history.sheets} גיליונות. ילמדו ממנו הסיווגים, והסכומים עצמם לא ייובאו.</li>` : '';
-    $('budImportList').innerHTML = lines.concat(bad, hist).join('') || '<li class="note">לא נבחרו קבצים.</li>';
+    $('budImportList').innerHTML = lines.concat(bad, hist).join('') || (pending.maps.length ? '' : '<li class="note">לא נבחרו קבצים.</li>');
+    $('budMaps').innerHTML = mapForm('card', pending.maps);
     $('budConfirm').disabled = !pending.history && !pending.statements.some(p => !p.skip);
     $('budImport').hidden = false;
   }
@@ -628,7 +646,9 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const all = months(next);
     if (files.length) month = files.map(f => f.month).sort().at(-1);
     else if (!all.includes(month)) month = all.at(-1) || '';
+    const kept = pending.kept;
     pending = null;
+    if (Object.keys(kept).length) setStore({ ...getStore(), importMaps: kept });
     save(next);
     onImport(files);
     say(learned ? `נלמדו סיווגים מ־${learned.rows} חיובים באקסל.` : '');
@@ -702,7 +722,8 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $('budPick').addEventListener('click', () => $('budFile').click());
     $('budCard').addEventListener('change', e => { card = e.target.value; ui.sel.clear(); render(); });
     $('budLabPages').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (b) { labPage = b.dataset.lab; say(''); render(); } });
-    $('budImportList').addEventListener('change', e => { const i = e.target.dataset.pend; if (i !== undefined) { pending.statements[i].pending = e.target.checked; renderImport(); } });
+    bindMaps($('budMaps'), 'card', () => pending.maps, (form, col) => readPlan(pending.files, { ...pending.kept, [form]: col }));
+    $('budImportList').addEventListener('change', e => { if (e.target.dataset.part) { setPart(e); return; } const i = e.target.dataset.pend; if (i !== undefined) { pending.statements[i].pending = e.target.checked; renderImport(); } });
     $('budMonthPanel').addEventListener('click', onSort);
     $('budQuick').addEventListener('click', () => { const s = state(); startQuick(seen(s).months[current(s)].rows); });
     $('budAllQuick').addEventListener('click', () => startQuick(allRows(state()).sort(newest)));

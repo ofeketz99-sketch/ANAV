@@ -2,14 +2,21 @@
 // the share of the account, and the rules of thumb. No storage and no events; app.js wires them.
 import { positionMarkets, positionModes, positionModeOf, positionPlan, positionGuides, positionPrice, positionUnits, positionPct, positionR } from './position.js';
 import { signOf } from './money.js';
+import { niceTicks } from './trade-chart.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
 
+// The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
+const past = new Map(), SHOWN = 45;
+export const setBars = (id, list) => past.set(id, list.slice(-SHOWN));
+const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
+
 // The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
 // paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
 const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
-export function positionIn(s, cur = 'ILS') {
+export function positionIn(s, cur = 'ILS') { return { ...planIn(s, cur), bars: barsOf(s) }; }
+function planIn(s, cur) {
   if (cur !== 'USD') return { ...positionPlan(s), accountCur: 'ILS' };
   if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
   const fx = Number(s.fx) > 0 ? Number(s.fx) : 1, p = positionPlan({ ...s, account: s.account * fx, riskAmt: s.riskAmt * fx, maxPosAmt: s.maxPosAmt * fx });
@@ -49,12 +56,14 @@ const REASON = {
 };
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
-export const CHART_H = 268;
+export const CHART_H = 338;
 let still = null; // while a line is dragged the price scale stands still
 export const holdPrices = range => { still = range; };
 export function priceRange(p) {
   const top = Math.max(p.target, p.entry), band = top - p.stop;
-  return still || [p.stop - band * 0.14, top + band * 0.14];
+  // The candles may widen the scale, but the plan always keeps a good part of the height.
+  const seen = p.bars || [], low = Math.min(p.stop, ...seen.map(b => b[3])), high = Math.max(top, ...seen.map(b => b[2]));
+  return still || [Math.max(0, Math.max(low, p.stop - band * 1.1) - band * 0.14), Math.min(high, top + band * 1.1) + band * 0.14];
 }
 // A dragged line's price as the value it sets, in the way the stop or the target is set now: [field, value].
 export function lineValue(s, p, kind, price) {
@@ -71,15 +80,29 @@ function spread(at, gap, pad) {
   }
   return y;
 }
+// The candles fill their part of the chart whatever its width, so they are drawn in units of days and stretched.
+function pastCandles(bars, y) {
+  const part = { up: ['', ''], down: ['', ''] };
+  bars.forEach(([, o, h, l, c], i) => {
+    const p = part[c >= o ? 'up' : 'down'], top = y(Math.max(o, c));
+    p[0] += `M${i + 0.5} ${y(h).toFixed(1)}V${y(l).toFixed(1)}`;
+    p[1] += `M${i + 0.16} ${top.toFixed(1)}h.68v${Math.max(1, y(Math.min(o, c)) - top).toFixed(1)}h-.68z`;
+  });
+  return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${CHART_H}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}</svg>`;
+}
 function priceChart(p) {
-  const [lo, hi] = priceRange(p), y = v => CHART_H * (1 - Math.min(1, Math.max(0, (v - lo) / (hi - lo)))), px = v => v.toFixed(1) + 'px';
-  const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 14), [up, down] = spread([(at[0] + at[1]) / 2, (at[1] + at[2]) / 2], 28, 13);
-  const sum = (sign, v) => (p.qty > 0 ? sign + amount(p, v) + ' · ' : '');
-  const name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
-  return `<div class="pos-chart" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
+  const [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
+  const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15), [up, down] = spread([(at[0] + at[1]) / 2, (at[1] + at[2]) / 2], 28, 13);
+  const sum = (sign, v) => (p.qty > 0 ? sign + amount(p, v) : ''), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
+  const ticks = niceTicks(lo, hi, 6), steps = p.rr <= 12 ? Array.from({ length: Math.max(0, Math.ceil(p.rr - 0.05) - 1) }, (_, i) => p.entry + (i + 1) * p.perUnit) : [];
+  const text = (k, top, main, more) => `<span class="pos-text is-${k}" style="top:${px(top)}">${main ? `<b>${main}</b>` : ''}<small>${more}</small></span>`;
+  return `<div class="pos-chart${bars.length ? ' has-past' : ''}" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
+      ${ticks.map(v => `<i class="pos-grid" style="top:${px(y(v))}">${tags.some(t => Math.abs(t - y(v)) < 21) ? '' : `<b>${positionPrice(v, '')}</b>`}</i>`).join('')}
+      ${bars.length ? pastCandles(bars, raw) : ''}
       <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
+      ${steps.map((v, i) => `<i class="pos-step" style="top:${px(y(v))}"><b>${i + 1}R</b></i>`).join('')}
       ${kinds.map((k, i) => `<i class="pos-line is-${k}"${k === 'entry' ? '' : ` data-line="${k}"`} style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}</b></i>`).join('')}
-      <span class="pos-text is-target" style="top:${px(up)}">${sum('+', p.gain)}+${positionPct(p.targetPct)} · ${positionR(p.rr)}</span><span class="pos-text is-stop" style="top:${px(down)}">${sum('−', p.loss)}−${positionPct(p.stopPct)}</span>
+      ${text('target', up, sum('+', p.gain), `+${positionPct(p.targetPct)} · ${positionR(p.rr)}`)}${text('stop', down, sum('−', p.loss), `−${positionPct(p.stopPct)}`)}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }

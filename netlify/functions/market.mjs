@@ -7,6 +7,8 @@
 // GET /api/market?search=teva       → { results:[{ symbol, market, name, exchange, kind }] }  (US, Tel Aviv, and the coins the site has prices for)
 // GET /api/market?strip=1           → { fng, spx, usdils, at }  (header strip; no key needed, each part may be null)
 // GET /api/market?profile=DLO[&kind=crypto] → { symbol, name, exchange, logo }  (v138: logo is a data: URL or null)
+// GET /api/market?events=320193&start=2020-01-01&end=2020-03-01 → { events:[{ date, after, items }] }  (a company's 8-K reports at the
+//   SEC, by its number there; after: it came once the day's trading was over)
 const PROVIDER = 'twelvedata';
 const TTL_MS = 60_000;          // one quote per symbol per minute at most, shared by all visitors of this function instance
 const MAX_SYMBOLS = 30;
@@ -255,6 +257,38 @@ async function profile(url, fetchFn, now) {
 }
 export function resetProfileCache() { profiles.clear(); }
 
+// What a company reported, and when, from the SEC's public data. A company with many reports keeps the older ones in more files.
+const events = new Map();        // the company's number → { at, list, files }
+const secJson = (fetchFn, name) => getJsonFrom(fetchFn, 'https://data.sec.gov/submissions/' + name, { 'user-agent': 'market-training-app/1.0', accept: 'application/json' });
+const newYork = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+export function normalizeFilings(r) {
+  const out = [];
+  (r?.form || []).forEach((form, i) => {
+    const t = Date.parse(r.acceptanceDateTime?.[i] || '');
+    if (form !== '8-K' || !DATE.test(r.filingDate?.[i] || '')) return;
+    const p = Number.isFinite(t) ? Object.fromEntries(newYork.formatToParts(t).map(x => [x.type, x.value])) : null;
+    out.push({ date: p ? p.year + '-' + p.month + '-' + p.day : r.filingDate[i], after: !!p && Number(p.hour) >= 16, items: String(r.items?.[i] || '').split(',').map(x => x.trim()).filter(Boolean) });
+  });
+  return out;
+}
+async function filings(url, fetchFn, now) {
+  const id = url.searchParams.get('events') || '', start = url.searchParams.get('start') || '', end = url.searchParams.get('end') || '';
+  if (!/^\d{1,10}$/.test(id) || !DATE.test(start) || !DATE.test(end) || start > end) return json({ error: 'bad-request' }, 400);
+  try {
+    let c = events.get(id);
+    if (!c || now - c.at > PROFILE_TTL_MS) {
+      const j = await secJson(fetchFn, 'CIK' + id.padStart(10, '0') + '.json');
+      c = { at: now, list: normalizeFilings(j?.filings?.recent), files: (j?.filings?.files || []).filter(f => /^CIK\d{10}-submissions-\d{3}\.json$/.test(f?.name || '')) };
+      if (events.size > 200) events.clear();
+      events.set(id, c);
+    }
+    const older = c.files.filter(f => f.filingFrom <= end && f.filingTo >= start).slice(0, 3);
+    const more = await Promise.all(older.map(f => secJson(fetchFn, f.name).then(normalizeFilings)));
+    return json({ events: [...c.list, ...more.flat()].filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1)) }, 200, { 'cache-control': 'public, max-age=86400' });
+  } catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
+}
+export function resetEventsCache() { events.clear(); }
+
 export async function handle(request, env = process.env, fetchFn = fetch, now = Date.now()) {
   if (request.method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
   const url = new URL(request.url);
@@ -263,6 +297,7 @@ export async function handle(request, env = process.env, fetchFn = fetch, now = 
   if (url.searchParams.has('strip')) return strip(key, fetchFn, now);
   if (url.searchParams.has('profile')) return profile(url, fetchFn, now);
   if (url.searchParams.has('search')) return search(url, fetchFn, now);
+  if (url.searchParams.has('events')) return filings(url, fetchFn, now);
   if (url.searchParams.has('history')) {
     try { return await history(url, key, fetchFn, now); }
     catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }

@@ -108,7 +108,7 @@ function positionPanel(p) {
 export function positionSetup(s) {
   const market = positionMarkets[s.market] ? s.market : 'US';
   return `<div class="seg" role="group" aria-label="שוק">${Object.entries(positionMarkets).map(([k, m]) => `<button type="button" data-pos-market="${k}" aria-pressed="${k === market}">${m.label}</button>`).join('')}</div>
-    <input type="text" id="posSymbol" dir="ltr" maxlength="12" autocomplete="off" spellcheck="false" placeholder="סימול" aria-label="סימול הנייר, לא חובה" value="${esc(s.symbol || '')}" />
+    <input type="text" id="posSymbol" dir="ltr" maxlength="40" autocomplete="off" spellcheck="false" placeholder="סימול או שם חברה" aria-label="סימול הנייר או שם החברה, לא חובה" value="${esc(s.symbol || '')}" />
     ${market === 'CRYPTO' ? '' : `<label class="pos-frac"><input type="checkbox" id="posFractional"${s.fractional === true ? ' checked' : ''} /> שברי מניות</label>`}`;
 }
 // In a slider's row: the ways to set the same thing (a percent, an amount, a price).

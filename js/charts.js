@@ -1,0 +1,265 @@
+// The site's data charts, drawn as SVG: lines, areas, bars, rings, points, heat maps and tables, from the results of
+// chart-data.js, and the value of the portfolio over time. Colours come from the tokens, so a chart follows the look.
+// Every mark carries its details (data-tip), shown by one card under the pointer or on focus. Money is in agorot and cents.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// In this fixed order, checked for colour blindness (each beside the next). A ninth part never gets a colour of its own.
+export const COLORS = ['var(--accent)', '#ea580c', '#0891b2', '#a16207', '#db2777', '#4d7c0f', '#9333ea', '#0d9488'];
+export const COLOR_NAMES = ['הצבע הראשי', 'כתום', 'ים', 'חום', 'ורוד', 'ירוק זית', 'סגול', 'טורקיז'];
+const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
+const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
+
+// ── Numbers ──
+const LRM = '\u200e', SIGN = { ILS: '₪', USD: '$' };
+const nf = d => new Intl.NumberFormat('he-IL', { maximumFractionDigits: d });
+const nf0 = nf(0), nf1 = nf(1), nf2 = nf(2);
+export function full(v, unit) {
+  if (!Number.isFinite(v)) return '–';
+  const a = Math.abs(v), neg = v < 0 ? LRM + '−' : '';
+  if (SIGN[unit]) return neg + SIGN[unit] + (a < 1e5 && a % 100 ? nf2 : nf0).format(a / 100);
+  if (unit === 'pct') return neg + nf2.format(a) + '%';
+  if (unit === 'days') return nf1.format(v) + ' ימים';
+  return neg + nf2.format(a);
+}
+// For an axis: short, with its unit when it is short too.
+export function short(v, unit) {
+  const neg = v < 0 ? '−' : '', a = Math.abs(v), m = SIGN[unit] ? a / 100 : a;
+  const t = m >= 1e6 ? nf1.format(m / 1e6) + 'M' : m >= 1e4 ? nf0.format(m / 1e3) + 'K' : m >= 1e3 ? nf1.format(m / 1e3) + 'K' : (m < 10 ? nf2 : nf1).format(m);
+  return neg + (SIGN[unit] || '') + t + (unit === 'pct' ? '%' : '');
+}
+/** Round steps that hold [lo, hi]. whole: steps of one or more (days, counts). */
+export function niceTicks(lo, hi, n = 4, whole = false) {
+  if (!(hi > lo)) { const pad = Math.abs(lo) * .05 || 1; lo -= pad; hi += pad; }
+  const rough = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(rough));
+  let step = [1, 2, 2.5, 5, 10].map(x => x * p).find(s => s >= rough - 1e-12);
+  if (whole) step = Math.max(1, Math.ceil(step));
+  const a = Math.floor(lo / step + 1e-9) * step, ticks = [];
+  for (let v = a; v < hi + step - 1e-9 * step; v += step) { ticks.push(+v.toPrecision(12)); if (v >= hi - 1e-9) break; }
+  return { lo: ticks[0], hi: ticks[ticks.length - 1], step, ticks };
+}
+export const dayLabel = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
+export function xLabel(x, grain) {
+  if (!x) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return dayLabel(x);
+  if (grain === 'month' && /^\d{4}-\d{2}$/.test(x)) return x.slice(5, 7) + '/' + x.slice(2, 4);
+  return String(x);
+}
+
+// ── Pieces ──
+const tip = (head, rows) => ` data-tip="${esc(JSON.stringify([String(head), rows.filter(Boolean).map(r => r.map(String))]))}" tabindex="0"`;
+const ids = p => (p.ids?.length ? ` data-ids="${esc(p.ids.join(','))}"` : '');
+const svg = (w, h, inner, label = '') => `<svg class="ch-svg" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="Heebo, Arial, sans-serif" role="group"${label ? ` aria-label="${esc(label)}"` : ''} direction="ltr">${inner}</svg>`;
+const text = (x, y, s, o = {}) => `<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" text-anchor="${o.anchor || 'middle'}" font-size="${o.size || 11}" fill="var(${o.ink || '--ink-3'})"${o.extra || ''}>${esc(s)}</text>`;
+const hline = (x1, x2, y, zero) => `<line x1="${x1}" x2="${x2}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(${zero ? '--line-strong' : '--line'})" stroke-opacity="${zero ? 1 : .55}"/>`;
+const none = t => `<p class="ch-none">${t}</p>`;
+const hebrew = s => /^[^A-Za-z\u0590-\u05FF]*[\u0590-\u05FF]/.test(s);
+export const legendHtml = items => `<ul class="ch-legend">${items.map(([c, t]) => `<li><i style="background:${c}"></i>${esc(t)}</li>`).join('')}</ul>`;
+// A bar with a rounded end, flat where it stands on the axis.
+function bar(x, y0, y1, w, fill, round = true) {
+  const top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0)), r = round ? Math.min(4, w / 2, h) : 0, up = y1 <= y0;
+  const d = up ? `M${x} ${top + h}V${top + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${top + h}Z` : `M${x} ${top}V${top + h - r}q0 ${r} ${r} ${r}h${w - 2 * r}q${r} 0 ${r} ${-r}V${top}Z`;
+  return `<path class="ch-mark" d="${d.replace(/-?\d+\.\d{2,}/g, n => (+n).toFixed(1))}" fill="${fill}"/>`;
+}
+
+/** A chart of a chart-data.js result. width: of its box. Returns HTML. */
+export function drawResult(r, cfg, width, height = 240) {
+  const w = Math.max(260, Math.round(width || 520));
+  if (r.errors) return `<p class="ch-none is-error">${r.errors.map(esc).join('<br>')}</p>`;
+  if (cfg.type === 'kpi') { const s = r.series[0], p = s.points[0]; return `<button type="button" class="ch-kpi"${ids(p)}><strong>${full(p.y, s.unit)}</strong><small>${esc(s.name)} · ${r.count} רשומות</small></button>`; }
+  if (cfg.type === 'table') return tableOf(r);
+  if (cfg.type === 'scatter') return scatter(r, w, height);
+  if (!r.xs?.length) return none('אין נתונים בטווח.');
+  if (cfg.type === 'heatmap') return heat(r);
+  const s = r.series[0], positive = s.points.filter(p => p.y > 0).length;
+  // Many categories are read as a sorted list of bars with their names, not as thin slices or crowded columns.
+  if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10))) return rows(r, cfg, w);
+  if (cfg.type === 'donut') return ring(r, cfg);
+  // Two units never share one scale: each gets a plot of its own over the same dates.
+  const units = r.units, plots = units.map((u, i) => axes({ ...r, series: r.series.filter(x => x.axis === i) }, cfg, w, units.length > 1 ? Math.round(height * .72) : height, r.series.findIndex(x => x.axis === i), units.length > 1));
+  return plots.join('');
+}
+
+function axes(r, cfg, W, H, from, named) {
+  const L = 52, R = 10, T = 12, B = 24, xs = r.xs, n = xs.length, unit = r.series[0].unit;
+  const stacked = cfg.type === 'stacked', bars = cfg.type === 'bar' || stacked, whole = unit === 'days' || unit === 'count';
+  let lo = Infinity, hi = -Infinity;
+  if (stacked) xs.forEach((x, i) => { let p = 0, m = 0; for (const s of r.series) { const y = s.points[i].y || 0; if (y >= 0) p += y; else m += y; } hi = Math.max(hi, p); lo = Math.min(lo, m); });
+  else for (const s of r.series) for (const p of s.points) if (Number.isFinite(p.y)) { hi = Math.max(hi, p.y); lo = Math.min(lo, p.y); }
+  if (hi === -Infinity) return none('אין נתונים בטווח.');
+  if (bars || cfg.type === 'area') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  const nt = niceTicks(lo, hi, 4, whole), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
+  const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
+  const single = r.series.length === 1 && !r.series[0].group, col = j => colorAt(from + j + (cfg.color || 0));
+  let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
+  const room = r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
+  xs.forEach((x, i) => { if ((n - 1 - i) % every === 0) { const t = xLabel(x, r.grain); g += text(Math.min(W - 26, X(i)), H - 6, t.length > 14 ? t.slice(0, 13) + '…' : t, { anchor: X(i) + 28 > W && every === 1 && slot > 80 ? 'end' : 'middle' }); } });
+  const per = stacked ? 1 : r.series.length, bw = Math.max(1.5, Math.min(28, slot * .72 / per));
+  if (!bars) r.series.forEach((s, j) => {
+    let d = '', pen = false; const pts = s.points.map((p, i) => [i, p.y]).filter(([, y]) => Number.isFinite(y));
+    s.points.forEach((p, i) => { if (!Number.isFinite(p.y)) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.y).toFixed(1)}`; pen = true; });
+    if (cfg.type === 'area' && pts.length > 1) g += `<path d="M${pts.map(([i, y]) => `${X(i).toFixed(1)} ${Y(y).toFixed(1)}`).join('L')}L${X(pts.at(-1)[0]).toFixed(1)} ${base.toFixed(1)}L${X(pts[0][0]).toFixed(1)} ${base.toFixed(1)}Z" fill="${col(j)}" fill-opacity=".12"/>`;
+    g += `<path d="${d}" fill="none" stroke="${col(j)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (n <= 40) g += pts.map(([i, y]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${n === 1 ? 4 : 3}" fill="${col(j)}" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
+  });
+  // One target for each place on the axis: its details name every series there.
+  xs.forEach((x, i) => {
+    const at = r.series.map((s, j) => ({ s, j, p: s.points[i] })).filter(o => Number.isFinite(o.p.y));
+    if (!at.length) return;
+    let marks = '', p0 = 0, m0 = 0;
+    if (bars) at.forEach(({ j, p }) => {
+      const fill = single && !stacked ? (p.y >= 0 ? (lo < 0 ? UP : col(0)) : DOWN) : col(j);
+      if (stacked) { const a = p.y >= 0 ? p0 : m0; marks += `<rect class="ch-mark" x="${(X(i) - bw / 2).toFixed(1)}" y="${Math.min(Y(a), Y(a + p.y)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(Y(a) - Y(a + p.y)) - 1.5).toFixed(1)}" rx="2" fill="${fill}"/>`; if (p.y >= 0) p0 += p.y; else m0 += p.y; } else marks += bar(X(i) - bw * per / 2 + bw * j + .5, base, Y(p.y), bw - 1, fill);
+    });
+    else marks = `<line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>`;
+    const list = { ids: [...new Set(at.flatMap(o => o.p.ids || []))] };
+    g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), at.map(({ s, p }) => [s.name || '', full(p.y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
+  });
+  if (cfg.labels && n <= 24) r.series.forEach(s => s.points.forEach((p, i) => { if (Number.isFinite(p.y)) g += text(X(i), Y(p.y) - 6, short(p.y, unit), { size: 10, ink: '--ink-2' }); }));
+  const head = named ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
+  const legend = cfg.legend === false || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
+  return head + svg(W, H, g, cfg.title) + legend;
+}
+
+// Sorted bars with their names beside them; the first and the last ten of a long list.
+function rows(r, cfg, W) {
+  const s = r.series[0], all = s.points.map((p, i) => ({ p, x: String(p.x ?? r.xs[i]), y: p.y })).filter(o => Number.isFinite(o.y) && (cfg.type !== 'donut' || o.y > 0)).sort((a, b) => b.y - a.y);
+  if (!all.length) return none('אין נתונים בטווח.');
+  const list = all.length > 20 ? [...all.slice(0, 10), null, ...all.slice(-10)] : all, RH = 24, H = list.length * RH + 4;
+  const name = Math.min(160, Math.round(W * .32)), lo = Math.min(0, ...all.map(o => o.y)), hi = Math.max(0, ...all.map(o => o.y)) || 1;
+  const right = W - name - (lo < 0 ? 54 : 6), left = 58, X = v => right - (v - lo) / (hi - lo) * (right - left), total = cfg.type === 'donut' ? all.reduce((a, o) => a + o.y, 0) : 0;
+  let g = `<line x1="${X(0).toFixed(1)}" x2="${X(0).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line-strong)"/>`;
+  list.forEach((o, i) => {
+    const y = 2 + i * RH;
+    if (!o) { g += text((left + right) / 2, y + 15, '⋯'); return; }
+    const a = X(0), b = X(o.y), v = total ? nf1.format(o.y / total * 100) + '%' : short(o.y, s.unit), he = hebrew(o.x);
+    g += `<g class="ch-hit"${ids(o.p)}${tip(o.x, [[s.name, full(o.y, s.unit)], total ? ['חלק', v] : null])}><rect class="ch-ghost" x="0" y="${y}" width="${W}" height="${RH}" fill="transparent"/><rect class="ch-mark" x="${Math.min(a, b).toFixed(1)}" y="${y + 5}" width="${Math.max(1, Math.abs(a - b)).toFixed(1)}" height="${RH - 10}" rx="3" fill="${o.y < 0 ? DOWN : colorAt(cfg.color || 0)}"/>`
+      + text(o.y < 0 ? b + 5 : b - 5, y + 16, v, { anchor: o.y < 0 ? 'start' : 'end', ink: '--ink-2' })
+      + text(W - 2, y + 16, o.x.length > 24 ? o.x.slice(0, 23) + '…' : o.x, { anchor: he ? 'start' : 'end', size: 12, ink: '--ink', extra: ` direction="${he ? 'rtl' : 'ltr'}"` }) + '</g>';
+  });
+  return svg(W, H, g, cfg.title);
+}
+
+function ring(r, cfg) {
+  const s = r.series[0], pts = s.points.filter(p => p.y > 0), total = pts.reduce((a, p) => a + p.y, 0);
+  if (!total) return none('אין ערכים חיוביים לחלוקה.');
+  const c = 80, R = 74, q = 48, at = (rad, a) => `${(c + rad * Math.cos(a)).toFixed(2)} ${(c + rad * Math.sin(a)).toFixed(2)}`;
+  let a = -Math.PI / 2, g = '';
+  const items = pts.map((p, i) => {
+    const part = p.y / total, b = a + part * Math.PI * 2, big = part > .5 ? 1 : 0, fill = colorAt(i + (cfg.color || 0));
+    const d = part > .9999 ? `M${at(R, 0)}A${R} ${R} 0 1 1 ${at(R, Math.PI)}A${R} ${R} 0 1 1 ${at(R, 0)}M${at(q, 0)}A${q} ${q} 0 1 0 ${at(q, Math.PI)}A${q} ${q} 0 1 0 ${at(q, 0)}Z` : `M${at(R, a)}A${R} ${R} 0 ${big} 1 ${at(R, b)}L${at(q, b)}A${q} ${q} 0 ${big} 0 ${at(q, a)}Z`;
+    a = b;
+    g += `<path class="ch-hit ch-mark" d="${d}" fill="${fill}" fill-rule="evenodd" stroke="var(--surface)" stroke-width="2"${ids(p)}${tip(p.x, [['ערך', full(p.y, s.unit)], ['חלק', nf1.format(part * 100) + '%']])}/>`;
+    return { p, part, fill };
+  });
+  return `<div class="ch-ring">${svg(160, 160, g + text(80, 85, short(total, s.unit), { size: 15, ink: '--ink', extra: ' font-weight="800"' }), cfg.title)}<ul>${items.map(x => `<li><button type="button"${ids(x.p)}><i style="background:${x.fill}"></i><bdi>${esc(x.p.x)}</bdi><b>${nf1.format(x.part * 100)}%</b></button></li>`).join('')}</ul></div>`;
+}
+
+function scatter(r, W, H) {
+  const P = r.points, L = 56, R = 12, T = 12, B = 40;
+  if (!P?.length) return none('אין נקודות להציג.');
+  const ux = r.xMetric.f.unit, uy = r.yMetric.f.unit, whole = u => u === 'days' || u === 'count', X0 = P.map(p => p.x), Y0 = P.map(p => p.y);
+  const tx = niceTicks(Math.min(...X0), Math.max(...X0), 5, whole(ux)), ty = niceTicks(Math.min(0, ...Y0), Math.max(0, ...Y0), 4, whole(uy));
+  const X = v => L + (v - tx.lo) / (tx.hi - tx.lo) * (W - L - R), Y = v => T + (1 - (v - ty.lo) / (ty.hi - ty.lo)) * (H - T - B);
+  let g = ty.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(X(v), H - B + 16, short(v, ux))).join('');
+  for (const p of P) { const c = `cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}"`; g += `<g class="ch-hit"${ids(p)}${tip(p.label || '', [[r.xMetric.f.label, full(p.x, ux)], [r.yMetric.f.label, full(p.y, uy)]])}><circle ${c} r="11" fill="transparent"/><circle class="ch-mark" ${c} r="4.5" fill="${p.y >= 0 ? UP : DOWN}" stroke="var(--surface)" stroke-width="1.5"/></g>`; }
+  g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="var(--ink-2)">${esc(r.yMetric.f.label)}</text>`;
+  return svg(W, H, g, `${r.xMetric.f.label}, ${r.yMetric.f.label}`);
+}
+
+function heat(r) {
+  const max = Math.max(1e-9, ...r.series.flatMap(s => s.points.map(p => Math.abs(p.y || 0))));
+  const cell = v => (Number.isFinite(v) ? `background:color-mix(in srgb, ${v >= 0 ? UP : DOWN} ${(8 + 62 * Math.abs(v) / max).toFixed(0)}%, transparent)` : '');
+  return `<div class="table-wrap"><table class="table ch-heat"><thead><tr><th></th>${r.xs.map(x => `<th>${esc(xLabel(x, r.grain))}</th>`).join('')}</tr></thead><tbody>${r.series.map(s => `<tr><th>${esc(s.group || s.name)}</th>${s.points.map((p, i) => (Number.isFinite(p.y) ? `<td class="ch-hit" style="${cell(p.y)}"${ids(p)}${tip(s.group || s.name, [[xLabel(r.xs[i], r.grain), full(p.y, s.unit)]])}><bdi>${short(p.y, s.unit)}</bdi></td>` : '<td></td>')).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function tableOf(r) {
+  if (r.kind === 'scatter') return none('טבלה לא זמינה לפיזור.');
+  if (r.kind === 'single') return `<table class="table"><tbody>${r.series.map(s => `<tr><td>${esc(s.name)}</td><td class="num"><bdi>${full(s.points[0].y, s.unit)}</bdi></td></tr>`).join('')}</tbody></table>`;
+  return `<div class="table-wrap ch-table"><table class="table"><thead><tr><th></th>${r.series.map(s => `<th>${esc(s.name || 'ערך')}</th>`).join('')}</tr></thead><tbody>${r.xs.map((x, i) => `<tr><td>${esc(xLabel(x, r.grain))}</td>${r.series.map(s => `<td class="num"${ids(s.points[i])}><bdi>${full(s.points[i].y, s.unit)}</bdi></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+/** Lines over dates. rows: [{ date, … }] · lines: [{ key, label, color, dash }] · dots: { key, label } from marks · money(v) for the details. */
+export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit = 'ILS', width, height = 250, money = v => full(v, unit), more = () => [], label = '' }) {
+  const W = Math.max(280, Math.round(width || 640)), H = height, L = 52, R = 10, T = 12, B = 24;
+  const have = list.filter(r => lines.some(l => Number.isFinite(r[l.key])));
+  if (have.length < 2) return none('אין מספיק ימים להצגה.');
+  const vals = [...have.flatMap(r => lines.map(l => r[l.key])), ...marks.map(m => m.value)].filter(Number.isFinite), nt = niceTicks(Math.min(...vals), Math.max(...vals), 4);
+  const day = d => Date.parse(d + 'T00:00:00Z'), t0 = day(list[0].date), t1 = day(list.at(-1).date), X = d => L + (day(d) - t0) / (t1 - t0 || 1) * (W - L - R), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
+  let g = nt.ticks.map(v => hline(L, W - R, Y(v), false) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
+  const many = Math.max(2, Math.floor((W - L - R) / 92));
+  for (let i = 0; i < many; i++) { const d = new Date(t0 + (t1 - t0) * i / (many - 1)).toISOString().slice(0, 10); g += text(X(d), H - 6, dayLabel(d), { anchor: i === 0 ? 'start' : i === many - 1 ? 'end' : 'middle' }); }
+  lines.forEach((l, j) => {
+    let d = '', pen = false; const pts = [];
+    for (const r of list) { const v = r[l.key]; if (!Number.isFinite(v)) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${X(r.date).toFixed(1)} ${Y(v).toFixed(1)}`; pts.push([X(r.date), Y(v)]); pen = true; }
+    if (!j && pts.length > 1) g += `<path d="M${pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}L${pts.at(-1)[0].toFixed(1)} ${H - B}L${pts[0][0].toFixed(1)} ${H - B}Z" fill="${l.color}" fill-opacity=".08"/>`;
+    g += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+  });
+  g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="4" fill="#ea580c" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
+  const at = Object.fromEntries(marks.map(m => [m.date, m.value]));
+  g += have.map((r, i) => {
+    const x = X(r.date), a = i ? (X(have[i - 1].date) + x) / 2 : L, b = i < have.length - 1 ? (X(have[i + 1].date) + x) / 2 : W - R;
+    return `<g class="ch-hit"${tip(dayLabel(r.date), [...lines.map(l => (Number.isFinite(r[l.key]) ? [l.label, money(r[l.key])] : null)), at[r.date] === undefined ? null : [markLabel, money(at[r.date])], ...more(r)]).replace(' tabindex="0"', '')}><rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1, b - a).toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/></g>`;
+  }).join('');
+  const names = [...lines.map(l => [l.color, l.label]), ...(marks.length ? [['#ea580c', markLabel]] : [])];
+  return (names.length > 1 ? legendHtml(names) : '') + svg(W, H, g, label);
+}
+
+/** The price of one trade's paper, with the days it was held, its buys and sales, target and stop. */
+export function tradeChart({ bars: B, trade: t, txs, plan = {}, today, width, height = 260, sign = '$' }) {
+  const end = t.endDate || today;
+  let i0 = B.findIndex(b => b[0] >= t.startDate), i1 = B.findIndex(b => b[0] > end);
+  if (i0 < 0) i0 = B.length - 1;
+  if (i1 < 0) i1 = B.length;
+  const s = Math.max(0, i0 - 10), V = B.slice(s, Math.min(B.length, i1 + 30));
+  const prices = [...V.flatMap(b => [b[2], b[3]]), ...txs.map(x => x.price), plan.target, plan.stop].filter(v => v > 0);
+  const nt = niceTicks(Math.min(...prices), Math.max(...prices), 4), W = Math.max(280, Math.round(width || 640)), H = height, L = 52, R = 10, T = 14, F = 24;
+  const X = i => L + (V.length < 2 ? 0 : i / (V.length - 1)) * (W - L - R), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - F), num = v => sign + nf2.format(v);
+  const at = d => { const k = V.findIndex(b => b[0] >= d); return k < 0 ? V.length - 1 : k; };
+  const a = X(Math.max(0, i0 - s)), b = X(Math.min(V.length - 1, Math.max(0, i1 - 1 - s)));
+  let g = `<rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(2, b - a).toFixed(1)}" height="${H - T - F}" fill="var(--accent-soft)" rx="3"/>` + nt.ticks.map(v => hline(L, W - R, Y(v), false) + text(L - 7, Y(v) + 3.5, nf2.format(v), { anchor: 'end' })).join('');
+  [0, Math.floor((V.length - 1) / 2), V.length - 1].forEach((k, j) => { g += text(X(k), H - 6, dayLabel(V[k][0]), { anchor: ['start', 'middle', 'end'][j] }); });
+  const level = (v, c, name) => (v > 0 ? `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 4"/>${text(W - R, Y(v) - 5, `${name} ${nf2.format(v)}`, { anchor: 'end', ink: '--ink-2' })}` : '');
+  g += level(plan.target, 'var(--gain)', 'יעד') + level(plan.stop, 'var(--loss)', 'סטופ');
+  g += `<path d="${V.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x[4]).toFixed(1)}`).join('')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  const slot = (W - L - R) / Math.max(1, V.length - 1);
+  g += V.map((x, i) => `<g class="ch-hit"${tip(dayLabel(x[0]), [['סגירה', num(x[4])], ['גבוה', num(x[2])], ['נמוך', num(x[3])]]).replace(' tabindex="0"', '')}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - F}" fill="transparent"/><line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - F}" stroke="var(--line-strong)"/></g>`).join('');
+  g += txs.map(x => { const cx = X(at(x.date)), cy = Y(x.price), buy = x.type === 'buy'; return `<g class="ch-hit"${tip((buy ? 'קנייה ' : 'מכירה ') + dayLabel(x.date), [['כמות', nf2.format(x.qty)], ['מחיר', num(x.price)]])}><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="13" fill="transparent"/><path class="ch-mark" d="${buy ? `M${cx} ${cy}l-6.5 11h13z` : `M${cx} ${cy}l-6.5 -11h13z`}" fill="${buy ? 'var(--gain)' : 'var(--loss)'}" stroke="var(--surface)" stroke-width="1.5"/></g>`; }).join('');
+  return `<ul class="ch-legend"><li><i style="background:var(--accent)"></i>סגירה יומית</li><li><i style="background:var(--a200)"></i>תקופת ההחזקה</li><li><i class="is-up"></i>קנייה</li><li><i class="is-down"></i>מכירה</li></ul>${svg(W, H, g, 'מחיר עם כניסות ויציאות')}`;
+}
+
+// ── The details card: one for the page ──
+let card = null, on = null;
+function showTip(el, x, y) {
+  if (!card) { card = document.createElement('div'); card.className = 'ch-tip'; card.setAttribute('role', 'tooltip'); }
+  // Inside an open dialog the card belongs to it: the page itself lies under the dialog.
+  const host = el.closest('dialog[open]') || document.body;
+  if (card.parentElement !== host) host.append(card);
+  if (on !== el) {
+    on = el;
+    const [head, list] = JSON.parse(el.dataset.tip);
+    card.innerHTML = (head ? `<b><bdi>${esc(head)}</bdi></b>` : '') + list.map(([k, v]) => `<span>${esc(k)}<strong><bdi>${esc(v)}</bdi></strong></span>`).join('');
+    card.hidden = false;
+  }
+  const w = card.offsetWidth, h = card.offsetHeight;
+  card.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 14 + w > innerWidth ? x - w - 14 : x + 14)) + 'px';
+  card.style.top = Math.max(6, y - h - 12 < 6 ? y + 16 : y - h - 12) + 'px';
+}
+function hideTip() { on = null; if (card) card.hidden = true; }
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointermove', e => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el, e.clientX, e.clientY); else if (on) hideTip(); }, { passive: true });
+  document.addEventListener('focusin', e => { const el = e.target.closest?.('[data-tip]'); if (el && el.matches(':focus-visible')) { const r = el.getBoundingClientRect(); showTip(el, r.left + r.width / 2, r.top + 8); } });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('scroll', hideTip, { passive: true, capture: true });
+}
+
+/** A chart as a file of its own: the token colours written in, on a white sheet with the title and the date. */
+export function exportSvg(el, title, stamp) {
+  const css = getComputedStyle(document.documentElement), probe = document.createElement('i'); document.body.append(probe);
+  const real = name => { probe.style.color = ''; probe.style.color = `var(${name})`; return css.getPropertyValue(name) ? getComputedStyle(probe).color : '#475569'; };
+  const { width: w, height: h } = el.viewBox.baseVal, c = el.cloneNode(true);
+  c.querySelectorAll('.ch-cross, .ch-ghost, [fill="transparent"]').forEach(x => x.remove());
+  c.querySelectorAll('[data-tip]').forEach(x => { x.removeAttribute('data-tip'); x.removeAttribute('data-ids'); x.removeAttribute('tabindex'); });
+  for (const [k, v] of Object.entries({ width: w, height: h + 36, viewBox: `0 -36 ${w} ${h + 36}` })) c.setAttribute(k, v);
+  c.insertAdjacentHTML('afterbegin', `<rect x="0" y="-36" width="${w}" height="${h + 36}" fill="#ffffff"/><text x="${w - 8}" y="-15" text-anchor="start" direction="rtl" font-size="14" font-weight="700" fill="#0B1220">${esc(title)}</text><text x="8" y="-15" font-size="10" fill="#475569">A.NAV · ${esc(stamp)}</text>`);
+  const out = new XMLSerializer().serializeToString(c).replace(/var\((--[\w-]+)\)/g, (_, n) => real(n));
+  probe.remove();
+  return { text: out, width: w, height: h + 36 };
+}

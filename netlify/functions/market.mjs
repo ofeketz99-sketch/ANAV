@@ -2,7 +2,9 @@
 // The provider key lives only in the Netlify environment variable TWELVEDATA_API_KEY; it is never sent to the browser.
 // GET /api/market?ping=1            → { ok, provider }  (v136: without a key the provider is 'yahoo', quotes only)
 // GET /api/market?symbols=AAPL,TEVA:TASE → { provider, quotes:[{symbol, price, previousClose, asOf, currency, source}], errors:[…] }
-//   v136: without the key the quotes come from Yahoo's public chart data (delayed); daily history still needs the key.
+//   Without the key the quotes and the daily history come from Yahoo's public chart data (some exchanges are delayed).
+// GET /api/market?history=AAPL&start=2026-01-01&end=2026-02-01 → { provider, currency, bars:[[date, open, high, low, close], …] }
+// GET /api/market?search=teva       → { results:[{ symbol, market, name, exchange, kind }] }  (US, Tel Aviv, and the coins the site has prices for)
 // GET /api/market?strip=1           → { fng, spx, usdils, at }  (header strip; no key needed, each part may be null)
 // GET /api/market?profile=DLO[&kind=crypto] → { symbol, name, exchange, logo }  (v138: logo is a data: URL or null)
 const PROVIDER = 'twelvedata';
@@ -68,6 +70,13 @@ async function history(url, key, fetchFn, now) {
   if (!SYMBOL.test(symbol) || !DATE.test(start) || !DATE.test(end) || start > end) return json({ error: 'bad-request' }, 400);
   const ck = symbol + '|' + start + '|' + end, c = historyCache.get(ck);
   if (c && now - c.at < HISTORY_TTL_MS) return json(c.body, 200, { 'cache-control': 'public, max-age=3600' });
+  if (!key) {
+    const n = await yahooHistory(symbol, start, end, fetchFn);
+    if (n.error) return json({ symbol, provider: 'yahoo', bars: [], error: n.error }, 200, { 'cache-control': 'no-store' });
+    const body = { symbol, provider: 'yahoo', currency: n.currency, adjusted: 'splits', bars: n.bars };
+    historyCache.set(ck, { at: now, body });
+    return json(body, 200, { 'cache-control': 'public, max-age=3600' });
+  }
   const tase = symbol.endsWith(':TASE');
   const params = { symbol: tase ? symbol.slice(0, -5) : symbol, interval: '1day', start_date: start, end_date: end, order: 'ASC', outputsize: '5000', apikey: key };
   if (tase) params.exchange = 'TASE';
@@ -115,6 +124,62 @@ export function normalizeYahooQuote(symbol, j) {
   if (currency === 'ILA') { price /= 100; prev = prev ? prev / 100 : null; currency = 'ILS'; }
   return { quote: { symbol, price, previousClose: prev, asOf: Number.isFinite(m.regularMarketTime) ? new Date(m.regularMarketTime * 1000).toISOString() : null, currency, source: 'yahoo' } };
 }
+// Daily bars from Yahoo's chart: corrected for splits, not for dividends. A day's date is the exchange's own.
+export function normalizeYahooSeries(j) {
+  const r = j?.chart?.result?.[0], q = r?.indicators?.quote?.[0];
+  if (!r) return { error: String(j?.chart?.error?.description || 'no data') };
+  const agorot = r.meta?.currency === 'ILA', k = agorot ? 0.01 : 1, shift = Number(r.meta?.gmtoffset) || 0;
+  const days = new Map();
+  (r.timestamp || []).forEach((t, i) => {
+    const bar = [q?.open?.[i], q?.high?.[i], q?.low?.[i], q?.close?.[i]];
+    if (bar.every(x => Number.isFinite(x) && x > 0)) days.set(new Date((t + shift) * 1000).toISOString().slice(0, 10), bar.map(x => Number((x * k).toPrecision(9))));
+  });
+  return { bars: [...days].map(([d, b]) => [d, ...b]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), currency: agorot ? 'ILS' : r.meta?.currency || null };
+}
+async function yahooHistory(symbol, start, end, fetchFn) {
+  const sec = (d, add = 0) => Math.floor(Date.parse(d + 'T00:00:00Z') / 1000) + add;
+  const r = await fetchFn('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yahooSymbol(symbol)) + '?' + new URLSearchParams({ period1: sec(start), period2: sec(end, 86_400), interval: '1d' }), { headers: PAGE_HEADERS });
+  const j = await r.json().catch(() => null);
+  if (!r.ok && !j?.chart) throw new Error('provider HTTP ' + r.status);
+  const n = normalizeYahooSeries(j);
+  return n.error ? n : { ...n, bars: n.bars.filter(b => b[0] >= start && b[0] <= end) };
+}
+
+// Which paper is it: by symbol or by company name. Only what the site can price is returned.
+const US_EXCHANGES = new Set(['NYQ', 'NMS', 'NGM', 'NCM', 'ASE', 'PCX', 'BTS', 'PNK', 'OQB', 'OQX', 'OEM', 'NYS', 'NAS']);
+const COINS = /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|AVAX|LINK|DOT)-USD$/;
+const SEARCH_KIND = { EQUITY: 'stock', ETF: 'etf', MUTUALFUND: 'fund', CRYPTOCURRENCY: 'crypto' };
+export function normalizeSearch(j) {
+  const out = [], seen = new Set();
+  for (const q of j?.quotes || []) {
+    const kind = SEARCH_KIND[q?.quoteType], raw = String(q?.symbol || '').toUpperCase();
+    if (!kind) continue;
+    let symbol, market;
+    if (kind === 'crypto') { if (!COINS.test(raw)) continue; symbol = raw.slice(0, -4); market = 'CRYPTO'; }
+    else if (q.exchange === 'TLV' && raw.endsWith('.TA')) { symbol = raw.slice(0, -3).replace(/-/g, '.'); market = 'TASE'; }
+    else if (US_EXCHANGES.has(q.exchange)) { symbol = raw.replace(/-/g, '.'); market = 'US'; }
+    else continue;
+    if (!SYMBOL.test(symbol) || seen.has(symbol + market)) continue;
+    seen.add(symbol + market);
+    out.push({ symbol, market, name: String(q.longname || q.shortname || '').trim().replace(kind === 'crypto' ? / USD$/ : /$^/, '').slice(0, 80), exchange: market === 'CRYPTO' ? '' : String(q.exchDisp || '').slice(0, 40), kind });
+  }
+  return out;
+}
+const SEARCH_TTL_MS = 3600_000, searches = new Map();
+async function search(url, fetchFn, now) {
+  const q = (url.searchParams.get('search') || '').trim().toLowerCase().slice(0, 40);
+  if (!q || /[^\x20-\x7e]/.test(q)) return json({ results: [] });   // the source knows names in English only
+  const c = searches.get(q);
+  if (c && now - c.at < SEARCH_TTL_MS) return json(c.body, 200, { 'cache-control': 'public, max-age=3600' });
+  try {
+    const j = await getJsonFrom(fetchFn, 'https://query1.finance.yahoo.com/v1/finance/search?' + new URLSearchParams({ q, quotesCount: '20', newsCount: '0' }), PAGE_HEADERS);
+    const body = { results: normalizeSearch(j).slice(0, 10) };
+    if (searches.size > 500) searches.clear();
+    searches.set(q, { at: now, body });
+    return json(body, 200, { 'cache-control': 'public, max-age=3600' });
+  } catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
+}
+export function resetSearchCache() { searches.clear(); historyCache.clear(); }
 async function yahooQuotes(symbols, fetchFn) {
   const out = [], errors = [];
   await Promise.all(symbols.map(async s => {
@@ -197,7 +262,7 @@ export async function handle(request, env = process.env, fetchFn = fetch, now = 
   if (url.searchParams.has('ping')) return json({ ok: true, provider: key ? PROVIDER : 'yahoo' }, 200, { 'cache-control': 'no-store' });
   if (url.searchParams.has('strip')) return strip(key, fetchFn, now);
   if (url.searchParams.has('profile')) return profile(url, fetchFn, now);
-  if (!key && !url.searchParams.has('symbols')) return json({ error: 'not-configured' }, 503);
+  if (url.searchParams.has('search')) return search(url, fetchFn, now);
   if (url.searchParams.has('history')) {
     try { return await history(url, key, fetchFn, now); }
     catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }

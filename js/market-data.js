@@ -13,15 +13,22 @@ export const MarketData=(()=>{
     const HOUR=36e5,DAY=864e5;
     // How old a price may be before it is shown as stale. Stocks: the last close is valid over a weekend.
     const MAX_AGE={crypto:HOUR,fx:4*DAY,stock:4*DAY};
-    // How often to ask again (separate from staleness): live crypto often, stocks every 15 minutes, the daily FX rate a few times a day.
-    const REFRESH_AFTER={crypto:5*6e4,fx:6*HOUR,stock:15*6e4};
-    const needsRefresh=(q,kind,now)=>!q||['manual','excel'].includes(q.source)||!(now-Date.parse(q.fetchedAt||q.asOf||0)<REFRESH_AFTER[kind]);
+    // How often to ask again (separate from staleness): crypto every 15 seconds, stocks every minute while their market is
+    // open, the daily FX rate a few times a day. After the close one more price is taken (the closing one), then every 6 hours.
+    const REFRESH_AFTER={crypto:15e3,fx:6*HOUR,stock:55e3},CLOSED_AFTER=6*HOUR,SETTLE=20*6e4;
+    function needsRefresh(q,kind,now,market){
+      if(!q||['manual','excel'].includes(q.source))return true;
+      const at=Date.parse(q.fetchedAt||q.asOf||0),age=now-at;
+      if(!(age>=0))return true;
+      if(kind!=='stock'||!HOURS[market]||isOpen(market,now)||isOpen(market,now-SETTLE))return age>=REFRESH_AFTER[kind];
+      return age>=CLOSED_AFTER||isOpen(market,at)||isOpen(market,at-SETTLE);
+    }
     const SOURCES={
       manual:{label:'הוזן ידנית'},excel:{label:'מהאקסל'},
       coinbase:{label:'Coinbase',url:'https://www.coinbase.com',note:'מחיר ספוט חי'},
       ecb:{label:'ECB (Frankfurter)',url:'https://www.frankfurter.app',note:'שער ייחוס יומי של הבנק המרכזי האירופי'},
       twelvedata:{label:'Twelve Data',url:'https://twelvedata.com',note:'לפי תנאי התוכנית'},
-      yahoo:{label:'Yahoo',url:'https://finance.yahoo.com',note:'מחיר מושהה, כשלאתר אין מפתח לספק המניות'}   // v136
+      yahoo:{label:'Yahoo',url:'https://finance.yahoo.com',note:'מקור ציבורי. בחלק מהבורסות המחיר מושהה'}
     };
     const kindOf=(symbol,market)=>market==='CRYPTO'||CRYPTO.test(symbol)?'crypto':'stock';
     const baseCoin=s=>s.replace(/(USD|USDT)$/,'');
@@ -53,14 +60,34 @@ export const MarketData=(()=>{
         return await r.json();
       }finally{if(t)clearTimeout(t);}
     }
+    // The price a coin had 24 hours ago, for the day's change. Asked for once in ten minutes; without it there is just no change to show.
+    const opens=new Map();
+    async function dayOpen(coin,fetchFn){
+      const had=opens.get(coin);if(had&&Date.now()-had.at<6e5)return had.open;
+      try{const open=Number((await once('cbs:'+coin,()=>getJson(fetchFn,'https://api.exchange.coinbase.com/products/'+coin+'-USD/stats'))).open);opens.set(coin,{at:Date.now(),open:open>0?open:null});}
+      catch(_){opens.set(coin,{at:Date.now(),open:had?.open??null});}
+      return opens.get(coin).open;
+    }
+    // Papers by symbol or by name, from the site function. An answer is kept for the visit.
+    const found=new Map();
+    async function search(text,opts){
+      const q=String(text||'').trim().toLowerCase();if(!q)return [];
+      if(found.has(q))return found.get(q);
+      const fetchFn=opts?.fetch||fetch.bind(globalThis);
+      const j=await once('q:'+q,()=>getJson(fetchFn,(opts?.endpoint||'/api/market')+'?search='+encodeURIComponent(q),6000));
+      const list=Array.isArray(j?.results)?j.results.filter(x=>x&&/^[A-Z0-9.\-]{1,12}$/.test(x.symbol)):[];
+      found.set(q,list);return list;
+    }
     const providers={
       async crypto(symbols,fetchFn){
-        const out={};
-        await Promise.all(symbols.map(async s=>{
-          const j=await once('cb:'+s,()=>getJson(fetchFn,'https://api.exchange.coinbase.com/products/'+baseCoin(s)+'-USD/ticker'));
+        const out={};let error=null;
+        await Promise.all(symbols.map(async s=>{try{
+          const [j,day]=await Promise.all([once('cb:'+s,()=>getJson(fetchFn,'https://api.exchange.coinbase.com/products/'+baseCoin(s)+'-USD/ticker')),
+            dayOpen(baseCoin(s),fetchFn)]);
           const price=Number(j.price);
-          if(Number.isFinite(price)&&price>0)out[s]={price,asOf:j.time||new Date().toISOString(),source:'coinbase',currency:'USD'};
-        }));
+          if(Number.isFinite(price)&&price>0)out[s]={price,asOf:j.time||new Date().toISOString(),source:'coinbase',currency:'USD',previousClose:day};
+        }catch(e){error=e;}}));   // one coin that fails does not take the others with it
+        if(error&&!Object.keys(out).length)throw error;
         return out;
       },
       async fx(fetchFn){
@@ -82,12 +109,8 @@ export const MarketData=(()=>{
           const s=String(x.symbol||'').split(':')[0].toUpperCase();
           if(Number.isFinite(x.price)&&x.price>0)out[s]={price:x.price,asOf:x.asOf||null,source:x.source||'twelvedata',currency:x.currency||null,previousClose:Number.isFinite(x.previousClose)?x.previousClose:null};
         }
-        return {quotes:out,errors:j?.errors||[]};
+        return {quotes:out,errors:j?.errors||[],provider:j?.provider||null};
       },
-      async stockStatus(fetchFn,endpoint){
-        try{const j=await once('ping',()=>getJson(fetchFn,endpoint+'?ping=1',5000));return {available:!!j?.ok,provider:j?.provider||null};}
-        catch(e){return {available:false,provider:null,error:e.status===404?'no-function':'unreachable'};}
-      }
     };
     // Refresh what the portfolio needs. Failures keep the previous quote and record the error next to it.
     async function refresh(state,market,opts){
@@ -97,19 +120,21 @@ export const MarketData=(()=>{
       const report={updated:[],failed:[],unsupported:[],fresh:[]};
       const symbols=opts?.symbols||[];
       const want=symbols.map(s=>({symbol:s,market:state.instruments[s]?.market||(CRYPTO.test(s)?'CRYPTO':'US')}));
-      const due=want.filter(i=>force||needsRefresh(next.quotes[i.symbol],kindOf(i.symbol,i.market),now));
+      const due=want.filter(i=>force||needsRefresh(next.quotes[i.symbol],kindOf(i.symbol,i.market),now,i.market));
       for(const i of want)if(!due.includes(i))report.fresh.push(i.symbol);
       const jobs=[];
       const crypto=due.filter(i=>kindOf(i.symbol,i.market)==='crypto').map(i=>i.symbol);
       if(crypto.length)jobs.push(providers.crypto(crypto,fetchFn).then(q=>{for(const s of crypto){if(q[s]){next.quotes[s]={...q[s],fetchedAt:new Date(now).toISOString()};report.updated.push(s);}else report.failed.push(s);}})
         .catch(e=>{for(const s of crypto){report.failed.push(s);next.status[s]={error:String(e.message||e),at:new Date(now).toISOString()};}}));
       const stocks=due.filter(i=>kindOf(i.symbol,i.market)==='stock');
-      if(stocks.length)jobs.push(providers.stockStatus(fetchFn,endpoint).then(async st=>{
-        next.stockProvider=st;
-        if(!st.available){for(const i of stocks)report.unsupported.push(i.symbol);return;}
-        const r=await providers.stocks(stocks,fetchFn,endpoint);
+      if(stocks.length)jobs.push(providers.stocks(stocks,fetchFn,endpoint).then(r=>{
+        next.stockProvider={available:true,provider:r.provider};
         for(const i of stocks){if(r.quotes[i.symbol]){next.quotes[i.symbol]={...r.quotes[i.symbol],fetchedAt:new Date(now).toISOString()};report.updated.push(i.symbol);}else report.failed.push(i.symbol);}
-      }).catch(e=>{for(const i of stocks)report.failed.push(i.symbol);}));
+      }).catch(e=>{
+        // No function on this server, or no way to reach it: the stocks keep the price they have.
+        next.stockProvider={available:false,provider:null,error:e.status===404||e.status===503?'no-function':'unreachable'};
+        for(const i of stocks)report.unsupported.push(i.symbol);
+      }));
       // Like stock prices: a typed or imported rate is a fallback until a provider answers.
       const cur=next.fx.USDILS;
       const fxDue=opts?.fx!==false&&(force||needsRefresh(cur,'fx',now));
@@ -150,5 +175,5 @@ export const MarketData=(()=>{
       if(to>=today&&now-Date.parse(entry.fetchedAt||0)>12*HOUR)return false;
       return true;
     }
-    return {refresh,isStale,needsRefresh,isOpen,kindOf,SOURCES,MAX_AGE,REFRESH_AFTER,providers,CRYPTO,fetchHistory,mergeBars,covers};
+    return {search,refresh,isStale,needsRefresh,isOpen,kindOf,SOURCES,MAX_AGE,REFRESH_AFTER,providers,CRYPTO,fetchHistory,mergeBars,covers};
   })();

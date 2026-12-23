@@ -4,6 +4,13 @@ import { BudgetEngine as B } from './budget-engine.js';
 import { BudgetImport as I } from './budget-import.js';
 import { BudgetInsights as X } from './budget-insights.js';
 import { signOf } from './money.js';
+import { BudgetFile } from './budget-file.js';
+import { HomeData } from './home-data.js';
+import { PortfolioStore } from './portfolio-store.js';
+import { createLabels, LABEL_PAGES } from './budget-labels.js';
+import { openQuick, waits } from './budget-quick.js';
+import { budgetXlsx } from './budget-export.js';
+import { ask, tell } from './ask.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -26,7 +33,26 @@ const STATUS = {
 };
 const CHIPS = ['all', 'wait', 'nocat', 'review', 'done', 'off'];
 
+// Sorting a table of charges by a column: [column, 1 or -1]. What is empty stays last both ways, and equal ones by date.
+export function sortCharges(rows, [key, dir], C, dims = []) {
+  const dim = key.startsWith('tag:') && dims.find(d => 'tag:' + d.id === key);
+  const of = dim ? r => dim.values.find(v => v.id === r.tags?.[dim.id])?.name || '' : {
+    date: r => r.date, name: r => r.name, card: r => r.card, amt: r => (r.share === 0 ? r.cents : B.mine(r)), type: r => r.type || '', need: r => r.need || '',
+    cat: r => (r.cat ? C.name(r.cat) || '' : ''), sub: r => (r.sub ? C.subName(r.cat, r.sub) || '' : ''), state: r => (r.share === 0 ? 4 : r.ok ? 3 : r.cat ? 2 : 1),
+  }[key];
+  if (!of) return rows;
+  return rows.slice().sort((a, b) => {
+    const x = of(a), y = of(b);
+    if (x === '' || y === '') { if (x !== y) return x === '' ? 1 : -1; } else {
+      const d = typeof x === 'number' ? x - y : x.localeCompare(y, 'he');
+      if (d) return d * dir;
+    }
+    return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+  });
+}
+
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
+const FILE_SAYS = { ask: 'הדפדפן מבקש לאשר שוב גישה לתיקייה.', missing: 'התיקייה לא נמצאה. השינויים נשמרים בדפדפן ויירשמו בקובץ כשתחזור.', bad: 'הקובץ שבתיקייה לא נקרא, ולכן לא נכתב מעליו.', newer: 'הקובץ נשמר בגרסה חדשה יותר של האתר.', error: 'הכתיבה לקובץ נכשלה. השינויים נשמרים בדפדפן.' };
 export function createBudgetView({ getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
@@ -37,16 +63,37 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     setStore({ ...getStore(), budget: next });
     persist();
     onHistory();
+    file?.save();
   };
   function undo() {
     if (!history.length) return;
-    const prev = history.pop();
+    const prev = history.pop(), had = state().months;
     setStore({ ...getStore(), budget: prev });
     persist();
     onHistory();
+    file?.save();
+    // A month that comes back is the one shown.
+    month = Object.keys(state().months).find(k => !had[k]) || month;
+    say('');
     render();
+    quick?.undone();
   }
-  let month = '';
+  let quick = null; // the window of quick classification, while it is open
+  // The month and the card that were chosen last (the old site kept them under anav.budget.ui.v1).
+  const kept = getStore().budgetUi || (() => { try { return JSON.parse(localStorage.getItem('anav.budget.ui.v1') || 'null'); } catch (_) { return null; } })() || {};
+  let month = B.isMonth(kept.month) ? kept.month : '';
+  let card = typeof kept.card === 'string' ? kept.card : '';
+  // The column each table is sorted by, or none: the order it always had.
+  const sortOf = v => (Array.isArray(v) && typeof v[0] === 'string' && Math.abs(v[1]) === 1 ? [v[0], v[1]] : null);
+  const sorts = { budBody: sortOf(kept.sort), budAllBody: sortOf(kept.sortAll) };
+  function remember() {
+    const u = getStore().budgetUi || {};
+    const next = { ...u, month, card, sort: sorts.budBody || undefined, sortAll: sorts.budAllBody || undefined };
+    if (JSON.stringify(u) === JSON.stringify(next)) return;
+    setStore({ ...getStore(), budgetUi: next });
+    persist();
+  }
+  let labPage = 'cats';
   let tab = 'month';
   let pending = null; // the import preview, until the user confirms or cancels it
   const ui = { status: 'all', from: '', to: '', cat: '', q: '', limit: 300, sel: new Set(), cmpA: '', cmpB: '' };
@@ -75,6 +122,61 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     return '<span>מאושר</span>';
   };
   const mineOf = r => B.mine(r);
+  const cardName = (s, c) => { const x = B.cardList(s).find(y => y.card === c); return s.cardNames?.[c] || (x?.issuer ? x.issuer + ' ' : '') + c; };
+  // The months as the chosen card sees them. Edits always go to the whole state.
+  const seen = s => ({ ...s, months: B.onlyCard(s.months, card) });
+  // The user's own classifications: a column for each, in both tables of charges.
+  const tagName = (d, r) => d.values.find(v => v.id === r.tags?.[d.id])?.name || '';
+  const tagCells = (s, r) => s.dims.map(d => `<td><select aria-label="${esc(d.name)} של ${esc(r.name)}" data-id="${esc(r.id)}" data-tag="${esc(d.id)}"><option value="">–</option>${d.values.map(v => `<option value="${esc(v.id)}"${v.id === r.tags?.[d.id] ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></td>`).join('');
+  function tagHeads(s, body, at) {
+    const row = $(body).closest('table').tHead.rows[0];
+    row.querySelectorAll('[data-dim-head]').forEach(x => x.remove());
+    for (const d of s.dims) { const th = document.createElement('th'); th.dataset.dimHead = ''; th.dataset.key = 'tag:' + d.id; th.textContent = d.name; at === undefined ? row.append(th) : row.insertBefore(th, row.cells[at + s.dims.indexOf(d)]); }
+    for (const th of row.querySelectorAll('[data-key]')) {
+      const on = sorts[body]?.[0] === th.dataset.key;
+      if (!th.firstElementChild) th.innerHTML = `<button type="button" class="sort-btn" title="מיון לפי העמודה">${esc(th.textContent)}</button>`;
+      th.setAttribute('aria-sort', on ? (sorts[body][1] > 0 ? 'ascending' : 'descending') : 'none');
+    }
+  }
+  function onSort(e) {
+    const th = e.target.closest('.sort-btn')?.closest('th');
+    if (!th) return false;
+    const body = th.closest('table').tBodies[0].id, key = th.dataset.key, was = sorts[body];
+    // The first press: the largest sums and the newest charges first, texts by the alphabet. Another press turns it round.
+    sorts[body] = was?.[0] === key ? [key, -was[1]] : [key, key === 'amt' || key === 'date' ? -1 : 1];
+    render();
+    $(body).closest('table').tHead.querySelector(`[data-key="${CSS.escape(key)}"] button`)?.focus();
+    return true;
+  }
+  function renderCardPick(s) {
+    const list = B.cardList(s);
+    if (card && !list.some(c => c.card === card)) card = '';
+    $('budCardPick').hidden = list.length < 2 || !['month', 'charges', 'fixed', 'months', 'insights'].includes(tab);
+    $('budCard').innerHTML = '<option value="">כל הכרטיסים</option>' + list.map(c => `<option value="${esc(c.card)}"${c.card === card ? ' selected' : ''}>${esc(cardName(s, c.card))}</option>`).join('');
+  }
+  // What was imported, month by month and card by card, and what is still missing.
+  function renderHave(s) {
+    const cov = B.coverage(s, today()), day = d => d.split('-').reverse().join('/');
+    const where = x => esc(B.monthName(x.month)) + (cov.cards.length > 1 ? ` (${esc(cardName(s, x.card))})` : '');
+    $('budHave').hidden = !cov.months.length;
+    if (!cov.months.length) return;
+    const miss = cov.missing, soft = cov.cards.flatMap(c => cov.months.filter(k => c.cells[k].state === 'partial').map(k => ({ card: c.card, month: k })));
+    const say = l => l.slice(0, 4).map(where).join(', ') + (l.length > 4 ? ` ועוד ${l.length - 4}` : '');
+    $('budHaveSum').innerHTML = miss.length ? `<b>${miss.length === 1 ? 'חסר דף חיוב' : `חסרים ${miss.length} דפי חיוב`}:</b> ${say(miss)}` : soft.length ? `<b>לא סופי:</b> ${say(soft)}. כדאי לייבא שוב` : 'כל דפי החיוב נקלטו';
+    $('budHave').classList.toggle('is-missing', miss.length > 0);
+    const cell = x => (x.state === 'final' ? `<td class="num" title="${x.chargeDate ? 'חיוב ' + day(x.chargeDate) : ''}">${ils(x.total)}</td>` : x.state === 'partial' ? `<td class="num" title="${x.asOf ? 'נכון ל־' + day(x.asOf) : ''}">${ils(x.total)}<small class="cell-note">לא סופי</small></td>` : x.state === 'missing' ? '<td class="is-loss">חסר</td>' : '<td>–</td>');
+    $('budHaveTable').innerHTML = `<thead><tr><th>חודש הקניות</th>${cov.cards.map(c => `<th>${esc(cardName(s, c.card))}</th>`).join('')}</tr></thead><tbody>${cov.months.slice().reverse().map(k => `<tr><td><b>${esc(B.monthName(k))}</b></td>${cov.cards.map(c => cell(c.cells[k])).join('')}</tr>`).join('')}</tbody>`;
+  }
+  // The monthly target of each category, against what was spent (every card), and where the month is heading.
+  function renderGoals(s, cur) {
+    const box = $('budGoals'), last = months(s).at(-1);
+    box.hidden = !Object.keys(s.targets || {}).length;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const now = today(), [y, m] = cur.split('-').map(Number), pace = now.slice(0, 7) === cur ? Number(now.slice(8)) / new Date(y, m, 0).getDate() : null;
+    const list = B.targetReport(s, B.summary(s.months[cur].rows, s.settings), pace), over = list.filter(g => g.over).length;
+    const ahead = cur === last ? HomeData.budget(s, now)?.catForecast || {} : {};
+    box.innerHTML = `<div class="card-head"><h2>יעדים לחודש${card ? ', כל הכרטיסים' : ''}</h2><span class="sub">${over ? (over === 1 ? 'קטגוריה אחת מעל היעד' : over + ' קטגוריות מעל היעד') : 'הכול בתוך היעד'}</span></div><div class="goals">${list.map(g => `<div class="goal${g.over ? ' is-over' : ''}"><span><b>${esc(g.name)}</b><span class="num">${ils(g.spent)} מתוך ${ils(g.target)}</span></span><i style="--w:${Math.min(100, g.pct).toFixed(1)}%"></i><small>${g.over ? 'מעל היעד ב־' + ils(-g.left) : 'נשאר ' + ils(g.left) + (g.ahead ? ' · מהר מהקצב של החודש' : '')}${ahead[g.id] !== undefined ? ' · צפי לסוף החודש ' + ils(ahead[g.id]) : ''}</small></div>`).join('')}</div>`;
+  }
 
   // ---------- month view ----------
   function renderMonths(s, cur) {
@@ -100,16 +202,43 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
         <td><select aria-label="קטגוריה של ${esc(r.name)}" data-id="${esc(r.id)}" data-field="cat">${catOpts(C, r.cat, r.cat ? undefined : 'בחירה')}</select></td>
         <td><select aria-label="תת קטגוריה של ${esc(r.name)}" data-id="${esc(r.id)}" data-field="sub">${subOpts(C, r.cat, r.sub)}</select></td>
         <td>${esc(r.need || '')}</td>
-        <td><select aria-label="שוטף או חד״פ של ${esc(r.name)}" data-id="${esc(r.id)}" data-field="type">${typeOpts(r.type)}</select></td>
-      </tr>`).join('');
+        <td><select aria-label="שוטף או חד״פ של ${esc(r.name)}" data-id="${esc(r.id)}" data-field="type">${typeOpts(r.type)}</select></td>${tagCells(s, r)}
+      </tr>`).join('') || `<tr><td colspan="${8 + s.dims.length}" class="sub">אין חיובים בחודש הזה בכרטיס שנבחר.</td></tr>`;
   }
   function renderMonth(s) {
     const cur = current(s);
     renderMonths(s, cur);
     month = cur;
-    const rows = s.months[cur].rows;
+    const rows = seen(s).months[cur]?.rows || [];
+    quickButton('budQuick', rows);
     renderSummary(s, rows);
-    renderRows(s, rows);
+    renderGoals(s, cur);
+    tagHeads(s, 'budBody');
+    renderRows(s, sorts.budBody ? sortCharges(rows, sorts.budBody, B.catalog(s), s.dims) : rows);
+  }
+  function quickButton(id, rows) {
+    const n = rows.filter(waits).length;
+    $(id).hidden = !n;
+    $(id).textContent = 'סיווג מהיר, ' + n;
+  }
+  const newest = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  function startQuick(rows) {
+    const ids = rows.filter(waits).map(r => r.id);
+    if (!ids.length) return;
+    quick = openQuick(ids, { state, save, money: ils2, cardName, patch: (id, f) => patchRows(new Set([id]), f), closed: text => { quick = null; render(); say(text); } });
+  }
+  async function deleteMonth() {
+    const s = state(), k = current(s), n = s.months[k].rows.length, all = B.cardList(s).length > 1 ? ', של כל הכרטיסים' : '';
+    if (!await ask(`למחוק את ${B.monthName(k)}? יימחקו ${n === 1 ? 'חיוב אחד' : n + ' חיובים'}${all}. הסיווגים שנלמדו נשארים. אפשר לחזור אחורה בכפתור הביטול.`, { yes: 'מחיקה', danger: true })) return;
+    const { [k]: gone, ...rest } = state().months;
+    ui.sel.clear();
+    save({ ...state(), months: rest });
+    render();
+    say(`${B.monthName(k)} נמחק.`);
+  }
+  function exportExcel() {
+    if (!months(state()).length) { tell('עוד אין חיובים לייצא.'); return; }
+    download(budgetXlsx(state()), `anav-budget-${today()}.xlsx`);
   }
 
   // ---------- all charges ----------
@@ -118,18 +247,18 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     for (const k of months(s)) {
       if (ui.from && k < ui.from) continue;
       if (ui.to && k > ui.to) continue;
-      for (const r of s.months[k].rows) out.push({ ...r, _month: k });
+      for (const r of s.months[k].rows) if (!card || r.card === card) out.push({ ...r, _month: k });
     }
     return out;
   }
   function visibleRows(s) {
     const C = B.catalog(s);
     const q = ui.q.trim().toUpperCase();
-    return allRows(s)
+    const list = allRows(s)
       .filter(r => STATUS[ui.status][1](r))
       .filter(r => !ui.cat || (ui.cat === NOCAT ? !r.cat : r.cat === ui.cat))
-      .filter(r => !q || (r.name + ' ' + catOf(C, r) + ' ' + (r.sub ? C.subName(r.cat, r.sub) : '')).toUpperCase().includes(q))
-      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : mineOf(b) - mineOf(a)));
+      .filter(r => !q || (r.name + ' ' + catOf(C, r) + ' ' + (r.sub ? C.subName(r.cat, r.sub) : '') + ' ' + s.dims.map(d => tagName(d, r)).join(' ')).toUpperCase().includes(q));
+    return sorts.budAllBody ? sortCharges(list, sorts.budAllBody, C, s.dims) : list.sort((a, b) => newest(a, b) || mineOf(b) - mineOf(a));
   }
   function renderAll(s) {
     const C = B.catalog(s);
@@ -137,6 +266,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const all = allRows(s);
     const count = k => all.filter(STATUS[k][1]).length;
     const list = visibleRows(s);
+    quickButton('budAllQuick', all);
     const page = list.slice(0, ui.limit);
     const total = list.reduce((a, r) => a + (r.share === 0 ? 0 : mineOf(r)), 0);
     const monthOpts = sel => '<option value="">הכול</option>' + keys.slice().reverse().map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(B.monthName(k))}</option>`).join('');
@@ -147,7 +277,8 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $('budAllSearch').value = ui.q;
     $('budAllTotal').innerHTML = `<span>חיובים ${list.length}</span><span>סה״כ ${ils(total)}</span>`;
     $('budAllBulk').hidden = !ui.sel.size;
-    $('budAllBulk').innerHTML = `<b>נבחרו ${ui.sel.size}</b> <select data-bulk="cat" aria-label="קטגוריה לנבחרים">${catOpts(C, '', 'קטגוריה')}</select> <select data-bulk="type" aria-label="שוטף או חד״פ לנבחרים">${typeOpts('')}</select> <button type="button" class="btn-ghost" data-act="bulk-clear">ביטול הבחירה</button>`;
+    $('budAllBulk').innerHTML = `<b>נבחרו ${ui.sel.size}</b> <select data-bulk="cat" aria-label="קטגוריה לנבחרים">${catOpts(C, '', 'קטגוריה')}</select> <select data-bulk="type" aria-label="שוטף או חד״פ לנבחרים">${typeOpts('')}</select> ${s.dims.map(d => `<select data-bulk-tag="${esc(d.id)}" aria-label="${esc(d.name)} לנבחרים"><option value="">${esc(d.name)}</option>${d.values.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}<option value="-">בלי ערך</option></select>`).join('')} <button type="button" class="btn-ghost" data-act="bulk-clear">ביטול הבחירה</button>`;
+    tagHeads(s, 'budAllBody', 8);
     $('budAllBody').innerHTML = page.map(r => `
       <tr data-id="${esc(r.id)}" class="${r.share === 0 ? 'is-off' : ''}">
         <td><input type="checkbox" data-sel="${esc(r.id)}" aria-label="בחירת ${esc(r.name)}" ${ui.sel.has(r.id) ? 'checked' : ''} /></td>
@@ -158,23 +289,23 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
         <td><select aria-label="מותרות או צורך" data-id="${esc(r.id)}" data-field="need">${needOpts(r.need)}</select></td>
         <td><select aria-label="קטגוריה" data-id="${esc(r.id)}" data-field="cat">${catOpts(C, r.cat, r.cat ? undefined : 'בחירה')}</select></td>
         <td>${r.cat && C.get(r.cat)?.subs.length ? `<select aria-label="תת קטגוריה" data-id="${esc(r.id)}" data-field="sub">${subOpts(C, r.cat, r.sub)}</select>` : ''}</td>
-        <td>${badge(r)}</td>
+        ${tagCells(s, r)}<td>${badge(r)}</td>
         <td class="bud-tools">
           ${r.ok || !r.cat || r.share === 0 ? '' : `<button type="button" data-act="ok" data-id="${esc(r.id)}" title="אישור ההצעה" aria-label="אישור ההצעה">✓</button>`}
           <button type="button" data-act="half" data-id="${esc(r.id)}" aria-pressed="${r.share === 0.5}" title="רק חצי מהסכום שלי" aria-label="רק חצי מהסכום שלי">½</button>
           <button type="button" data-act="off" data-id="${esc(r.id)}" aria-pressed="${r.share === 0}" title="לא לכלול בסיכום" aria-label="לא לכלול בסיכום">✕</button>
         </td>
-      </tr>`).join('') || `<tr><td colspan="10" class="note">${ui.status === 'wait' ? 'אין חיובים שמחכים לסיווג או לאישור.' : 'אין חיובים שמתאימים לסינון.'}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="${10 + s.dims.length}" class="sub">${ui.status === 'wait' ? 'אין חיובים שמחכים לסיווג או לאישור.' : 'אין חיובים שמתאימים לסינון.'}</td></tr>`;
     $('budAllMore').hidden = list.length <= page.length;
   }
 
   // ---------- fixed charges: standing orders, repeats every month without one, and instalments ----------
-  function renderFixed(s) {
-    const cur = current(s);
+  function renderFixed(all) {
+    const cur = current(all), s = seen(all);
     const money = c => ils2(c);
     const list = B.recurring(s.months, cur, B.catalog(s));
     const rep = B.repeats(s.months, cur);
-    const inst = B.installments(s.months[cur].rows);
+    const inst = B.installments(s.months[cur]?.rows || []);
     const keys = months(s);
     $('budStanding').innerHTML = list.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td>${f.months} מתוך ${keys.length}</td></tr>`).join('') || '<tr><td colspan="4" class="note">אין הוראות קבע או מינויים בקבצים שנקלטו.</td></tr>';
     $('budRepeats').innerHTML = rep.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${money(f.avg)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td>${f.months} מתוך ${f.of}</td></tr>`).join('') || '<tr><td colspan="5" class="note">אין חיובים שחוזרים בלי הוראת קבע.</td></tr>';
@@ -183,7 +314,8 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   }
 
   // ---------- months: categories month by month, and two months side by side ----------
-  function renderMonthsTab(s) {
+  function renderMonthsTab(all) {
+    const s = seen(all);
     const C = B.catalog(s);
     const keys = months(s);
     const S = keys.map(k => [k, B.summary(s.months[k].rows, s.settings)]);
@@ -196,7 +328,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     if (keys.length < 2) { $("budCmp").innerHTML = ""; return; }
     if (!keys.includes(ui.cmpA)) ui.cmpA = keys.includes(month) ? month : keys[keys.length - 1];
     if (!keys.includes(ui.cmpB) || ui.cmpB === ui.cmpA) { const i = keys.indexOf(ui.cmpA); ui.cmpB = keys[i > 0 ? i - 1 : 1]; }
-    const c = X.compare(s, ui.cmpA, ui.cmpB, {});
+    const c = X.compare(s, ui.cmpA, ui.cmpB, { card });
     const pick = (id, v) => `<select id="${id}" aria-label="${id === "budCmpA" ? "חודש ראשון" : "חודש להשוואה"}">${keys.slice().reverse().map(k => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(B.monthName(k))}</option>`).join("")}</select>`;
     const chg = (d, p) => d ? `${d > 0 ? "+" : "−"}${ils(Math.abs(d))}${p === null ? "" : " · " + fmt0.format(Math.abs(Math.round(p))) + "%"}` : "–";
     $("budCmp").innerHTML = `<div class="import-actions"><span>השוואה</span>${pick("budCmpA", ui.cmpA)}<span>מול</span>${pick("budCmpB", ui.cmpB)}</div>
@@ -233,6 +365,11 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
 
   // ---------- labels: the categories and their sub-categories, as the user keeps them ----------
   function renderLabels(s) {
+    $('budLabPages').innerHTML = Object.entries(LABEL_PAGES).map(([k, l]) => `<button type="button" class="inv-chip" data-lab="${k}" aria-pressed="${labPage === k}">${l}</button>`).join('');
+    $('budLabCats').hidden = labPage !== 'cats';
+    labels ||= createLabels($('budLabMore'), { state, save: next => { save(next); render(); }, say });
+    labels.render(labPage);
+    if (labPage !== 'cats') return;
     const C = B.catalog(s);
     const cats = C.list;
     const needOpt = sel => B.NEEDS.map(n => `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}</option>`).join("");
@@ -240,6 +377,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $("budLabelsBody").innerHTML = cats.map((c, i) => `
       <tr>
         <td><input type="text" maxlength="40" value="${esc(c.name)}" data-cat-name="${esc(c.id)}" aria-label="שם הקטגוריה" /></td>
+        <td><input type="number" min="0" step="50" inputmode="numeric" class="target-in" value="${s.targets?.[c.id] ? s.targets[c.id] / 100 : ''}" placeholder="–" data-cat-target="${esc(c.id)}" aria-label="יעד חודשי בשקלים: ${esc(c.name)}" /></td>
         <td><select data-cat-need="${esc(c.id)}" aria-label="צורך או מותרות">${needOpt(c.need)}</select></td>
         <td>
           ${c.subs.map(x => `<div class="import-actions"><input type="text" maxlength="40" value="${esc(x.name)}" data-sub-name="${esc(c.id)}|${esc(x.id)}" aria-label="שם תת הקטגוריה" /><button type="button" class="btn-ghost" data-act="sub-del" data-id="${esc(c.id)}" data-sub="${esc(x.id)}">מחיקה</button></div>`).join("")}
@@ -251,7 +389,8 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
           <select data-cat-to="${esc(c.id)}" aria-label="להעביר את החיובים ל">${toOpt(c.id)}</select>
           <button type="button" class="btn-ghost" data-act="cat-del" data-id="${esc(c.id)}">מחיקה</button>
         </td>
-      </tr>`).join("") || `<tr><td colspan="4" class="note">אין קטגוריות.</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="5" class="note">אין קטגוריות.</td></tr>`;
+    $("budHigh").value = s.settings.high; $("budSmall").value = s.settings.small;
   }
   function applyLabel(res) {
     if (res.error) { $("budLabelsMsg").textContent = res.error; return; }
@@ -262,6 +401,12 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   function onLabelsChange(e) {
     const el = e.target;
     const s = state();
+    if (el.dataset.catTarget) {
+      const v = el.value.trim(), n = Number(v);
+      if (v !== '' && !(n >= 0 && n <= 1e7)) { $('budLabelsMsg').textContent = 'יעד לא תקין'; return; }
+      return applyLabel(B.setTarget(s, el.dataset.catTarget, Math.round(n * 100)));
+    }
+    if (el.dataset.limit) { const n = Number(el.value); if (el.value !== '' && n >= 0 && n <= 1e7) applyLabel({ state: { ...s, settings: { ...s.settings, [el.dataset.limit]: n } } }); else render(); return; }
     if (el.dataset.catName) return applyLabel(B.editCat(s, el.dataset.catName, { name: el.value }));
     if (el.dataset.catNeed) return applyLabel(B.editCat(s, el.dataset.catNeed, { need: el.value }));
     if (el.dataset.subName) { const [c, sub] = el.dataset.subName.split("|"); return applyLabel(B.renameSub(s, c, sub, el.value)); }
@@ -313,7 +458,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     return '';
   }
   function renderInsights(s) {
-    const a = X.analyze(s, {}, {});
+    const a = X.analyze(s, { card }, {});
     const F = X.findings(a);
     const body = a.groups.map(g => `<tr><td><b>${esc(g.name)}</b></td><td class="num">${ils(g.total)}</td><td class="num">${ils(g.avg)}</td><td class="num">${g.share === null ? "–" : pctOf(g.share)}</td><td class="num">${g.months}</td></tr>`).join("");
     $("budInsights").innerHTML = `
@@ -338,8 +483,10 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const s = state();
     // No month yet (or an undo took the last one away): the empty card, on every tab.
     const empty = !current(s);
+    renderHave(s);
     $('budEmpty').hidden = !empty;
     $('budMain').hidden = empty;
+    renderCardPick(s);
     if (empty) { $('budBody').innerHTML = ''; $('budSummary').innerHTML = ''; return; }
     $('budTabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $('budMonthPanel').hidden = tab !== 'month';
@@ -356,6 +503,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     else if (tab === 'labels') renderLabels(s);
     else if (tab === 'insights') renderInsights(s);
     else renderFixed(s);
+    remember();
   }
 
   // ---------- writes: one place, always saved ----------
@@ -373,7 +521,13 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     if (!res.row) return;
     save(res.state);
   }
+  function tagChange(el) {
+    const res = B.setTag(state(), [el.dataset.id], el.dataset.tag, el.value, $('budOnly').checked);
+    if (!res.error) save(res.state);
+    render();
+  }
   function onSelectChange(e) {
+    if (e.target.dataset.tag) { tagChange(e.target); return; }
     const el = e.target.closest('select[data-field]');
     if (!el) return;
     labelChange(el.dataset.id, el.dataset.field, el.value, $('budOnly').checked);
@@ -391,7 +545,14 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   }
   function onAllChange(e) {
     const el = e.target;
-    if (el.dataset.field) {
+    if (el.dataset.tag) tagChange(el);
+    else if (el.dataset.bulkTag) {
+      if (!el.value) return;
+      const res = B.setTag(state(), new Set(ui.sel), el.dataset.bulkTag, el.value === '-' ? '' : el.value, true);
+      ui.sel.clear();
+      if (!res.error) save(res.state);
+      render();
+    } else if (el.dataset.field) {
       labelChange(el.dataset.id, el.dataset.field, el.value, $('budOnly').checked);
       render();
     } else if (el.dataset.bulk) {
@@ -411,6 +572,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     }
   }
   function onAllClick(e) {
+    if (onSort(e)) return;
     const chip = e.target.closest('[data-status]');
     if (chip && chip.closest('#budChips')) { ui.status = chip.dataset.status; render(); return; }
     const act = e.target.closest('[data-act]');
@@ -440,35 +602,86 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   }
   function renderImport() {
     if (!pending) { $('budImport').hidden = true; return; }
-    const lines = pending.statements.map(p => {
+    const lines = pending.statements.map((p, i) => {
       const sec = p.s.sections;
-      const n = sec.pending.length + sec.regular.length + sec.immediate.length;
+      const n = sec.regular.length + sec.immediate.length + (p.pending ? sec.pending.length : 0);
       const status = p.skip ? `<span class="note">לא ייובא: ${esc(p.skip)}</span>` : `<span>${n} חיובים</span>`;
-      return `<li><strong>${esc(p.file)}</strong> · ${esc(B.monthName(p.s.period))} · כרטיס ${esc(p.s.card)} · ${status}</li>`;
+      return `<li><strong>${esc(p.file)}</strong> · ${esc(B.monthName(p.s.period))} · כרטיס ${esc(p.s.card)} · ${status}${!p.skip && p.s.matches === false ? ' <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${!p.skip && sec.pending.length ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${sec.pending.length} עסקאות שטרם נקלטו</label>` : ''}</li>`;
     });
     const bad = pending.bad.map(b => `<li class="note">${esc(b.file)}: ${esc(b.message)}</li>`);
-    const hist = pending.history ? '<li class="note">זוהה קובץ "פיננסים" ללימוד סיווגים. הוא עדיין לא נקלט בגרסה הזו.</li>' : '';
+    const hist = pending.history ? `<li><strong>האקסל "פיננסים"</strong> · ${pending.history.rows} חיובים מסווגים ב־${pending.history.sheets} גיליונות. ילמדו ממנו הסיווגים, והסכומים עצמם לא ייובאו.</li>` : '';
     $('budImportList').innerHTML = lines.concat(bad, hist).join('') || '<li class="note">לא נבחרו קבצים.</li>';
-    $('budConfirm').disabled = !pending.statements.some(p => !p.skip);
+    $('budConfirm').disabled = !pending.history && !pending.statements.some(p => !p.skip);
     $('budImport').hidden = false;
   }
   function confirmImport() {
     if (!pending) return;
     let next = state();
-    const files = [];
+    if (pending.history) next = B.relabel({ ...next, history: pending.history });
+    const files = [], learned = pending.history;
     for (const p of pending.statements) {
       if (p.skip) continue;
-      const r = B.addStatement(next, p.s);
+      const r = B.addStatement(next, p.s, { pending: p.pending });
       next = r.state;
       files.push({ kind: 'charges', name: p.file, month: p.s.period, card: p.s.card, n: r.rows.length });
     }
     const all = months(next);
-    if (all.length) month = all[all.length - 1];
+    if (files.length) month = files.map(f => f.month).sort().at(-1);
+    else if (!all.includes(month)) month = all.at(-1) || '';
     pending = null;
     save(next);
     onImport(files);
+    say(learned ? `נלמדו סיווגים מ־${learned.rows} חיובים באקסל.` : '');
     render();
     renderImport();
+  }
+  const today = () => new Date().toLocaleDateString('sv');
+  const say = text => { $('budNote').textContent = text; $('budLabelsMsg').textContent = text; };
+  let labels = null;
+
+  // ---------- the budget's own backup, and a file in a folder the user chose ----------
+  const backup = () => download(new Blob([BudgetFile.text(state(), new Date())], { type: 'application/json' }), `anav-budget-${today()}.json`);
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  }
+  async function restore(f) {
+    try {
+      const d = JSON.parse(await f.text()), next = B.normalize(BudgetFile.parse(JSON.stringify(d?.format === 'anav-site-backup' ? d.budget : d)));
+      if (!await ask(`לשחזר ${Object.keys(next.months).length} חודשים ו־${B.countRows(next)} חיובים? התקציב שכאן יוחלף. אפשר לחזור אחורה בכפתור הביטול.`, { yes: 'שחזור' })) return;
+      save(next);
+      render();
+      say('גיבוי התקציב שוחזר.');
+    } catch (_) { tell('זה לא קובץ גיבוי תקין של ניהול התקציב.'); }
+  }
+  const clearHistory = () => { history.length = 0; onHistory(); };
+  const file = typeof globalThis.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined' ? BudgetFile.create({
+    db: BudgetFile.database(), get: state,
+    B: { normalize: B.normalize, empty: () => B.normalize(null), merge: (b, m, t) => B.merge(b, m, t, PortfolioStore), count: B.countRows },
+    // What came from the file. The steps back were made against what is no longer there.
+    use: next => { setStore({ ...getStore(), budget: next }); persist(); clearHistory(); if (!$('budgetsView').hidden) render(); },
+    status: drawFile, exclusive: f => (navigator.locks ? navigator.locks.request('anav-budget-file', f) : f()),
+  }) : null;
+  function drawFile(st) {
+    const on = st.state !== 'off', b = $('budFolder');
+    b.hidden = !file;
+    b.textContent = !on ? 'שמירה לקובץ בתיקייה' : st.state === 'ok' ? (st.pending ? 'שומר…' : 'נשמר בקובץ') : st.state === 'ask' ? 'חיבור לקובץ' : 'ניסיון נוסף לשמור בקובץ';
+    b.title = on ? `${st.folder} / ${BudgetFile.NAME}` : 'בוחרים תיקייה פעם אחת, למשל ב־Google Drive, וכל שינוי בתקציב נשמר שם';
+    $('budFolderStop').hidden = !on;
+    $('budFolderNote').textContent = on ? FILE_SAYS[st.state] || `כל שינוי נשמר בתיקייה ${st.folder}.` : '';
+  }
+  async function folderClick() {
+    const st = file.status().state;
+    if (st === 'off') {
+      let h;
+      try { h = await window.showDirectoryPicker({ id: 'anav-budget', mode: 'readwrite' }); }
+      catch (e) { if (e?.name !== 'AbortError') tell('הדפדפן לא אפשר לבחור את התיקייה הזו.'); return; }
+      await file.choose(BudgetFile.folder(h));
+    } else if (st === 'ask') await file.allow();
+    else if (st === 'bad' && await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await file.rewrite();
+    else await file.sync();
   }
   function cancelImport() { pending = null; renderImport(); }
 
@@ -487,6 +700,26 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     $('budMonth').addEventListener('change', e => { month = e.target.value; render(); });
     $('budOnly').addEventListener('change', () => {});
     $('budPick').addEventListener('click', () => $('budFile').click());
+    $('budCard').addEventListener('change', e => { card = e.target.value; ui.sel.clear(); render(); });
+    $('budLabPages').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (b) { labPage = b.dataset.lab; say(''); render(); } });
+    $('budImportList').addEventListener('change', e => { const i = e.target.dataset.pend; if (i !== undefined) { pending.statements[i].pending = e.target.checked; renderImport(); } });
+    $('budMonthPanel').addEventListener('click', onSort);
+    $('budQuick').addEventListener('click', () => { const s = state(); startQuick(seen(s).months[current(s)].rows); });
+    $('budAllQuick').addEventListener('click', () => startQuick(allRows(state()).sort(newest)));
+    $('budMonthDelete').addEventListener('click', deleteMonth);
+    $('budExcel').addEventListener('click', exportExcel);
+    $('budBackup').addEventListener('click', backup);
+    $('budRestore').addEventListener('click', () => $('budRestoreFile').click());
+    $('budRestoreFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
+    if (file) {
+      drawFile(file.status());
+      $('budFolder').addEventListener('click', folderClick);
+      $('budFolderStop').addEventListener('click', () => file.stop());
+      file.start(!!getStore().budget).catch(() => {});
+      // Another computer may have written to it meanwhile.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ['ok', 'missing', 'error'].includes(file.status().state)) file.sync(); });
+      addEventListener('beforeunload', e => { const st = file.status(); if (st.state === 'ok' && st.pending) e.preventDefault(); });
+    }
     $('budFile').addEventListener('change', onFiles);
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
@@ -520,5 +753,5 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
 
   // From the quick search: the charges, filtered by this text.
   function find(text) { ui.q = text; ui.limit = 300; $('budAllSearch').value = text; onTab('charges'); }
-  return { render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, setView, view: () => tab };
+  return { render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
 }

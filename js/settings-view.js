@@ -28,7 +28,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   const now = () => document.querySelector('[data-settings][aria-pressed="true"]').dataset.settings;
 
   function drawStart() {
-    $('startPick').innerHTML = `<option value="">המסך האחרון שהיה פתוח</option>` + areas().map(a =>
+    $('startPick').innerHTML = `<option value="">המסך האחרון שהיה פתוח</option><option value="#home"${get().start === '#home' ? ' selected' : ''}>בית</option>` + areas().map(a =>
       `<optgroup label="${a.title}">${options(a.items.map(i => [i.hash, i.title]), get().start)}</optgroup>`).join('');
   }
   $('startPick').addEventListener('change', e => on.start(e.target.value));

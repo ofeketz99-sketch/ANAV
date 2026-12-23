@@ -1,6 +1,8 @@
 // App wiring: the menu, the panels, and the calculators (one renderer for all). Motion is in motion.js, the menu's spine in spine.js.
 import { CALCS, unitIn } from './calculators.js';
-import { loadSaved, saveSaved, buildData, backupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
+import { createHome } from './home-view.js';
+import { createQuiz } from './quiz-view.js';
+import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
@@ -16,6 +18,8 @@ import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
 import { positionIn, positionSetup, modeSwitch, positionNote, CHART_H, priceRange, holdPrices, lineValue } from './position-view.js';
+import { createPositionLive } from './position-live.js';
+import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
 import { signOf, convert, currencyOf, CURRENCIES, SHEET_MONEY } from './money.js';
 import { applyLook, ordered } from './look.js';
@@ -27,11 +31,13 @@ import { ask, tell } from './ask.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
+let backupWhen = () => '';
 function backupReminder() {
   let last = 0;
   try { last = Number(localStorage.getItem(LAST_BACKUP_KEY)) || 0; } catch (_) { /* no storage */ }
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
   const due = days === null || days >= 14, when = days === null ? 'עדיין לא נוצר גיבוי' : days === 0 ? 'הגיבוי האחרון היום' : days === 1 ? 'הגיבוי האחרון אתמול' : `הגיבוי האחרון לפני ${days} ימים`;
+  backupWhen = () => when;
   if (due) $('saveStatus').textContent = when + '. כדאי לגבות את הנתונים.';
   // In the top bar: a dot when a backup is due; a press makes one.
   $('backupState').classList.toggle('is-due', due);
@@ -165,6 +171,7 @@ function buildForm(key) {
   if (saving) buildPlannedSliders();
   $('positionActions').hidden = key !== 'position';
   $('positionSetup').hidden = key !== 'position';
+  $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
 // Everything the sliders show, from the state.
 function syncForm(smooth) {
@@ -245,6 +252,8 @@ function keepDefault(id) {
 function changeValue(id, v, how) {
   const f = CALCS[current].fields.find(x => x[0] === id), next = { ...values[current], [id]: clamp(v, f[2], topOf(current, f)) };
   if (current === 'mortgage') next.equity = Math.min(next.equity, next.price);
+  if (current === 'position' && id === 'entry') next.live = false;   // a price of the user's own: it no longer follows the market
+  if (current === 'position' && id === 'fx') next.fxLive = false;
   pushUndo(id, how);
   values[current] = next;
   if (goalLocked(current) && store.goalManuals?.[current]) patchTab('goalManuals', current, { ...store.goalManuals[current], [id]: next[id] });
@@ -256,7 +265,7 @@ function renderSoon() { if (!renderFrame) renderFrame = requestAnimationFrame(()
 // ── Undo (ביטול פעולה אחרונה): each change of a calculator's inputs is one step, up to 50 ──
 const undoStack = [];
 const undoBtn = $('undoBtn');
-const LOCK_PARTS = ['goalPlans', 'goalPinned', 'goalManuals', 'links'];
+const LOCK_PARTS = ['goalPlans', 'goalPinned', 'goalManuals', 'links', 'events', 'advanced'];
 // One drag, or a quick run of arrow presses on one slider, is one step.
 let openStep = null;
 function endStep() { if (openStep) openStep.until = performance.now(); }
@@ -282,7 +291,7 @@ function undo() {
   $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
-const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth'].find(a => !$(a + 'View').hidden);
+const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz'].find(a => !$(a + 'View').hidden);
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' && budgetView.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : undo()));
 $('printBtn').addEventListener('click', () => window.print());
@@ -323,6 +332,8 @@ function render({ smooth = false, soon = false } = {}) {
   renderNotes();
   renderScenarios();
   renderPlanned();
+  renderYearly();
+  $('compareNote').innerHTML = '';
   const res = computeOf(current, s, eventsOf(current));
   if (!res) {
     $('formNote').textContent = 'בדוק את הנתונים: הערכים חייבים להיות חיוביים ומתאימים לטווח.';
@@ -333,13 +344,15 @@ function render({ smooth = false, soon = false } = {}) {
   }
   $('formNote').textContent = '';
   drawKpis(res.kpis);
+  const rival = comparedOf(current), other = rival && computeOf(current, rival.values, inputsOf(current, rival));
+  if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
   $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
   $('flowToggle').hidden = current !== 'budget';
   $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
   $('flowToggle').textContent = store.budgetFlowMode === true ? 'סרגלים' : 'תזרים';
   $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   if (res.series) {
-    drawChart(res.series, res.seriesMax);
+    drawChart(res.series, res.seriesMax, other?.series);
     $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (${signOf(curOf(current))})</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
     $('scheduleBody').innerHTML = res.table.map(([y, end, label, val]) =>
       `<tr><td>${y}</td><td class="num">${money(end)}</td><td class="num">${money(val)}</td></tr>`
@@ -356,6 +369,15 @@ function render({ smooth = false, soon = false } = {}) {
       `<tr><td>${label}</td><td class="num"><bdi>${show(val)}</bdi></td></tr>`
     ).join('');
   }
+}
+
+// The first result of both, and the difference: what is on the screen now, less the scenario.
+function compareText(name, now, other) {
+  const [label, a] = now.kpis[0], [wasLabel, b] = other.kpis[0], sum = typeof a === 'number' && typeof b === 'number';
+  const line = now.series && other.series ? '<li><i style="background:var(--accent)"></i>הנתונים כאן</li><li><i class="is-dashed"></i>' + escapeHtml(name) + '</li>' : '';
+  // The budget says "left" or "over" with the same positive number, so different names are not subtracted.
+  const gap = sum && label === wasLabel ? ` (הפרש ${a < b ? '\u200e−' : a > b ? '\u200e+' : ''}${money(Math.abs(a - b))})` : '';
+  return (line ? `<ul class="ch-legend">${line}</ul>` : '') + `<p class="sub">${escapeHtml(label)}: ${show(a)}. בתרחיש "${escapeHtml(name)}"${label === wasLabel ? '' : ', ' + escapeHtml(wasLabel)}: ${show(b)}${gap}.</p>`;
 }
 
 // The result cards stay in place while their numbers change, so a slider can move without the cards being rebuilt.
@@ -377,31 +399,33 @@ function drawKpis(kpis) {
 // Balance per year as SVG. The scale starts at zero. With the same number of points the line bends to its new shape (CSS).
 let lastChart = null;
 new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(...lastChart); }).observe($('chart'));
-function drawChart(monthly, maxY) {
-  lastChart = [monthly, maxY];
+function drawChart(monthly, maxY, rival) {
+  lastChart = [monthly, maxY, rival];
   const box = $('chart');
   const w = box.clientWidth || 520, h = box.clientHeight || 260;
   const pad = { l: 56, r: 12, t: 12, b: 28 };
-  const points = [];
-  for (let m = 0; m < monthly.length; m += 12) points.push(monthly[m]);
-  if (points[points.length - 1] !== monthly[monthly.length - 1]) points.push(monthly[monthly.length - 1]);
-  const top = Math.max(maxY || 1, 1);
-  const x = i => pad.l + (i / Math.max(1, points.length - 1)) * (w - pad.l - pad.r);
+  // One point a year, and the end. [month, value], so two plans of different lengths share one time axis.
+  const yearsOf = list => { const out = []; for (let m = 0; m < list.length; m += 12) out.push([m, list[m]]); if ((list.length - 1) % 12) out.push([list.length - 1, list[list.length - 1]]); return out; };
+  const points = yearsOf(monthly), last = Math.max(1, monthly.length - 1, (rival?.length || 0) - 1);
+  const top = Math.max(maxY || 1, 1, ...(rival || []));
+  const x = m => pad.l + (m / last) * (w - pad.l - pad.r);
   const y = v => pad.t + (1 - v / top) * (h - pad.t - pad.b);
-  const line = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  const area = `${line} L${x(points.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
+  const path = list => list.map(([m, v], i) => `${i ? 'L' : 'M'}${x(m).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const line = path(points), dashed = rival ? path(yearsOf(rival)) : '';
+  const area = `${line} L${x(monthly.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
   const marks = [0, 0.25, 0.5, 0.75, 1], text = f => fmt.format(Math.round(top * f / 1000)) + 'k';
   const svg = box.querySelector('svg.balance');
   if (svg?.getAttribute('viewBox') === `0 0 ${w} ${h}`) {
     svg.querySelector('.chart-area').setAttribute('d', area);
     svg.querySelector('.chart-line').setAttribute('d', line);
+    svg.querySelector('.chart-rival').setAttribute('d', dashed);
     svg.querySelectorAll('text').forEach((t, i) => { t.textContent = text(marks[i]); });
     return;
   }
   const grid = marks.map(f => {
     const yy = y(top * f).toFixed(1);
     return `<line x1="${pad.l}" x2="${w - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--chart-grid)"/>` +
-      `<text x="${pad.l - 8}" y="${yy}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
+      `<text x="${pad.l - 8}" y="${yy}" direction="ltr" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
   }).join('');
   box.innerHTML = `<svg class="balance" viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף לאורך זמן">
     <defs><linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1">
@@ -409,21 +433,28 @@ function drawChart(monthly, maxY) {
     </linearGradient></defs>
     ${grid}<path class="chart-area" d="${area}" fill="url(#fillG)"/>
     <path class="chart-line" d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <path class="chart-rival" d="${dashed}" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>
   </svg>`;
 }
 
 // ── Scenarios (תרחישים): saved inputs per calculator, compared on their results. Same shape as the old app. ──
 const MAX_SCENARIOS = 12;
 // Planned deposits (שינויים עתידיים בהפקדות) per calculator: [{ month, type: 'monthly'|'once', amount }], month 1 = first month.
-const eventsOf = key => (GOAL_CALCS.includes(key) ? (store.events?.[key] || []) : []);
+// The budget's yearly expenses, in the old site's place: advanced.budget.annualItems [{ id, title, amount }].
+const MAX_YEARLY = 30;
+const eventsOf = key => (GOAL_CALCS.includes(key) ? (store.events?.[key] || []) : key === 'budget' ? yearlyOf(store.advanced?.budget) : []);
+const yearlyOf = part => (Array.isArray(part?.annualItems) ? part.annualItems : []).filter(x => x && typeof x.title === 'string' && Number(x.amount) > 0).slice(0, MAX_YEARLY);
+const inputsOf = (key, rec) => (key === 'budget' ? yearlyOf(rec.advanced) : Array.isArray(rec.events) ? rec.events : []);
+// The scenario the open calculator is compared with (compareIds, the old site's key): a dashed line, and a sentence.
+const comparedOf = key => scenariosOf(key).find(x => x.id === store.compareIds?.[key]) || null;
 const scenariosOf = key => (store.scenarios?.[key] || []);
 function renderScenarios() {
   const list = scenariosOf(current);
-  const kpiLabels = (computeOf(current) || { kpis: [] }).kpis.map(([label]) => label);
+  const kpiLabels = (computeOf(current, values[current], eventsOf(current)) || { kpis: [] }).kpis.map(([label]) => label);
   const rows = list.map(rec => {
-    const r = computeOf(current, rec.values);
+    const r = computeOf(current, rec.values, inputsOf(current, rec)), on = rec.id === store.compareIds?.[current];
     const cells = kpiLabels.map((_, i) => `<td class="num">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
-    return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
+    return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
   }).join('');
   $('scenarioHead').innerHTML = `<tr><th>תרחיש</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
   $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
@@ -436,6 +467,7 @@ $('scenarioSave').addEventListener('click', () => {
   const list = scenariosOf(current);
   if (list.length >= MAX_SCENARIOS) { $('scenarioMessage').textContent = 'אפשר לשמור עד 12 תרחישים למחשבון.'; return; }
   store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current] },
+    ...(current === 'budget' ? { advanced: { annualItems: eventsOf('budget') } } : GOAL_CALCS.includes(current) ? { events: eventsOf(current) } : {}),
     lockState: GOAL_CALCS.includes(current) ? { ...planOf(store, current), pinned: pinnedOf(store, current), manuals: store.goalManuals?.[current] || null } : undefined }] };
   persist();
   $('scenarioName').value = '';
@@ -443,11 +475,17 @@ $('scenarioSave').addEventListener('click', () => {
   rearrange($('scenarioBody'), renderScenarios, rowKey);
 });
 $('scenarioBody').addEventListener('click', e => {
-  const load = e.target.closest('[data-scenario-load]'), del = e.target.closest('[data-scenario-delete]');
+  const load = e.target.closest('[data-scenario-load]'), cmp = e.target.closest('[data-scenario-compare]'), del = e.target.closest('[data-scenario-delete]');
   if (load) loadScenario(load.dataset.scenarioLoad);
+  else if (cmp) {
+    const id = cmp.dataset.scenarioCompare;
+    patchTab('compareIds', current, store.compareIds?.[current] === id ? null : id);
+    render();
+    document.querySelector(`[data-scenario-compare="${id}"]`)?.focus();
+  }
   else if (del) {
     store.scenarios = { ...(store.scenarios || {}), [current]: scenariosOf(current).filter(r => r.id !== del.dataset.scenarioDelete) };
-    persist(); rearrange($('scenarioBody'), renderScenarios, rowKey);
+    rearrange($('scenarioBody'), render, rowKey);
   }
 });
 function loadScenario(id) {
@@ -455,6 +493,8 @@ function loadScenario(id) {
     if (!rec) return;
     pushUndo();
     values[current] = { ...defaultsOf(CALCS[current]), ...rec.values };
+    if (current === 'budget' && rec.advanced) patchTab('advanced', 'budget', { ...store.advanced?.budget, annualItems: yearlyOf(rec.advanced) });
+    if (GOAL_CALCS.includes(current) && Array.isArray(rec.events)) patchTab('events', current, rec.events);
     // It brings its own numbers, so nothing here follows another screen any more.
     patchTab('links', current, {});
     // The scenario's own locks, or none: a lock left on from before would change its numbers.
@@ -503,6 +543,7 @@ $('plannedAdd').addEventListener('click', () => {
   if (!Number.isInteger(year) || year < 1 || (year - 1) * 12 + month > Math.round(years * 12)) { $('plannedError').textContent = 'השנה חייבת להיות בתוך משך החיסכון.'; return; }
   if (!Number.isInteger(month) || month < 1 || month > 12) { $('plannedError').textContent = 'החודש חייב להיות בין 1 ל-12.'; return; }
   if (!Number.isFinite(amount) || amount < 0) { $('plannedError').textContent = 'הסכום חייב להיות מספר חיובי.'; return; }
+  pushUndo();
   store.events = { ...(store.events || {}), [current]: [...eventsOf(current), { month: (year - 1) * 12 + month, type: $('plannedKind').value, amount }] };
   $('plannedError').textContent = '';
   rearrange($('plannedList'), () => render({ smooth: true }));
@@ -512,8 +553,37 @@ $('plannedList').addEventListener('click', e => {
   if (!b) return;
   const sorted = eventsOf(current).slice().sort((a, b2) => a.month - b2.month);
   sorted.splice(Number(b.dataset.plannedDelete), 1);
+  pushUndo();
   store.events = { ...(store.events || {}), [current]: sorted };
   rearrange($('plannedList'), () => render({ smooth: true }));
+});
+
+// ── Yearly expenses of the budget calculator: a twelfth of each counts in the month ──
+function renderYearly() {
+  $('yearly').hidden = current !== 'budget';
+  if (current !== 'budget') return;
+  const list = eventsOf('budget'), total = list.reduce((sum, x) => sum + Number(x.amount), 0);
+  $('yearlyUnit').textContent = signOf(curOf('budget')) + ' לשנה';
+  $('yearlyList').innerHTML = list.map((x, i) => `<li><span>${escapeHtml(x.title)}: ${money(x.amount)} לשנה</span> <button type="button" class="subtle" data-yearly-delete="${i}">מחק</button></li>`).join('') || '<li class="note">אין הוצאות שנתיות.</li>';
+  $('yearlyTotal').textContent = total ? `סך הכול ${money(total)} לשנה, ${money(total / 12)} בחודש בממוצע.` : '';
+}
+function setYearly(list) {
+  pushUndo();
+  patchTab('advanced', 'budget', { ...store.advanced?.budget, annualItems: list });
+  rearrange($('yearlyList'), () => render({ smooth: true }));
+}
+$('yearlyForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const title = $('yearlyName').value.trim(), amount = Number($('yearlyAmount').value), list = eventsOf('budget');
+  const error = !title ? 'יש להזין שם להוצאה.' : !(amount > 0 && amount <= 1000000) ? 'הסכום חייב להיות בין 1 ל־1,000,000.' : list.length >= MAX_YEARLY ? `אפשר לשמור עד ${MAX_YEARLY} הוצאות.` : '';
+  $('yearlyError').textContent = error;
+  if (error) return;
+  setYearly([...list, { id: 'a' + Date.now(), title: title.slice(0, 70), amount }]);
+  $('yearlyName').value = ''; $('yearlyAmount').value = ''; $('yearlyName').focus();
+});
+$('yearlyList').addEventListener('click', e => {
+  const b = e.target.closest('[data-yearly-delete]');
+  if (b) setYearly(eventsOf('budget').filter((_, i) => i !== Number(b.dataset.yearlyDelete)));
 });
 
 // Reset: every free value glides to its default. Locked values and planned deposits stay, as in the old site.
@@ -572,23 +642,43 @@ function setPosition(patch) {
   pushUndo();
   values.position = { ...values.position, ...patch };
   render({ smooth: true });
+  positionLive.tick();
 }
 function syncPosition() {
   const box = $('positionSetup'), s = values.position, shape = [s.market, s.symbol, s.fractional].join('|');
+  drawPaper();
   if (box.dataset.shape === shape) return;
   box.dataset.shape = shape;
   const focus = document.activeElement?.closest('#positionSetup [data-pos-market]')?.dataset.posMarket;
   box.innerHTML = positionSetup(s);
   if (focus) box.querySelector(`[data-pos-market="${focus}"]`)?.focus();
+  attachTicker($('posSymbol'), { data: () => portfolioView.papers(), pick: pickPaper, bad: () => { $('formNote').textContent = 'לא נמצא סימול כזה. סימול הוא אותיות באנגלית ומספרים.'; } });
 }
+// A chosen paper brings its market and follows its price from now on (position-live.js).
+function pickPaper({ symbol, market }) {
+  const s = values.position;
+  if (symbol === (s.symbol || '') && (!market || market === s.market)) return;
+  setPosition({ symbol, market: market || portfolioView.instrument(symbol).market || s.market, live: !!symbol, fxLive: !!symbol });
+}
+const positionLive = createPositionLive({
+  get: () => values.position,
+  put(next) {
+    values.position = clampValues({ position: next }, { position: CALCS.position.fields }).position;
+    if (current === 'position' && !$('calcView').hidden) render(); else persistSoon();
+  },
+  quotes: () => portfolioView.market(),
+  busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.('#calcForm input, #calcForm .slider-value'),
+  draw: () => { if (current === 'position') drawPaper(); },
+});
+function drawPaper() {
+  const html = positionLive.head(), box = $('paperHead');
+  box.hidden = !html;
+  if (html && box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+$('paperHead').addEventListener('click', e => { if (e.target.closest('.live-chip')) positionLive.press(); });
 $('positionSetup').addEventListener('click', e => { const b = e.target.closest('[data-pos-market]'); if (b && b.dataset.posMarket !== values.position.market) setPosition({ market: b.dataset.posMarket }); });
 $('positionSetup').addEventListener('change', e => {
   if (e.target.id === 'posFractional') setPosition({ fractional: e.target.checked });
-  if (e.target.id !== 'posSymbol') return;
-  const symbol = e.target.value.trim().toUpperCase();
-  if (symbol && !/^[A-Z0-9.\-]{1,12}$/.test(symbol)) { $('formNote').textContent = 'סימול לא תקין: אותיות באנגלית ומספרים.'; return; }
-  const known = portfolioView.instrument(symbol), entry = CALCS.position.fields.find(f => f[0] === 'entry');
-  setPosition({ symbol, ...(known.market ? { market: known.market } : {}), ...(known.price ? { entry: clamp(known.price, entry[2], entry[3]) } : {}) });
 });
 // Another way to set a value starts from what it is now.
 $('calcForm').addEventListener('click', e => {
@@ -641,7 +731,7 @@ $('positionFill').addEventListener('click', () => {
 $('positionLog').addEventListener('click', () => {
   const s = values.position, p = positionIn(s, curOf('position')), round = v => Number(v.toFixed(v >= 1 ? 4 : 8));
   if (!(p.qty > 0)) { $('formNote').textContent = 'אין כמות לקנייה בנתונים האלה, ולכן אין מה לרשום.'; return; }
-  portfolioView.openBuy({ symbol: s.symbol, market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
+  portfolioView.openBuy({ symbol: s.symbol || '', market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
 });
 
 // Horizontal bars for a list of [label, value] pairs. Widths are relative to the largest value.
@@ -665,6 +755,7 @@ function openCalc(key) {
   buildForm(key);
   markMenu('calc', key);
   render();
+  if (key === 'position') positionLive.tick();
 }
 document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
@@ -744,7 +835,7 @@ $('linksList').addEventListener('click', e => {
 // ── Areas, as in the old site (98-area-shell.js): the calculators, investments (six screens) and budget management
 // (seven screens). One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
-const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports });
+const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
 function logImports(files) { store.imports = addImports(store, files); persist(); settings.refresh(); }
 const budgetView = createBudgetView({ onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
@@ -752,6 +843,8 @@ function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate
 portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
+const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => importCharges(), saveBackup: () => $('backupBtn').click(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
+const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const SHELL_KEY = 'anav.shell.v1';
 const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
@@ -767,11 +860,13 @@ function showView(name) {
   $('portfolioView').hidden = name !== 'portfolio';
   $('budgetsView').hidden = name !== 'budgets';
   $('growthView').hidden = name !== 'growth';
+  $('homeView').hidden = name !== 'home';
+  $('quizView').hidden = name !== 'quiz';
 }
 // Exactly one item in the menu is the current page.
 function markMenu(area, key) {
   document.querySelectorAll('.tree-item').forEach(a => {
-    const on = area === 'calc' ? a.dataset.calc === key : a.dataset.view === area && a.dataset.sub === key;
+    const on = area === 'calc' ? a.dataset.calc === key : a.dataset.view === area && (a.dataset.sub || '') === (key || '');
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   spines.update();
@@ -793,6 +888,13 @@ function route() {
     showView('growth'); markMenu('calc', 'growth');
     growthView.render();
     saveShell({ area: 'calc', calc: 'growth' });
+  } else if (head === 'home') {
+    showView('home'); markMenu('home');
+    home.render();
+    portfolioView.history.load();
+  } else if (head === 'quiz') {
+    showView('quiz'); markMenu('quiz');
+    quiz.render();
   } else {
     openCalc(head || 'mortgage');
     saveShell({ area: 'calc', calc: current });
@@ -800,7 +902,7 @@ function route() {
   syncTopbar();
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
-const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', portfolio: () => portfolioView.view() })[areaNow()]();
+const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', portfolio: () => portfolioView.view() })[areaNow()]();
 const narrow = matchMedia('(max-width: 640px)');   // a phone has room for the sign only
 narrow.addEventListener('change', () => syncTopbar());
 function syncTopbar() {
@@ -833,13 +935,23 @@ if (growthView.fromLink(location.search)) history.replaceState(null, '', locatio
 // No address: the screen chosen in the settings, else the last one that was open (the old site kept only its area).
 if (!location.hash) {
   const shell = readShell(), start = store.settings?.start;
-  if (start && [...document.querySelectorAll('.tree-item[href]')].some(a => a.getAttribute('href') === start)) history.replaceState(null, '', start);
+  if (start === '#home' || start && [...document.querySelectorAll('.tree-item[href]')].some(a => a.getAttribute('href') === start)) history.replaceState(null, '', start);
   else if (shell.area === 'invest') history.replaceState(null, '', '#portfolio');
   else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
   else if (CALCS[shell.calc] || shell.calc === 'growth') history.replaceState(null, '', '#' + shell.calc);
 }
 pageTransition($('main'), route, { first: true });
 backupReminder();
+// Prices follow the market while the window is in view, on the screen that shows them. Each layer decides by the age of
+// its price and by the market's hours whether there is anything to ask (market-data.js).
+function liveTick() {
+  if (document.visibilityState === 'hidden') return;
+  const area = areaNow();
+  if (area === 'calc' && current === 'position') positionLive.tick();
+  if (area === 'portfolio' || area === 'home') portfolioView.tick();
+}
+setInterval(liveTick, 5000);
+document.addEventListener('visibilitychange', liveTick);
 
 // ── Settings (settings-view.js): kept in the store, so a backup carries them ──
 function applySettings() {
@@ -873,7 +985,7 @@ function importCharges() { setPanel(menuPanel, menuBtn, false); go('#budgets/mon
 // ── Quick search (palette.js): every screen, the saved scenarios, the papers, and what the settings can do ──
 function showSymbol({ symbol, held }) {
   go('#portfolio/' + (held ? 'holdings' : 'log'));
-  const row = [...document.querySelectorAll(held ? '#holdingsBody tr' : '#tradesBody tr')].find(tr => tr.cells[0]?.textContent === symbol);
+  const row = [...document.querySelectorAll(held ? '#holdingsBody tr' : '#tradesBody tr')].find(tr => tr.cells[0]?.querySelector('b')?.textContent === symbol);
   if (!row) return;
   row.scrollIntoView({ block: 'center' });
   row.classList.add('is-found');
@@ -882,6 +994,7 @@ function showSymbol({ symbol, held }) {
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
+    { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'הציון הפיננסי המנטלי', also: 'שאלון תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · בלוג', icon: 'trending-up', run: () => showSymbol(s) })),
     ...[['הורדת גיבוי', 'download', () => $('backupBtn').click()], ['שחזור מגיבוי', 'upload', () => $('restoreBtn').click()], ['ייבוא דפי חיוב', 'file-spreadsheet', importCharges],
@@ -897,26 +1010,30 @@ $('backupState').addEventListener('click', () => $('backupBtn').click());
 
 // ── Backup and restore (same file format as the old app) ──
 $('backupBtn').addEventListener('click', () => {
-  const text = backupText(store);
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'finance-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  downloadBackup();
   $('saveStatus').textContent = 'קובץ גיבוי נוצר';
   try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (_) { /* no storage */ }
   backupReminder();
 });
+// One file of the whole site, as the old site saved it.
+function downloadBackup(name = 'ANAV-') {
+  const url = URL.createObjectURL(new Blob([siteBackupText(store)], { type: 'application/json;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name + new Date().toLocaleDateString('sv') + '.anav';
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
 $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
 $('restoreFile').addEventListener('change', async e => {
   const file = e.target.files?.[0];
   e.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 2500000) throw new Error('קובץ גדול מדי');
+    if (file.size > 25000000) throw new Error('קובץ גדול מדי');
     const data = parseBackup(await file.text());
-    if (!await ask('לשחזר את הנתונים מהקובץ? הפעולה תחליף את הנתונים הנוכחיים.', { yes: 'שחזור' })) return;
+    if (!await ask('לשחזר את הנתונים מהקובץ? הם יחליפו את הנתונים הנוכחיים. לפני כן יורד למחשב קובץ עם מה שיש כאן עכשיו.', { yes: 'שחזור' })) return;
+    downloadBackup('ANAV-before-restore-');
     const list = restoredImports(store, data), { version, values: incoming, ...rest } = mergeRestore(store, data);
     const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
     for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
@@ -924,6 +1041,7 @@ $('restoreFile').addEventListener('change', async e => {
     store.imports = addImports({ imports: list }, [{ kind: 'restore', name: file.name }]);
     persist();
     undoStack.length = 0; updateUndo();
+    budgetView.replaced(); quiz.reset();
     applySettings();
     route();
     $('saveStatus').textContent = 'הגיבוי שוחזר';

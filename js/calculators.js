@@ -83,9 +83,11 @@ export const CALCS = {
       ['spending', 'בזבוזים', 0, 15000, 100, 0, '₪'],
       ['savings', 'הפרשה חודשית לחיסכון', 0, 15000, 250, 2000, '₪'],
     ],
-    compute(s) {
+    // yearly: expenses that come once a year (insurance, a holiday). A twelfth of them counts in each month.
+    compute(s, yearly = []) {
       if (s.income <= 0) return null;
-      const categories = [['דיור', s.housing], ['חשבונות', s.bills], ['מחיה ותחבורה', s.living], ['בזבוזים', s.spending], ['חיסכון', s.savings]];
+      const spread = yearly.reduce((sum, x) => sum + (Number(x.amount) || 0), 0) / 12;
+      const categories = [['דיור', s.housing], ['חשבונות', s.bills], ['מחיה ותחבורה', s.living], ['בזבוזים', s.spending], ...(spread > 0 ? [['הוצאות שנתיות', spread]] : []), ['חיסכון', s.savings]];
       const committed = categories.reduce((sum, [, v]) => sum + v, 0);
       const left = s.income - committed;
       return {
@@ -125,18 +127,18 @@ export const CALCS = {
       ['account', 'גודל תיק', 100, 100000000, 1000, 100000, '₪'],
       ['risk', 'סיכון לעסקה', 0.1, 50, 0.1, 1, '%'],
       ['riskAmt', 'סכום בסיכון', 1, 10000000, 10, 1000, '₪'],
-      ['entry', 'מחיר כניסה', 0.1, 1000000, 0.01, 100, '$'],
+      ['entry', 'מחיר כניסה', 0.0001, 1000000, 0.01, 100, '$'],
       ['stop', 'מרחק לסטופ', 0.1, 50, 0.1, 5, '%'],
-      ['stopPrice', 'מחיר סטופ', 0.01, 1000000, 0.01, 95, '$'],
+      ['stopPrice', 'מחיר סטופ', 0.0001, 1000000, 0.01, 95, '$'],
       ['rr', 'יחס רווח לסיכון', 0.5, 10, 0.5, 2, 'R'],
       ['tpPct', 'תשואה ביעד', 0.1, 1000, 0.1, 10, '%'],
-      ['tpPrice', 'מחיר יעד', 0.01, 1000000, 0.01, 110, '$'],
+      ['tpPrice', 'מחיר יעד', 0.0001, 1000000, 0.01, 110, '$'],
       ['maxPos', 'תקרת פוזיציה', 1, 100, 1, 25, '%'],
       ['maxPosAmt', 'תקרה בסכום', 10, 100000000, 100, 25000, '₪'],
       ['fee', 'עמלה לכל צד', 0, 1000, 0.5, 7.5, '$'],
       ['fx', 'שער דולר', 1, 10, 0.01, 3.6, '₪'],
     ],
-    extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '' },
+    extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '', live: false, fxLive: false },
     shows: (s, id, cur = 'ILS') => (positionModeFields(s)[id] ?? true) && (id !== 'fx' || (positionMarkets[s.market]?.cur ?? 'USD') !== cur),
     unitOf: (s, unit) => (unit === '$' ? positionMarkets[s.market]?.sign || '$' : unit),
     compute: (s, events, cur) => computePosition(s, cur),

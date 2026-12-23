@@ -38,9 +38,25 @@ export function backupText(data, now = new Date()) {
 
 // The parts the old site keeps under their own keys (anav.budget.v1, anav.portfolio.v1, anav.allocation.planner.v1).
 // Here they live in the same saved state, under these names.
-export const PARTS = ['budget', 'portfolio', 'allocation', 'growth'];
-const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1', growth: 'anav.growth.v1' };
+export const PARTS = ['budget', 'portfolio', 'allocation', 'growth', 'dashboards', 'quiz'];
+const CHOICES = ['settings', 'budgetUi', 'investUi', 'home'];
+const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1', growth: 'anav.growth.v1', dashboards: 'anav.dashboards.v1', quiz: 'anav.quiz.v1' };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// The text of a whole-site file (ANAV-<date>.anav), in the old site's own format: each part under its name, so either site
+// can read it. What only this site has (settings, links, the list of imports) goes with the calculators' part.
+export function siteBackupText(store, now = new Date()) {
+  const at = now.toISOString(), { budget, portfolio, dashboards, allocation, growth, quiz, budgetUi, ...data } = store, { market, ...ledger } = portfolio || {};
+  const prefs = { [OLD_KEYS.growth]: growth, [OLD_KEYS.quiz]: quiz, 'anav.budget.ui.v1': budgetUi };
+  return JSON.stringify({
+    format: SITE_FORMAT, version: 1, exportedAt: at,
+    calculators: { kind: BACKUP_KIND, createdAt: at, data },
+    portfolio: portfolio ? { format: 'anav-portfolio-backup', version: 1, exportedAt: at, portfolio: ledger, ...(market ? { market } : {}) } : null,
+    budget: budget ? { format: 'anav-budget-backup', version: 1, exportedAt: at, budget } : null,
+    dashboards: dashboards || null,
+    extras: { planner: allocation || null, prefs: Object.fromEntries(Object.entries(prefs).filter(([, v]) => isObj(v))) },
+  }, null, 1);
+}
 
 // Checks a backup file (the calculators' file or a whole-site file) and returns its data, or throws a Hebrew message.
 // A whole-site file (ANAV-OLD 98-site-backup.js) also brings its budget, portfolio and savings plan, each checked
@@ -48,6 +64,7 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export function parseBackup(text) {
   let parsed;
   try { parsed = JSON.parse(text); } catch (_) { throw new Error('הקובץ אינו JSON תקין'); }
+  if (parsed?.format === 'anav-budget-backup') throw new Error('זה גיבוי של התקציב בלבד. משחזרים אותו במסך ניהול התקציב');
   const site = parsed?.format === SITE_FORMAT ? parsed : null;
   if (site) parsed = site.calculators || {};
   if (parsed?.kind !== BACKUP_KIND || !isValidData(parsed.data)) throw new Error('זה אינו קובץ גיבוי נתמך');
@@ -59,12 +76,19 @@ export function parseBackup(text) {
   }
   if (site.portfolio) {
     if (site.portfolio.format !== 'anav-portfolio-backup' || !isObj(site.portfolio.portfolio)) throw new Error('חלק ההשקעות בקובץ לא תקין');
-    data.portfolio = site.portfolio.portfolio;
+    data.portfolio = { ...site.portfolio.portfolio, ...(isObj(site.portfolio.market) ? { market: site.portfolio.market } : {}) };
   }
   const planner = site.extras?.planner;
   if (isObj(planner) && Array.isArray(planner.items)) data.allocation = planner;
   const growth = site.extras?.prefs?.[OLD_KEYS.growth];
   if (isObj(growth)) data.growth = growth;
+  if (site.dashboards) {
+    if (!isObj(site.dashboards) || !Array.isArray(site.dashboards.boards)) throw new Error('חלק הלוחות בקובץ לא תקין');
+    data.dashboards = site.dashboards;
+  }
+  const quiz = site.extras?.prefs?.[OLD_KEYS.quiz], seen = site.extras?.prefs?.['anav.budget.ui.v1'];
+  if (isObj(quiz) && isObj(quiz.answers)) data.quiz = quiz;
+  if (isObj(seen)) data.budgetUi = seen;
   return data;
 }
 
@@ -72,7 +96,7 @@ export function parseBackup(text) {
 // (as the old site leaves a missing part as it is).
 export function mergeRestore(current, incoming) {
   const out = { ...incoming };
-  for (const k of [...PARTS, 'settings']) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
+  for (const k of [...PARTS, ...CHOICES]) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
   return out;
 }
 

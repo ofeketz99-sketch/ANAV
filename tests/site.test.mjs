@@ -1,0 +1,75 @@
+// The whole-site backup, the boards as they are read, the charts' text, and the saved questionnaire.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { siteBackupText, parseBackup, mergeRestore, backupText } from '../js/backup.js';
+import { readBoards, defaultBoard, autoTitle } from '../js/boards-view.js';
+import { readQuiz } from '../js/quiz-view.js';
+import { ChartData as C } from '../js/chart-data.js';
+import { PortfolioEngine as E } from '../js/portfolio-engine.js';
+import { drawResult, full } from '../js/charts.js';
+
+const store = { version: 1, values: { loan: { amount: 5 } }, settings: { accent: '#123456' }, links: { a: 1 }, investUi: { customDays: 30 }, budget: { schema: 1, months: {} }, portfolio: { transactions: [{ id: 'a' }], market: { quotes: { AAA: { price: 3 } } } },
+  allocation: { version: 2, items: [] }, growth: { mode: 'x' }, dashboards: { version: 1, active: 'b', boards: [{ id: 'b', name: 'שלי', widgets: [] }] }, quiz: { version: 1, answers: { q1: 2 } }, budgetUi: { month: '2026-11', card: '1234' } };
+
+test('a whole-site file brings back everything that was saved', () => {
+  assert.deepEqual(parseBackup(siteBackupText(store)), store);
+});
+test('the file has the form the old site reads', () => {
+  const f = JSON.parse(siteBackupText(store));
+  assert.equal(f.format, 'anav-site-backup');
+  assert.equal(f.calculators.kind, 'finance-calculators-backup');
+  assert.equal(f.calculators.data.budget, undefined, 'each part is written once');
+  assert.deepEqual(f.portfolio.market, store.portfolio.market);
+  assert.equal(f.portfolio.portfolio.market, undefined);
+  assert.deepEqual(f.extras.prefs['anav.quiz.v1'], store.quiz);
+});
+test('parts a file does not have stay as they are, and the earlier file of this site is still read', () => {
+  const small = { version: 1, values: { loan: { amount: 9 } } }, back = mergeRestore(store, parseBackup(siteBackupText(small)));
+  assert.equal(back.values.loan.amount, 9);
+  assert.deepEqual(back.dashboards, store.dashboards);
+  assert.deepEqual(back.quiz, store.quiz);
+  assert.deepEqual(parseBackup(backupText(store)), store);
+});
+test('a damaged part, or a budget-only file, is refused with a reason', () => {
+  const f = JSON.parse(siteBackupText(store));
+  assert.throws(() => parseBackup(JSON.stringify({ ...f, dashboards: { boards: 1 } })), /הלוחות/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'anav-budget-backup', budget: {} })), /התקציב בלבד/);
+});
+
+test('the ready board keeps its ids from one read to the next, so a press finds its chart', () => {
+  const ids = () => readBoards(undefined).boards[0].widgets.map(w => w.id);
+  assert.deepEqual(ids(), ids());
+  assert.equal(new Set(ids()).size, 10);
+});
+test('a board of the old site opens, with its range and without what is damaged', () => {
+  const b = readBoards({ version: 1, active: 'gone', boards: [{ id: 'x', name: 'ישן', range: '3m', widgets: [{ id: 'w1', size: 'xl', cfg: { title: 'א', dataset: 'trades', metrics: [] } }, { id: 'bad' }] }, 7] });
+  assert.equal(b.active, 'x');
+  assert.equal(b.boards[0].range, 'r91');
+  assert.deepEqual(b.boards[0].widgets.map(w => [w.id, w.size]), [['w1', 'm']]);
+});
+test('every chart of the ready board is valid and is drawn', () => {
+  const pf = E.normalize({ transactions: [{ id: 'd', type: 'deposit', date: '2026-01-02', currency: 'ILS', amount: 1000 }, { id: 'a', type: 'buy', date: '2026-01-05', symbol: 'AAA', qty: 2, price: 10, fee: 1 }, { id: 'b', type: 'sell', date: '2026-02-05', symbol: 'AAA', qty: 1, price: 12, fee: 1 }, { id: 'c', type: 'sell', date: '2026-02-08', symbol: 'AAA', qty: 1, price: 13, fee: 1 }], instruments: { AAA: { symbol: 'AAA', market: 'US', currency: 'USD' } } });
+  const D = C.build({ pf, calc: E.compute(pf, { quotes: {}, fx: { USDILS: { rate: 3.5 } } }, {}), daily: { rows: [], missing: {} }, E });
+  for (const w of defaultBoard().widgets) {
+    assert.deepEqual(C.check(w.cfg, D).errors, [], w.cfg.title);
+    assert.ok(!/NaN|undefined/.test(drawResult(C.compute(w.cfg, D, {}), w.cfg, 500)), w.cfg.title);
+    assert.ok(autoTitle(w.cfg, D).length > 3);
+  }
+});
+test('negative sums keep the sign before the currency', () => {
+  assert.equal(full(-150000, 'ILS').replace(/\u200e/g, ''), '−₪1,500');
+});
+test('a saved questionnaire is read safely', () => {
+  assert.deepEqual(readQuiz(null), { version: 1, answers: {}, pos: 0, done: null, history: [] });
+  assert.equal(readQuiz({ pos: 99 }).pos, 14);
+  assert.deepEqual(readQuiz({ answers: { q1: 1, nope: 3 }, history: [{ date: '2026-01-01', score: 60 }, { score: 'x' }] }).answers, { q1: 1 });
+});
+test('a yearly expense counts a twelfth of it in each month of the budget', async () => {
+  const { CALCS } = await import('../js/calculators.js');
+  const s = { income: 10000, housing: 4000, bills: 500, living: 1500, spending: 0, savings: 1000 };
+  const plain = CALCS.budget.compute(s), yearly = CALCS.budget.compute(s, [{ title: 'ביטוח', amount: 2400 }, { title: 'חופשה', amount: 6000 }]);
+  assert.equal(plain.kpis[0][1], 3000);
+  assert.equal(plain.table.length, 5);
+  assert.equal(yearly.kpis[0][1], 2300);
+  assert.deepEqual(yearly.table[4].slice(2), ['הוצאות שנתיות', 700]);
+});

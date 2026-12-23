@@ -1,6 +1,8 @@
 // Where a slider's thumb stands for a value, and back. Pure functions, no DOM.
 // A slider may cover less than its field: typing reaches the field's whole range, and the thumb then waits at the end
 // (as in ANAV-OLD, sliderScales in 05-config.js). `log`: every step multiplies, so small and large sums both have room.
+// `step` is of one arrow press; a drag is finer, about a value for each pixel (`fine`: the finest it gets, where it is not 1 or 0.01).
+// `mid`: the value the user wants in the middle of the slider.
 export const STEPS = 1000;
 
 // The slider's ends and steps, where they differ from the field's own range. The mortgage ones are the old site's.
@@ -10,7 +12,7 @@ const SLIDERS = {
     rate: { lo: 1, hi: 10, step: 0.1 }, years: { lo: 5, hi: 30, step: 1 }, extra: { lo: 0, hi: 5000, step: 100 },
   },
   position: {
-    account: { lo: 10000, hi: 1000000, log: true, step: 1, sig: 3 }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true, step: 1, sig: 3 }, fee: { hi: 30, step: 0.1 }, stop: { lo: 0.1, hi: 50, log: true, step: 0.05 }, rr: { lo: 0.5, hi: 10 }, tpPct: { lo: 0.1, log: true }, maxPosAmt: { lo: 100, hi: 1000000, log: true, step: 1, sig: 3 },
+    account: { lo: 10000, hi: 1000000, log: true, step: 1, sig: 3 }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true, step: 1, sig: 3 }, fee: { hi: 30, step: 0.1 }, stop: { lo: 0.1, hi: 50, log: true, step: 0.05 }, rr: { lo: 0.5, hi: 10 }, tpPct: { lo: 0.1, log: true }, maxPos: { fine: 0.1 }, maxPosAmt: { lo: 100, hi: 1000000, log: true, step: 1, sig: 3 },
     entry: { lo: 0.1, hi: 3000, log: true, sig: 3 }, stopPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 }, tpPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 },
   },
   savings: { goal: { lo: 10000, hi: 10000000, step: 1000, log: true } },
@@ -23,19 +25,36 @@ export function scaleOf(calc, field) {
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const tidy = v => Number(v.toFixed(10));
 
-export function toPos({ lo, hi, log }, v) {
-  if (!(hi > lo)) return 0;
-  const at = log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo);
-  return STEPS * clamp(at, 0, 1);
+// With a middle of its own the slider bends evenly, with no corner there: at 0, half and 1 it gives 0, the middle and 1.
+function bendOf({ lo, hi, log, mid }) {
+  if (!(mid > lo && mid < hi)) return 1;
+  const k = (1 / (log ? Math.log(mid / lo) / Math.log(hi / lo) : (mid - lo) / (hi - lo)) - 1) ** 2;
+  return Math.abs(k - 1) < 1e-6 ? 1 : k;
 }
+function valueAt(scale, at) {
+  const { lo, hi, log } = scale, k = bendOf(scale), u = k === 1 ? at : (k ** at - 1) / (k - 1);
+  return log ? lo * (hi / lo) ** u : lo + (hi - lo) * u;
+}
+export function toPos(scale, v) {
+  const { lo, hi, log } = scale;
+  if (!(hi > lo)) return 0;
+  const u = clamp(log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo), 0, 1), k = bendOf(scale);
+  return tidy(STEPS * clamp(k === 1 ? u : Math.log1p(u * (k - 1)) / Math.log(k), 0, 1));
+}
+/** The value in the middle: the user's own, or what the ends alone give. */
+export const middleOf = scale => tidy(Number(valueAt(scale, 0.5).toPrecision(6)));
 const grainAt = (v, step, sig) => Math.max(step, 10 ** (Math.floor(Math.log10(v) + 1e-9) - sig + 1));
-// Round values only: multiples of the step, or two significant digits (`sig`) on a log slider.
-export function fromPos({ lo, hi, step, log, sig = 2, rough }, pos) {
-  const at = clamp(pos / STEPS, 0, 1);
+// The roundest values that still change with each pixel: multiples of 1 or 5 and zeros.
+function fineGrain(scale, at) {
+  const d = Math.abs(valueAt(scale, at + 1 / STEPS) - valueAt(scale, at - 1 / STEPS)), least = scale.fine ?? (scale.step >= 1 ? 1 : 0.01);
+  if (!(d > least)) return least;
+  const ten = 10 ** Math.floor(Math.log10(d) + 1e-9), n = d / ten;
+  return Math.max(least, tidy((n >= 5 ? 5 : 1) * ten));
+}
+export function fromPos(scale, pos) {
+  const { lo, hi, rough } = scale, at = clamp(pos / STEPS, 0, 1);
   if (!rough && (at === 0 || at === 1)) return at ? hi : lo;
-  const v = log ? lo * (hi / lo) ** at : lo + (hi - lo) * at;
-  const grain = log ? grainAt(v, step, sig) : step;
-  const round = tidy(Math.round(v / grain) * grain);
+  const grain = fineGrain(scale, at), round = tidy(Math.round(valueAt(scale, at) / grain) * grain);
   return rough ? round : clamp(round, lo, hi);
 }
 // One arrow press: the next round value in that direction (from 6.33 up by 0.25: 6.5). Where a log slider names its digits
@@ -62,7 +81,7 @@ const roundDown = v => { if (v < 0) return -roundUp(-v); if (!v) return 0; const
 export function stretch(scale, pos, min, max) {
   const { lo, hi, log, rough } = scale, at = pos / STEPS;
   if (at >= 0 && at <= 1) return scale;
-  const v = clamp(log ? lo * (hi / lo) ** at : lo + (hi - lo) * at, min, max);
+  const v = clamp(valueAt(scale, at), min, max);
   if (at > 1) return v > hi ? { ...scale, hi: v, rough: { ...rough, hi: true } } : scale;
   return v < lo && (!log || v > 0) ? { ...scale, lo: v, rough: { ...rough, lo: true } } : scale;
 }

@@ -2,7 +2,7 @@
 // the value sit in the box, and the box fills, very lightly, up to a thin soft edge. Dragging anywhere moves the edge from where
 // it is, a click brings it there, and a click on the value types an exact one; a double click goes back to the default, which a small notch marks. The range follows the value: dragging past an
 // end goes on, and at rest near an end the range is set anew around the value. A long press (or a right click) sets it by hand.
-import { STEPS, toPos, fromPos, nudge, clamp, parseTyped, stretch, fitScale } from './slider-scale.js';
+import { STEPS, toPos, fromPos, middleOf, nudge, clamp, parseTyped, stretch, fitScale } from './slider-scale.js';
 import { motionOff } from './motion.js';
 import { icon } from './icons.js';
 
@@ -20,15 +20,16 @@ const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 
 /**
  * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', unitBtn?: HTML of a button in place of the unit (another way to set the same thing),
- *   range?: { lo, hi } the user set, fixed?: the range never changes }
- * on: { change(value, 'drag' | 'key' | 'type' | 'jump' | 'default'), settle?, keep?(), lock?(), range?({ lo, hi } | null) }
+ *   range?: { lo, hi, mid? } the user set, fixed?: the range never changes }
+ * on: { change(value, 'drag' | 'key' | 'type' | 'jump' | 'default'), settle?, keep?(), lock?(), range?({ lo, hi, mid? } | null) }
  */
 export function createSliderField(spec, on) {
   const { id, label, unit } = spec;
-  let { min, max, scale } = spec, value = spec.value, def = spec.def, shown = value, frame = 0, dragging = false, held = false;
+  let { min, max, scale } = spec, value = spec.value, def = spec.def, shown = value, frame = 0, followed = null, dragging = false, held = false;
   const own = r => Number.isFinite(r?.lo) && Number.isFinite(r?.hi) && r.lo < r.hi && r.lo >= min && r.hi <= max && (!scale.log || r.lo > 0);
   let base = scale, custom = !spec.fixed && own(spec.range), asked = null;
-  if (custom) scale = { ...scale, lo: spec.range.lo, hi: spec.range.hi };
+  const ends = ({ lo, hi, mid }) => (mid > lo && mid < hi ? { lo, hi, mid } : { lo, hi });
+  if (custom) scale = { ...scale, ...ends(spec.range) };
   if (!spec.fixed && (value !== def || value < scale.lo || value > scale.hi)) scale = fitScale(scale, value, min, max, custom);
   const el = document.createElement('div');
   el.className = 'slider-row';
@@ -81,10 +82,11 @@ export function createSliderField(spec, on) {
   }
   new ResizeObserver(drawEdge).observe(track);
 
-  function draw(v) {
+  // While it is dragged the edge stays with the pointer, also between two values (a year, a trade).
+  function draw(v, pos = dragging && v === followed ? Number(range.value) : toPos(scale, v)) {
     shown = v;
-    if (!dragging || held) range.value = toPos(scale, v);
-    paint(toPos(scale, v));
+    if (!dragging || held) range.value = pos;
+    paint(pos);
     range.setAttribute('aria-valuetext', withUnit(v, unit));
     if (document.activeElement !== box) { box.value = plain(v); }
   }
@@ -99,14 +101,12 @@ export function createSliderField(spec, on) {
   // The thumb glides to a value that was not dragged to; the value itself is already set.
   function glide(to) {
     cancelAnimationFrame(frame);
-    if (motionOff() || Math.abs(to - shown) < 1e-9) { draw(to); return; }
-    const from = toPos(scale, shown), end = toPos(scale, to), start = performance.now(), first = shown;
+    const from = (edgeX ?? 0) * STEPS, end = toPos(scale, to), start = performance.now(), first = shown;
+    if (motionOff() || (Math.abs(to - first) < 1e-9 && Math.abs(end - from) < 0.5)) { frame = 0; draw(to); return; }
     const step = now => {
-      const t = clamp((now - start) / 240, 0, 1), e = 1 - (1 - t) ** 4;
-      if (t >= 1) { draw(to); return; }
-      const pos = from + (end - from) * e;
-      draw(from === end ? first + (to - first) * e : fromPos(scale, pos));
-      range.value = pos; paint(pos);
+      const t = clamp((now - start) / 240, 0, 1), e = 1 - (1 - t) ** 4, pos = from + (end - from) * e;
+      if (t >= 1) { frame = 0; draw(to); return; }
+      draw(Math.abs(to - first) < 1e-9 ? to : Math.abs(from - end) < 0.5 ? first + (to - first) * e : fromPos(scale, pos), pos);
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
@@ -114,18 +114,18 @@ export function createSliderField(spec, on) {
   // The range, once the slider rests. Its new ends show for a moment.
   let endsTimer = 0;
   function rest() {
-    if (spec.fixed) return;
+    if (spec.fixed) { glide(value); return; }
     const next = fitScale(scale, value, min, max, custom);
-    if (next === scale) return;
+    if (next === scale) { glide(value); return; }
     const moved = next.lo !== scale.lo || next.hi !== scale.hi;
     useScale(next);
-    if (custom) on.range?.({ lo: next.lo, hi: next.hi });
+    if (custom) on.range?.(ends(next));
     if (moved || custom) showEnds();
   }
-  function useScale(next) { scale = next; draw(value); drawRest(); }
+  function useScale(next) { scale = next; glide(value); drawRest(); }
   function showEnds() {
-    const ends = el.querySelectorAll('.slider-ends b');
-    ends[0].textContent = withUnit(scale.lo, unit); ends[1].textContent = withUnit(scale.hi, unit);
+    const { lo, hi, mid } = ends(scale);
+    el.querySelector('.slider-ends').innerHTML = [lo, mid, hi].filter(v => v !== undefined).map(v => `<b>${withUnit(v, unit)}</b>`).join('');
     el.classList.add('shows-ends');
     clearTimeout(endsTimer);
     endsTimer = setTimeout(() => el.classList.remove('shows-ends'), 1600);
@@ -137,13 +137,13 @@ export function createSliderField(spec, on) {
     let v = fromPos(scale, Number(range.value));
     // A default between two steps is still reachable by dragging: the thumb catches on its mark.
     if (def !== undefined && Math.abs(toPos(scale, def) - Number(range.value)) < 3) v = def;
-    if (v !== value) commit(v, 'drag');
+    followed = v;
+    if (v !== value) commit(v, 'drag'); else draw(v);
   });
   const release = () => {
     if (!dragging) return;
     dragging = false;
     el.classList.remove('is-dragging');
-    range.value = toPos(scale, value);
     on.settle?.();
     rest();
   };
@@ -201,19 +201,31 @@ export function createSliderField(spec, on) {
     const pop = document.createElement('div'), show = v => String(Number(v.toFixed(4)));
     pop.className = 'range-pop'; pop.popover = 'manual'; pop.tabIndex = -1;
     pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'טווח הסליידר: ' + label);
-    pop.innerHTML = `<strong>טווח הסליידר</strong><div><label>מ־<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.lo)}"></label><label>עד<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.hi)}"></label></div>
+    pop.innerHTML = `<strong>טווח הסליידר</strong><div><label>מ־<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.lo)}"></label><label title="הערך שיעמוד באמצע הסליידר. ריק: לפי הקצוות">מרכז<input type="text" inputmode="decimal" dir="ltr" value="${show(middleOf(scale))}"></label><label>עד<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.hi)}"></label></div>
       <p role="alert"></p><div><button type="button" class="btn-primary" data-do="save">שמירה</button><button type="button" class="btn-ghost" data-do="auto">אוטומטי</button></div>`;
     document.body.append(pop);
     pop.showPopover();
     const at = el.getBoundingClientRect(), size = { width: pop.offsetWidth, height: pop.offsetHeight }; // its own size: it is still growing
     pop.style.left = clamp(at.left + (at.width - size.width) / 2, 8, Math.max(8, innerWidth - size.width - 8)) + 'px';
     pop.style.top = (at.bottom + 6 + size.height > innerHeight ? Math.max(8, at.top - size.height - 6) : at.bottom + 6) + 'px';
+    // Until it is typed, the middle follows the two ends.
+    const [from, middle, to] = pop.querySelectorAll('input');
+    let ownMid = ends(scale).mid !== undefined;
+    const endsNow = () => ({ lo: clamp(parseTyped(from.value), min, max), hi: clamp(parseTyped(to.value), min, max) });
+    pop.addEventListener('input', e => {
+      if (e.target === middle) { ownMid = middle.value.trim() !== ''; return; }
+      if (!ownMid && own(endsNow())) middle.value = show(middleOf({ ...base, ...endsNow() }));
+    });
     const outside = e => { if (!pop.contains(e.target)) pop.close(); }, gone = () => pop.close();
     pop.close = () => { if (pop.matches(':popover-open')) pop.hidePopover(); setTimeout(() => pop.remove(), 400); document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', gone); removeEventListener('hashchange', gone); };
     document.addEventListener('pointerdown', outside, true); addEventListener('scroll', gone); addEventListener('hashchange', gone);
     const save = () => {
-      const [lo, hi] = [...pop.querySelectorAll('input')].map(i => parseTyped(i.value)), next = { lo: clamp(lo, min, max), hi: clamp(hi, min, max) };
+      const next = endsNow();
       if (!own(next)) { pop.querySelector('p').textContent = `צריך שני מספרים, מהקטן לגדול, בין ${plain(min)} ל־${plain(max)}.`; return; }
+      if (ownMid) {
+        next.mid = parseTyped(middle.value);
+        if (!(next.mid > next.lo && next.mid < next.hi)) { pop.querySelector('p').textContent = `המרכז צריך להיות בין ${plain(next.lo)} ל־${plain(next.hi)}.`; return; }
+      }
       custom = true;
       useScale({ ...base, ...next });
       on.range?.(next);
@@ -316,7 +328,7 @@ export function createSliderField(spec, on) {
     setMax(hi, top = hi) {
       if (asked === hi + '|' + top || (!asked && base.hi === hi && max === top)) return;
       asked = hi + '|' + top;
-      const plainRange = scale.lo === base.lo && scale.hi === base.hi;
+      const plainRange = !custom && scale.lo === base.lo && scale.hi === base.hi;
       base = { ...base, hi }; max = top;
       scale = plainRange ? base : { ...scale, hi: Math.max(Math.min(scale.hi, top), scale.lo + scale.step) };
       draw(value); drawRest();

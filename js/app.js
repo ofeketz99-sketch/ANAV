@@ -110,13 +110,13 @@ function drawMix() {
   box.hidden = getKind() !== 'mix';
   $('mixOpen').hidden = !box.hidden;
   if (box.hidden) return;
-  if (!box.childElementCount) box.innerHTML = `<p class="note">האחוזים תמיד משלימים ל־100: העלאה של מעבר אחד מקטינה את האחרים באותו יחס.</p><ul>${MIXED.map(k => `<li data-mix="${k}"><label class="check"><input type="checkbox" /> ${KINDS[k]}</label><input type="range" min="0" max="100" step="1" aria-label="הסיכוי של ${KINDS[k]}" /><label class="mix-pct"><input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="הסיכוי של ${KINDS[k]} באחוזים" />%</label><button type="button" class="icon-btn mini" aria-label="הדגמה של ${KINDS[k]}" title="הדגמה">${icon('play')}</button></li>`).join('')}</ul><button type="button" class="btn-ghost" data-mix-even>סיכוי שווה לכולם</button>`;
+  if (!box.childElementCount) box.innerHTML = `<p class="note">האחוזים תמיד משלימים ל־100: העלאה של מעבר אחד מקטינה את האחרים באותו יחס.</p><ul>${MIXED.map(k => `<li data-mix="${k}"><label class="check"><input type="checkbox" /> ${KINDS[k]}</label><input type="range" min="0" max="100" step="any" aria-label="הסיכוי של ${KINDS[k]}" /><label class="mix-pct"><input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="הסיכוי של ${KINDS[k]} באחוזים" />%</label><button type="button" class="icon-btn mini" aria-label="הדגמה של ${KINDS[k]}" title="הדגמה">${icon('play')}</button></li>`).join('')}</ul><button type="button" class="btn-ghost" data-mix-even>סיכוי שווה לכולם</button>`;
   const mix = getMix(), shown = shownShares(mix);
   for (const li of box.querySelectorAll('[data-mix]')) {
     const k = li.dataset.mix, [on, range, num] = li.querySelectorAll('input');
     on.checked = mix[k] > 0;
     on.disabled = range.disabled = num.disabled = MIXED.every(o => o === k || !mix[o]);   // the last one cannot leave
-    range.value = shown[k];
+    range.value = mix[k];
     if (num !== document.activeElement) num.value = shown[k];
     li.classList.toggle('is-off', !(mix[k] > 0));
   }
@@ -1353,7 +1353,7 @@ function renderAlloc() {
         <button type="button" class="icon-btn" data-alloc-remove="${x.id}" title="מחק יעד" aria-label="מחק יעד ${i + 1}">×</button>
       </div>
       <div class="alloc-row-bottom">
-        <input type="range" min="0" max="${max}" step="10" value="${x.amount}" data-alloc-slider="${x.id}" aria-label="סכום חודשי עבור ${escapeHtml(x.name)}" />
+        <input type="range" min="0" max="${max}" step="any" value="${x.amount}" data-alloc-slider="${x.id}" aria-label="סכום חודשי עבור ${escapeHtml(x.name)}" />
         <input type="number" min="0" max="${max}" step="50" value="${x.amount}" inputmode="decimal" data-alloc-amount="${x.id}" aria-label="סכום עבור ${escapeHtml(x.name)}" /><span>${signOf(curOf('budget'))}</span>
       </div>
     </div>`;
@@ -1370,7 +1370,8 @@ function setAllocAmount(id, value) {
   if (row) {
     row.querySelector('.alloc-value').textContent = allocMoney.format(saved);
     row.querySelector('[data-alloc-amount]').value = String(saved);
-    row.querySelector('[data-alloc-slider]').value = String(saved);
+    const slider = row.querySelector('[data-alloc-slider]');
+    if (Math.abs(Number(slider.value) - saved) >= 1) slider.value = String(saved);   // within one shekel it stays with the pointer
   }
   for (const x of items) {
     const max = String(ALLOC.remaining(items, x.id, ALLOC_LIMIT));
@@ -1416,7 +1417,7 @@ document.addEventListener('input', e => {
   const n = e.target.closest('[data-alloc-name]');
   if (n) { const items = ALLOC.update(allocItems(), Number(n.dataset.allocName), { name: n.value }, ALLOC_LIMIT); saveAlloc(items, false); return renderAllocSummary(items); }
   const sl = e.target.closest('[data-alloc-slider]');
-  if (sl) setAllocAmount(Number(sl.dataset.allocSlider), Math.round(Number(sl.value) / 10) * 10);
+  if (sl) setAllocAmount(Number(sl.dataset.allocSlider), Math.round(Number(sl.value)));
 });
 document.addEventListener('change', e => {
   const a = e.target.closest('[data-alloc-amount]');

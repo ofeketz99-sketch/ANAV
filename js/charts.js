@@ -2,10 +2,11 @@
 // chart-data.js, and the value of the portfolio over time. Colours come from the tokens, so a chart follows the look.
 // Every mark carries its details (data-tip), shown by one card under the pointer or on focus. Money is in agorot and cents.
 import { CURRENCIES, signOf } from './money.js';
+import { inLight } from './look.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // In this fixed order, checked for colour blindness (each beside the next). A ninth part never gets a colour of its own.
-export const COLORS = ['var(--accent)', '#ea580c', '#0891b2', '#a16207', '#db2777', '#4d7c0f', '#9333ea', '#0d9488'];
+export const COLORS = ['var(--accent)', 'var(--k-orange)', 'var(--k-sea)', 'var(--k-brown)', 'var(--k-pink)', 'var(--k-olive)', 'var(--k-purple)', 'var(--k-teal)'];
 export const COLOR_NAMES = ['הצבע הראשי', 'כתום', 'ים', 'חום', 'ורוד', 'ירוק זית', 'סגול', 'טורקיז'];
 const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
@@ -230,7 +231,7 @@ export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit 
     if (!j && pts.length > 1) g += `<path d="M${pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}L${pts.at(-1)[0].toFixed(1)} ${H - B}L${pts[0][0].toFixed(1)} ${H - B}Z" fill="${l.color}" fill-opacity=".08"/>`;
     g += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
   });
-  g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="${marks.length > 40 ? 2 : 4}" fill="#a16207" stroke="var(--surface)" stroke-width="${marks.length > 40 ? 0 : 1.5}"/>`).join('');
+  g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="${marks.length > 40 ? 2 : 4}" fill="var(--k-brown)" stroke="var(--surface)" stroke-width="${marks.length > 40 ? 0 : 1.5}"/>`).join('');
   const at = Object.fromEntries(marks.map(m => [m.date, m.value]));
   g += have.map((r, i) => {
     const x = X(r.date), a = i ? (X(have[i - 1].date) + x) / 2 : L, b = i < have.length - 1 ? (X(have[i + 1].date) + x) / 2 : W - R;
@@ -239,9 +240,9 @@ export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit 
   if (STRIP) {
     const top = Math.max(...flows.map(f => Math.abs(f.v))), mid = H + STRIP / 2;
     g += hline(L, W - R, mid, false) + text(L - 7, mid - 9, '+', { anchor: 'end' }) + text(L - 7, mid + 16, '−', { anchor: 'end' });
-    g += flows.filter(f => day(f.date) >= t0 && day(f.date) <= t1).map(f => { const h = Math.max(2, Math.abs(f.v) / top * (STRIP / 2 - 4)); return `<g class="ch-hit"${tip(dayLabel(f.date), [[f.v > 0 ? 'הפקדה' : 'משיכה', money(Math.abs(f.v))]])}><rect x="${(X(f.date) - 5).toFixed(1)}" y="${H}" width="10" height="${STRIP}" fill="transparent"/><rect x="${(X(f.date) - 2).toFixed(1)}" y="${(f.v > 0 ? mid - h : mid).toFixed(1)}" width="4" height="${h.toFixed(1)}" rx="1.5" fill="#ea580c"/></g>`; }).join('');
+    g += flows.filter(f => day(f.date) >= t0 && day(f.date) <= t1).map(f => { const h = Math.max(2, Math.abs(f.v) / top * (STRIP / 2 - 4)); return `<g class="ch-hit"${tip(dayLabel(f.date), [[f.v > 0 ? 'הפקדה' : 'משיכה', money(Math.abs(f.v))]])}><rect x="${(X(f.date) - 5).toFixed(1)}" y="${H}" width="10" height="${STRIP}" fill="transparent"/><rect x="${(X(f.date) - 2).toFixed(1)}" y="${(f.v > 0 ? mid - h : mid).toFixed(1)}" width="4" height="${h.toFixed(1)}" rx="1.5" fill="var(--k-orange)"/></g>`; }).join('');
   }
-  const names = [...lines.map(l => [l.color, l.label]), ...(marks.length ? [['#a16207', markLabel]] : [])];
+  const names = [...lines.map(l => [l.color, l.label]), ...(marks.length ? [['var(--k-brown)', markLabel]] : [])];
   return (names.length > 1 ? legendHtml(names) : '') + svg(W, H + STRIP, g, label) + (STRIP && flowLabel ? `<p class="sub strip-note">${esc(flowLabel)}</p>` : '');
 }
 
@@ -295,7 +296,9 @@ if (typeof document !== 'undefined') {
 
 /** A chart as a file of its own: the token colours written in, on a white sheet with the title and the date. */
 // els: the plots of the chart, one under the other, each with the names of its lines (its legend on the page) under it.
-export function exportSvg(els, title, stamp) {
+// A picture is on white paper, so it is made in the light look also when the site is dark.
+export const exportSvg = (els, title, stamp) => inLight(() => pictureOf(els, title, stamp));
+function pictureOf(els, title, stamp) {
   const css = getComputedStyle(document.documentElement), probe = document.createElement('i'); document.body.append(probe);
   const real = name => { probe.style.color = ''; probe.style.color = `var(${name})`; return css.getPropertyValue(name) ? getComputedStyle(probe).color : '#475569'; };
   const w = Math.max(...els.map(el => el.viewBox.baseVal.width)), parts = [];

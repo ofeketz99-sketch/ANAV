@@ -1,6 +1,6 @@
 // The settings panel's pages: the look, the currency of each screen, and the order of the screens inside each area.
 // It draws the choices and reports them; app.js keeps them (store.settings, so a backup carries them) and applies them.
-import { ACCENTS, TONES, accentOf } from './look.js';
+import { ACCENTS, THEMES, TONES, accentOf } from './look.js';
 import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
 import { PRESSES } from './press.js';
@@ -47,6 +47,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
     $('accentPick').innerHTML = Object.entries(ACCENTS).map(([k, [name, hex]]) =>
       `<button type="button" data-accent-pick="${k}" style="--swatch:${hex}" title="${name}" aria-label="${name}" aria-pressed="${hex === accent}">${icon('check')}</button>`).join('')
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
+    $('themePick').innerHTML = options(Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
     $('pressPick').innerHTML = options(Object.entries(PRESSES), s.press || 'on');
@@ -60,10 +61,11 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   });
   $('accentPick').addEventListener('input', e => { if (e.target.type === 'color') on.look({ accent: e.target.value }); });
   $('accentPick').addEventListener('change', e => { if (e.target.type === 'color') drawLook(); });
+  $('themePick').addEventListener('change', e => on.look({ theme: e.target.value === 'light' ? undefined : e.target.value }));
   $('tonesPick').addEventListener('change', e => on.look({ tones: e.target.value }));
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
   $('pressPick').addEventListener('change', e => on.look({ press: e.target.value }));
-  $('lookReset').addEventListener('click', () => { on.look({ accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
+  $('lookReset').addEventListener('click', () => { on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
 
   // ── Currency ──
   function drawMoney(note = '') {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { convert, currencyOf, fetchRates, signOf } from '../js/money.js';
-import { ACCENTS, accentOf, contrastOnWhite, ordered, readable } from '../js/look.js';
+import { ACCENTS, DARK_SHEET, TONES, accentOf, contrast, contrastOnWhite, isDark, onDark, ordered, readable } from '../js/look.js';
 import { GIVES, LINKABLE, canFeed, linksOf, takersOf } from '../js/links.js';
 import { CALCS, unitIn } from '../js/calculators.js';
 import { computePosition, positionIn } from '../js/position-view.js';
@@ -24,6 +24,14 @@ test('the European Central Bank rates become shekels for one unit', async () => 
   const r = await fetchRates(async () => ({ ok: true, json: async () => ({ date: '2026-12-22', rates: { ILS: 4, USD: 1.25, GBP: 0.8 } }) }));
   assert.deepEqual(r, { EUR: 4, USD: 3.2, GBP: 5, date: '2026-12-22' });
   await assert.rejects(fetchRates(async () => ({ ok: true, json: async () => ({ rates: {} }) })));
+});
+test('in the dark look every accent, gain and loss is readable on the sheet and under dark letters', () => {
+  for (const hex of [...Object.values(ACCENTS).map(a => a[1]), ...Object.values(TONES).flatMap(t => t.slice(1)), '#000000', '#ffe600', '#0000ff'])
+    assert.ok(contrast(onDark(hex), DARK_SHEET) >= 6 && contrast(onDark(hex), '#0b101b') >= 6, hex + ' ' + onDark(hex));
+});
+test('the look is light unless it was chosen, or the device is dark and was asked for', () => {
+  assert.deepEqual([undefined, {}, { theme: 'dark' }].map(s => isDark(s, true)), [false, false, true]);
+  assert.deepEqual([true, false].map(d => isDark({ theme: 'auto' }, d)), [true, false]);
 });
 test('every accent is readable, also a light one of the user', () => {
   for (const [, hex] of Object.values(ACCENTS)) assert.ok(contrastOnWhite(hex) >= 4.5, hex);

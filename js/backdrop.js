@@ -1,7 +1,7 @@
 // What is behind the page: a choice of quiet scenes, kept in this browser. Five are rendered and move very slowly
 // (backdrop-gl.js); the others are drawn here once, as plain SVG or CSS. The small pictures in the settings are the same
 // drawings. Nothing follows the pointer: movement behind the text made it go soft for a moment on every hover.
-import { GL_SCENES, playScene, drawSmall } from './backdrop-gl.js';
+import { GL_SCENES, colourNow, playScene, drawSmall } from './backdrop-gl.js';
 import { motionOff } from './motion.js';
 
 export const BACKDROPS = { silk: 'קפלי משי', glass: 'זכוכית נוזלית', paper: 'שכבות נייר', ink: 'דיו במים', caustic: 'אור במים', aurora: 'זוהר רך', waves: 'גלי שוק', contour: 'קווי גובה', dots: 'רשת נקודות', shapes: 'צורות תלת־ממד', plain: 'נקי' };
@@ -86,12 +86,14 @@ export function initBackdrop(root, picker, movePick) {
   document.addEventListener('visibilitychange', () => live?.wake());
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => live?.wake());
   // The small rendered pictures are made when the settings first show them, and again when the main colour has changed.
-  let made = '';
-  new IntersectionObserver(([x]) => {
-    const colour = getComputedStyle(document.documentElement).getPropertyValue('--accent');
-    if (!x.isIntersecting || made === colour) return;
+  let made = '', seen = false;
+  const small = () => {
+    const colour = colourNow().join();
+    if (!seen || made === colour) return;
     made = colour;
     drawSmall([...picker.querySelectorAll('button')].filter(b => Object.hasOwn(GL_SCENES, b.dataset.backdrop)).map(b => [b.querySelector('canvas'), b.dataset.backdrop]));
-  }).observe(picker);
+  };
+  new IntersectionObserver(([x]) => { seen = x.isIntersecting; small(); }).observe(picker);
+  new MutationObserver(small).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   show(getBackdrop());
 }

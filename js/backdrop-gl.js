@@ -6,7 +6,7 @@
 /** Per scene: its shader, the resolution it needs (1: every pixel) and how strongly it shows (1: in full). The strengths are the
     highest at which grey text straight on the page (#475569) keeps a contrast of 4.5, in every main colour. */
 const HEAD = `precision highp float;
-uniform vec2 R; uniform vec3 A; uniform float P, T;
+uniform vec2 R; uniform vec3 A; uniform float P, T, D;
 const vec3 BG = vec3(.976, .984, 1.), W = vec3(1.);
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6. - 15.) + 10.);
@@ -17,6 +17,8 @@ vec3 warm() { return mix(A, vec3(.80, .40, .95), .55); }
 const TAIL = `
 void main() {
   vec3 c = mix(BG, clamp(scene((2. * gl_FragCoord.xy - R) / R.y), 0., 1.), P);
+  // The dark look: light and dark change places, each colour keeps its hue, and it all lies over the dark page (--bg-canvas).
+  if (D > .5) c = clamp(vec3(.043, .063, .106) + (c + 1. - max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * vec3(.80, .80, .74), 0., 1.);
   // A grain finer than one step of colour: without it soft slopes show as bands.
   gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 17.) - 1.) / 255., 1.);
 }`;
@@ -120,23 +122,23 @@ export function createPainter(canvas) {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${kind}: ${gl.getShaderInfoLog(s)}`);
     }
     gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
-    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'P', 'T', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
+    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'P', 'T', 'D', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
   }
   return {
     draw(kind, time, colour, power = GL_SCENES[kind].power) {
       const { p, at } = program(kind), { width: w, height: h } = canvas;
       gl.viewport(0, 0, w, h); gl.useProgram(p);
-      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
+      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour.slice(0, 3)); gl.uniform1f(at.D, colour[3]); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
       if (GL_SCENES[kind].blobs) gl.uniform4fv(at.B, blobsAt(time, w / h / 1.78));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     free() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
-/** The site's main colour now, as three parts from 0 to 1. */
+/** The site's main colour now, as three parts from 0 to 1, and 1 in the dark look. */
 export function colourNow() {
-  const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  return /^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) : [.263, .22, .792];
+  const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent-own').trim(), dark = Number(document.documentElement.dataset.theme === 'dark');
+  return [...(/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) : [.263, .22, .792]), dark];
 }
 
 const FRAME = 1000 / 24, START = 40; // ms between pictures; the moment every scene starts from, and stays at when it is still
@@ -175,7 +177,7 @@ export function playScene(box, kind, { still, onFail }) {
   if (!painter) { queueMicrotask(fail); return { wake, stop }; }
   canvas.addEventListener('webglcontextlost', () => { if (!stopped) fail(); });
   size.observe(box);
-  look.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-accent'] });
+  look.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-accent', 'data-theme'] });
   wake();
   return { wake, stop };
 }

@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ANAV</title>
+  <script>/* before the first paint: no white flash in the dark look (js/look.js) */
+    try { const t = localStorage.getItem('anav.theme'); if (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'; } catch (_) { /* no storage */ }</script>
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/app.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -499,6 +501,7 @@
           </div>
           <div data-settings-page="files" id="filesPage" hidden></div>
           <div data-settings-page="look" hidden>
+          <div class="set-row"><label for="themePick">מצב תצוגה</label><select id="themePick"></select></div>
           <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>

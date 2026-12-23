@@ -34,6 +34,14 @@
   --chart-grid: rgba(15, 23, 42, 0.05);
   --tip-bg: #0F172A;
   --tip-ink: #FFFFFF;
+  --on-accent: #FFFFFF;             /* letters on the accent, or on the colour of gain and loss */
+  --scrim: rgba(15, 23, 42, 0.32);
+  --field: #fafbfe; --field-line: #e6e9f2; --field-line-hover: #cdd3e3; --rail: #dfe3ee; --knob: #ffffff; --mark-line: #a5adc2;
+  --spine: #cbd1e0; --spine-near: #7c87a3; --warn-ink: #92400e;
+  /* The colours of the lines in charts. */
+  --k-orange: #ea580c; --k-sea: #0891b2; --k-brown: #a16207; --k-pink: #db2777; --k-olive: #4d7c0f; --k-purple: #9333ea; --k-teal: #0d9488;
+  --k-blue: #2563eb; --k-amber: #d97706; --k-rose: #be185d; --k-lime: #65a30d; --k-violet: #7c3aed; --k-sky: #0284c7;
+  color-scheme: light;
   --edge: clamp(14px, 1.5vw, 32px); /* free space at the sides of the page */
   --page: 2240px;                   /* the page fills the window up to this width */
 }
@@ -52,4 +60,32 @@
   --gain-fill: color-mix(in oklab, var(--gain) 75%, white); --loss-fill: color-mix(in oklab, var(--loss) 75%, white);
   --gain-bg: color-mix(in srgb, var(--gain) 10%, transparent); --gain-line: color-mix(in srgb, var(--gain) 22%, transparent);
   --loss-bg: color-mix(in srgb, var(--loss) 9%, transparent); --loss-line: color-mix(in srgb, var(--loss) 20%, transparent);
+}
+/* The dark look. --accent, --gain and --loss come lighter from js/look.js; what is here is for the first moment, before it runs.
+   The shades go towards the sheet and not towards white, so everything that is a pale tint in the light look is a deep one here. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0b101b; --surface: #151b2a; --glass: rgba(15, 21, 34, 0.84);
+  --line: rgba(148, 163, 184, 0.20); --line-strong: rgba(148, 163, 184, 0.42); --line-hover: color-mix(in srgb, var(--accent) 60%, transparent);
+  --sheen: rgba(255, 255, 255, 0.05); --hover: rgba(148, 163, 184, 0.12); --scrim: rgba(2, 5, 12, 0.62);
+  --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -8px rgba(0, 0, 0, 0.50);
+  --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 18px 36px -10px rgba(0, 0, 0, 0.65);
+  --ink: #e9edf6; --ink-2: #c4ccdc; --ink-3: #9ba7bd;
+  --accent: #9c95e6; --gain: #07c48e; --loss: #f0647f; --on-accent: #0b101b;
+  --a50: color-mix(in oklab, var(--accent) 8%, var(--surface)); --a100: color-mix(in oklab, var(--accent) 18%, var(--surface));
+  --a200: color-mix(in oklab, var(--accent) 30%, var(--surface)); --a250: color-mix(in oklab, var(--accent) 40%, var(--surface));
+  --a300: color-mix(in oklab, var(--accent) 50%, var(--surface)); --a400: color-mix(in oklab, var(--accent) 88%, white);
+  --a500: var(--accent); --a600: color-mix(in oklab, var(--accent) 88%, var(--surface));
+  --a800: color-mix(in oklab, var(--accent) 70%, white); --a950: color-mix(in oklab, var(--accent) 35%, white);
+  --brand-end: var(--a600); --aurora: var(--accent);
+  --mesh-1: color-mix(in srgb, var(--accent) 9%, transparent); --mesh-2: rgba(59, 130, 246, 0.07); --mesh-3: color-mix(in srgb, var(--accent) 6%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent); --accent-halo: color-mix(in srgb, var(--accent) 34%, transparent);
+  --gain-fill: color-mix(in oklab, var(--gain) 88%, var(--surface)); --loss-fill: color-mix(in oklab, var(--loss) 88%, var(--surface));
+  --gain-bg: color-mix(in srgb, var(--gain) 14%, transparent); --gain-line: color-mix(in srgb, var(--gain) 32%, transparent);
+  --loss-bg: color-mix(in srgb, var(--loss) 14%, transparent); --loss-line: color-mix(in srgb, var(--loss) 32%, transparent);
+  --chart-grid: rgba(148, 163, 184, 0.13); --tip-bg: #2b3549;
+  --field: #111724; --field-line: #29324a; --field-line-hover: #3f4b69; --rail: #2c3650; --knob: #dfe5f2; --mark-line: #67738f;
+  --spine: #36415b; --spine-near: #8390ad; --warn-ink: #fbbf24;
+  --k-orange: #fb8a4c; --k-sea: #2fb9d8; --k-brown: #d3a03a; --k-pink: #f26fae; --k-olive: #93bf4a; --k-purple: #bd83f5; --k-teal: #2cc0ae;
+  --k-blue: #6b9bf7; --k-amber: #f0a43c; --k-rose: #ec6a9f; --k-lime: #9fd04a; --k-violet: #a98af5; --k-sky: #45b4ee;
 }

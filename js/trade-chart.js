@@ -4,8 +4,8 @@ import { closes, sma, ema, rsi, stochRsi, macd } from './indicators.js';
 
 /** The indicators to choose from: [key, name, colour, on the price itself?]. */
 export const INDICATORS = [
-  ['sma20', 'ממוצע 20', '#d97706', true], ['sma50', 'ממוצע 50', '#2563eb', true], ['sma150', 'ממוצע 150', '#0d9488', true], ['sma200', 'ממוצע 200', '#be185d', true],
-  ['ema9', 'EMA 9', '#65a30d', true], ['ema21', 'EMA 21', '#9333ea', true], ['rsi', 'RSI', '#7c3aed', false], ['stoch', 'Stoch RSI', '#0284c7', false], ['macd', 'MACD', '#2563eb', false],
+  ['sma20', 'ממוצע 20', 'var(--k-amber)', true], ['sma50', 'ממוצע 50', 'var(--k-blue)', true], ['sma150', 'ממוצע 150', 'var(--k-teal)', true], ['sma200', 'ממוצע 200', 'var(--k-rose)', true],
+  ['ema9', 'EMA 9', 'var(--k-lime)', true], ['ema21', 'EMA 21', 'var(--k-purple)', true], ['rsi', 'RSI', 'var(--k-violet)', false], ['stoch', 'Stoch RSI', 'var(--k-sky)', false], ['macd', 'MACD', 'var(--k-blue)', false],
 ];
 /** All that was chosen, computed over every bar given (never past them): { key: list or { … } }. */
 export function computeAll(bars, show) {
@@ -110,14 +110,14 @@ function pane(k, L, data) {
     const w = Math.max(1, L.step * 0.6);
     let up = '', down = '';
     for (let i = L.first; i < hist.length; i++) if (hist[i] !== null) { const a = y(Math.max(0, hist[i])), b = Math.max(0.5, Math.abs(y(hist[i]) - y(0))), d = `M${(L.x(i) - w / 2).toFixed(1)} ${a.toFixed(1)}h${w.toFixed(1)}v${b.toFixed(1)}h${(-w).toFixed(1)}z`; if (hist[i] >= 0) up += d; else down += d; }
-    lines = `<path class="tc-hist is-up" d="${up}"/><path class="tc-hist is-down" d="${down}"/><path class="tc-ind" style="stroke:#2563eb" d="${path(line, L, y)}"/><path class="tc-ind" style="stroke:#d97706" d="${path(signal, L, y)}"/>`;
+    lines = `<path class="tc-hist is-up" d="${up}"/><path class="tc-hist is-down" d="${down}"/><path class="tc-ind" style="stroke:var(--k-blue)" d="${path(line, L, y)}"/><path class="tc-ind" style="stroke:var(--k-amber)" d="${path(signal, L, y)}"/>`;
     levels = [0];
-    last = [[line.at(-1), '#2563eb'], [signal.at(-1), '#d97706']];
+    last = [[line.at(-1), 'var(--k-blue)'], [signal.at(-1), 'var(--k-amber)']];
   } else {
     y = v => top + 4 + (h - 8) * (1 - v / 100);
     levels = k === 'rsi' ? [30, 70] : [20, 80];
-    lines = `<rect class="tc-band" x="0" width="${L.plotW}" y="${y(levels[1])}" height="${y(levels[0]) - y(levels[1])}"/>` + (k === 'rsi' ? `<path class="tc-ind" style="stroke:#7c3aed" d="${path(data.rsi, L, y)}"/>` : `<path class="tc-ind" style="stroke:#0284c7" d="${path(data.stoch.k, L, y)}"/><path class="tc-ind" style="stroke:#d97706" d="${path(data.stoch.d, L, y)}"/>`);
-    last = k === 'rsi' ? [[data.rsi.at(-1), '#7c3aed']] : [[data.stoch.k.at(-1), '#0284c7'], [data.stoch.d.at(-1), '#d97706']];
+    lines = `<rect class="tc-band" x="0" width="${L.plotW}" y="${y(levels[1])}" height="${y(levels[0]) - y(levels[1])}"/>` + (k === 'rsi' ? `<path class="tc-ind" style="stroke:var(--k-violet)" d="${path(data.rsi, L, y)}"/>` : `<path class="tc-ind" style="stroke:var(--k-sky)" d="${path(data.stoch.k, L, y)}"/><path class="tc-ind" style="stroke:var(--k-amber)" d="${path(data.stoch.d, L, y)}"/>`);
+    last = k === 'rsi' ? [[data.rsi.at(-1), 'var(--k-violet)']] : [[data.stoch.k.at(-1), 'var(--k-sky)'], [data.stoch.d.at(-1), 'var(--k-amber)']];
   }
   return `<g class="tc-pane"><line class="tc-split" x1="0" x2="${L.width}" y1="${top - GAP / 2}" y2="${top - GAP / 2}"/>${levels.map(v => `<line class="tc-level" x1="0" x2="${L.plotW}" y1="${y(v)}" y2="${y(v)}"/><text class="tc-tick" x="${L.plotW + 8}" y="${y(v) + 4}">${v}</text>`).join('')}${lines}
     <text class="tc-name" x="8" y="${top + 13}">${name} ${last.map(([v, c]) => (v === null || v === undefined ? '' : `<tspan style="fill:${c}" dx="6">${v.toFixed(k === 'macd' ? 2 : 0)}</tspan>`)).join('')}</text></g>`;

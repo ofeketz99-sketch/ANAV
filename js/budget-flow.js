@@ -40,8 +40,8 @@ export function budgetFlowChart(items, income, money) {
     '<div class="budget-flow-head"><strong>הכנסה: ' + money(income) + '</strong><span>' +
     (shortfall ? 'חריגה מההכנסה: ' + money(shortfall) : 'יתרה פנויה: ' + money(surplus)) + '</span></div>' +
     '<svg viewBox="0 0 620 195" class="budget-flow-svg" role="img" aria-label="זרימת הכנסה להוצאות, חיסכון ויתרה פנויה" preserveAspectRatio="xMidYMid meet">' +
-    '<text x="550" y="17" text-anchor="middle" font-size="12" fill="#6b5e50">הכנסה</text>' +
-    '<text x="120" y="17" text-anchor="middle" font-size="12" fill="#6b5e50">חלוקה</text>' +
+    '<text x="550" y="17" text-anchor="middle" font-size="12" fill="var(--ink-3)">הכנסה</text>' +
+    '<text x="120" y="17" text-anchor="middle" font-size="12" fill="var(--ink-3)">חלוקה</text>' +
     parts + '<rect x="507" y="21" width="16" height="' + Math.max(1, sourceY - 21) + '" rx="3" fill="var(--accent)"/>' +
     '</svg><div class="flow-legend">' + legend + '</div></div>';
 }

@@ -34,6 +34,7 @@ import { signOf, convert, currencyOf, CURRENCIES, SHEET_MONEY } from './money.js
 import { applyLook, ordered } from './look.js';
 import { LINKABLE, GIVES, screenOf, linksOf, canFeed, takersOf } from './links.js';
 import { createTraining } from './training-view.js';
+import { createCalendar } from './calendar-view.js';
 import { createSettings } from './settings-view.js';
 import { createFiles } from './files-view.js';
 import { addImports, restoredImports } from './imports.js';
@@ -369,7 +370,7 @@ function undo() {
   $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
-const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training'].find(a => !$(a + 'View').hidden);
+const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training', 'calendar'].find(a => !$(a + 'View').hidden);
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' && budgetView.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : undo()));
 $('printBtn').addEventListener('click', () => window.print());
@@ -1044,6 +1045,7 @@ const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () =
 const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
+const calendar = createCalendar($('calendarBody'));
 const SHELL_KEY = 'anav.shell.v1';
 const TRAIN_VIEWS = ['practice', 'test', 'stats', 'log'];
 // An opening screen chosen when it was a screen of its own is now the screen it became a part of.
@@ -1065,6 +1067,7 @@ function showView(name) {
   $('homeView').hidden = name !== 'home';
   $('quizView').hidden = name !== 'quiz';
   $('trainingView').hidden = name !== 'training';
+  $('calendarView').hidden = name !== 'calendar';
 }
 // Exactly one item in the menu is the current page.
 function markMenu(area, key) {
@@ -1098,6 +1101,9 @@ function route() {
   } else if (head === 'quiz') {
     showView('quiz'); markMenu('quiz');
     quiz.render();
+  } else if (head === 'calendar') {
+    showView('calendar'); markMenu('calendar');
+    calendar.render();
   } else if (head === 'training') {
     const v = TRAIN_VIEWS.includes(sub) ? sub : (TRAIN_VIEWS.includes(shell.trainView) ? shell.trainView : 'practice');
     showView('training'); markMenu('training');
@@ -1114,7 +1120,7 @@ function route() {
   syncTopbar();
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
-const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', portfolio: () => portfolioView.view() })[areaNow()]();
+const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', calendar: () => 'calendar', portfolio: () => portfolioView.view() })[areaNow()]();
 const narrow = matchMedia('(max-width: 640px)');   // a phone has room for the sign only
 narrow.addEventListener('change', () => syncTopbar());
 function syncTopbar() {
@@ -1231,6 +1237,7 @@ const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
     { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'הציון הפיננסי המנטלי', also: 'שאלון תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
+    { title: 'לוח המסחר', also: 'לוח שנה וול סטריט ימי מסחר חגים אינפלציה ריבית מדד פד CPI PCE FOMC Clarity', group: 'תוכן', icon: 'calendar-days', first: true, run: () => go('#calendar') },
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'trending-up', run: () => showSymbol(s) })),

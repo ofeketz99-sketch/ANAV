@@ -1,7 +1,6 @@
 // Two screens of the investments that read daily prices: the analysis of trades (what happened while a paper was held and
 // after it was sold), and the value of the portfolio day by day, computed from the log. The numbers come from
 // trade-analysis.js and daily-performance.js; this file shows them, and keeps a trade's plan and a paper's details.
-import { fitTo } from './fill.js';
 import { ask } from './ask.js';
 import { openSheet } from './sheet.js';
 import { icon } from './icons.js';
@@ -12,7 +11,6 @@ import { PeriodFilter } from './period.js';
 import { DailyPerformance } from './daily-performance.js';
 import { MarketData } from './market-data.js';
 import { PositionQuote } from './position-quote.js';
-import { valueCard } from './value-chart.js';
 import { styleOptions, stylesOf, chosenStyle, NO_STYLE } from './trade-style.js';
 
 const $ = id => document.getElementById(id);
@@ -173,22 +171,6 @@ export function createAnalysis(ctx) {
   }
 
   // ── ביצועים: computed from the log ──
-  function renderComputed(box) {
-    const r = history.daily(), per = ctx.period('performance'), miss = history.missing(), names = Object.entries(r.missing).sort((a, b) => b[1] - a[1]).map(([s]) => (s === 'USDILS' ? 'שער דולר' : s));
-    if (!ctx.portfolio().transactions.length) { box.innerHTML = none(['אין עדיין פעולות', 'השווי היומי מחושב מהפעולות ביומן וממחירי העבר.']); return; }
-    const view = r.rows.filter(x => PeriodFilter.has(per, x.date)), whole = view.filter(x => x.value !== null), last = whole.at(-1), moved = view.filter(x => x.daily !== null).at(-1);
-    let twr = null;
-    for (const x of per.all ? view.slice(1) : view) if (x.daily !== null) twr = ((twr === null ? 1 : 1 + twr / 100) * (1 + x.daily / 100) - 1) * 100;
-    const marks = ctx.compute().performance.rows.filter(x => PeriodFilter.has(per, x.date));
-    box.innerHTML = `<section class="kpis" aria-label="סיכום הביצועים">${kpi('שווי מחושב', last ? ctx.money(last.value) : DASH, last ? 'לסגירת ' + dayLabel(last.date) : '')}${kpi('תשואה בתקופה', change(twr), 'בלי הפקדות ומשיכות')}${kpi('השינוי היומי האחרון', change(moved?.daily), moved ? dayLabel(moved.date) : '')}${kpi('ימים מלאים', `${whole.length} מתוך ${view.length}`, view.length > whole.length ? 'יום שחסר בו מחיר לא נספר' : '')}</section>
-      <section class="card"><div class="card-head"><h2>שווי התיק יום אחר יום</h2></div>${status(names.length ? `חסר מחיר בחלק מהימים: ${esc(names.slice(0, 6).join(', '))}` : r.days ? 'כל הימים מחושבים' : 'מחירי העבר עוד לא נטענו', miss.papers.length || miss.fx, 'hist-load')}<div class="perf-chart"></div>
-      <details class="explain"><summary>איך זה מחושב</summary><ul><li>שווי של יום: כמות כפול מחיר הסגירה, בתוספת המזומן, ומה שבדולרים לפי שער הדולר של אותו יום.</li><li>הפקדות ומשיכות לא נספרות כרווח או כהפסד.</li><li>מחיר חסר מושלם ממחיר קודם עד ${DailyPerformance.CARRY_DAYS} ימים אחורה. מעבר לזה היום לא מחושב.</li></ul></details></section>`;
-    const plot = box.querySelector('.perf-chart');
-    const put = height => valueCard(plot, { rows: view, ui: ctx.ui().valueShow, set: show => { ctx.setUi({ valueShow: show }); renderComputed(box); }, marks, markLabel: 'רישום ברוקר', height, money: ctx.money, more: x => (x.daily === null ? [] : [['שינוי יומי', (x.daily >= 0 ? '+' : '−') + one.format(Math.abs(x.daily)) + '%']]) });
-    put(280);
-    if (innerWidth > 1050) put(fitTo(box.lastElementChild, 280, 240, 700));
-  }
-
   function bind(root) {
     const openRow = e => { const tr = e.target.closest('[data-trade]'); if (tr) { openTrade(tr.dataset.trade); return true; } return false; };
     root.addEventListener('click', e => {
@@ -203,5 +185,5 @@ export function createAnalysis(ctx) {
     root.addEventListener('change', e => { if (e.target.matches('[data-style-filter]')) { style = e.target.value; renderAnalysis(); } });
     root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-trade]')) { e.preventDefault(); openRow(e); } });
   }
-  return { renderAnalysis, renderComputed, openTrade, openInstrument, fillRates, noRate, bind, redraw: () => { if (open) drawTrade(); } };
+  return { renderAnalysis, openTrade, openInstrument, fillRates, noRate, bind, redraw: () => { if (open) drawTrade(); } };
 }

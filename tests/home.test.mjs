@@ -142,3 +142,11 @@ test('the cards of the home: a saved order is cleaned, and no hole is left besid
   assert.equal(show(ids,ids),'');
   assert.deepEqual(moved(ids,'invest','changes').at(-1),'invest');
 });
+
+test('the home takes the broker\'s records while they keep up, and the computed days once the records stopped',()=>{
+  const day=d=>({date:d,value:1});
+  assert.equal(H.sourceOf([],[day('2026-05-01')]),'computed');
+  assert.equal(H.sourceOf([day('2026-05-01')],[]),'broker');
+  assert.equal(H.sourceOf([day('2026-04-20')],[day('2026-05-01')]),'broker');
+  assert.equal(H.sourceOf([day('2026-02-01')],[day('2026-05-01'),{date:'2026-05-02',value:null}]),'computed');
+});

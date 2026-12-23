@@ -18,6 +18,12 @@ export const HomeData=(()=>{
 
   // ---------- investments ----------
   // source: the same one the performance screen shows (broker records, or days computed from prices).
+  // Where the value comes from: the broker's records, as long as they keep up with the days computed from the log. Records that
+  // stopped more than a month before them would freeze the page at an old day.
+  function sourceOf(broker,days){
+    const last=broker[broker.length-1],full=days.filter(r=>r.value!==null).pop();
+    return last&&(!full||Date.parse(full.date)-Date.parse(last.date)<=31*864e5)?'broker':'computed';
+  }
   function invest({calc,daily,source,key,today}){
     const p=period(key,today),out={source,period:p,value:null,asOf:'',deposits:null,twr:null,profit:null,from:'',series:[]};
     if(source==='broker'){
@@ -186,5 +192,5 @@ export const HomeData=(()=>{
     return {items:out,tabs,fileBad,area:{budget:{n:T.charges+T.fixed+T.months+T.cards+(fileBad?1:0),bad:bBad},invest:{n:I.log+I.holdings,bad:iBad}}};
   }
   const todo=o=>attention(o).items;
-  return {PERIODS,period,invest,movers,benchmark,budget,nextCharge,commitments,sentence,todo,attention,whole,monthEnd,back,dayBefore};
+  return {PERIODS,period,sourceOf,invest,movers,benchmark,budget,nextCharge,commitments,sentence,todo,attention,whole,monthEnd,back,dayBefore};
 })();

@@ -2,7 +2,6 @@
 // out, and how much of it is in papers and how much is cash. Rows: { date, value, net, flow, cash, daily }, in agorot; null is unknown.
 import { timeChart, dayLabel } from './charts.js';
 
-export const SHOWS = { flows: 'הפקדות ומשיכות', cash: 'ניירות מול מזומן', steady: 'ביצועים בלבד' };
 const showOf = ui => ({ flows: true, cash: true, steady: false, ...ui });
 
 /** The change between the first and the last known value, split: { from, to, change, flows, market, cash, cashPct }. null when there are not two. */
@@ -34,12 +33,4 @@ export function valuePlot({ rows, show, money, width, height, marks, markLabel, 
   const flows = net ? rows.slice(1).filter(r => r.flow).map(r => ({ date: r.date, v: r.flow })) : [];
   return timeChart({ rows: list, lines, flows, flowLabel: 'למטה: הפקדות מעל הקו, משיכות מתחתיו', marks, markLabel, width, height, money, label: 'שווי התיק לאורך זמן',
     more: r => [cash && Number.isFinite(r.cash) ? ['מזומן', money(r.cash)] : null, r.flow ? [r.flow > 0 ? 'הפקדה' : 'משיכה', money(Math.abs(r.flow))] : null, ...more(r)].filter(Boolean) });
-}
-/** The whole of it in a box: what is shown is chosen by chips, and set(show) keeps the choice. */
-export function valueCard(box, { rows, ui, set, money, ...rest }) {
-  const show = showOf(ui), has = { flows: rows.some(r => Number.isFinite(r.net)), cash: rows.some(r => Number.isFinite(r.cash)), steady: rows.some(r => Number.isFinite(r.daily)) };
-  box.innerHTML = `${valueStory(rows, money)}<div class="value-tools"><div class="inv-chips" role="group" aria-label="מה להציג על הגרף">${Object.entries(SHOWS).filter(([k]) => has[k]).map(([k, l]) => `<button type="button" class="inv-chip" data-value-show="${k}" aria-pressed="${!!show[k]}">${l}</button>`).join('')}</div><span class="board-tools"><button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button><button type="button" class="btn-ghost" data-tx-open="withdrawal">+ משיכה</button></span></div><div data-value-plot></div>`;
-  const plot = box.querySelector('[data-value-plot]');
-  plot.innerHTML = valuePlot({ rows, show, money, width: plot.clientWidth, ...rest });
-  box.querySelector('.inv-chips').addEventListener('click', e => { const k = e.target.closest('[data-value-show]')?.dataset.valueShow; if (k) set({ ...show, [k]: !show[k] }); });
 }

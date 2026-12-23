@@ -316,7 +316,8 @@ select:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0
 .inv-chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .inv-chip:hover { border-color: var(--line-strong); }
 .inv-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
-#budAllTotal { display: flex; gap: 14px; }
+#budAllTotal:not([hidden]) { display: flex; gap: 14px; }
+.bulk-row { display: flex; align-items: center; min-height: 42px; } .bulk-row > * { margin: 0; }
 
 /* ── Sliders: the main way to set a value ───────────────────────── */
 .sliders { display: grid; gap: 7px; }
@@ -670,10 +671,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* No full month yet: nothing to conclude, and tables of zeros are not shown. */
 #budMonthsPanel.is-early > :is(#budShops, #budSizes, #budDays) { display: none; }
 #budMonthsPanel.is-early > * { grid-column: 1 / -1 !important; }
-/* The broker's records beside their chart. */
 @media screen and (min-width: 1500px) {
-  #perfBroker:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(500px, 2fr); grid-auto-rows: auto; align-content: start; gap: 0 24px; }
-  #perfBroker > * { grid-column: 1; } #perfBroker > .table-wrap { grid-area: 1 / 2 / span 12; height: 0; min-height: max(100%, 420px); max-height: none; overflow: auto; } #perfBroker thead th { position: sticky; top: 0; background: var(--surface); }
   .growth-side { gap: 12px; } .growth-side > .card { padding-block: 14px; } #homeView .table td { padding-block: 7px; }
   #growthOut > .growth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1061,7 +1059,7 @@ small .file-name { font-weight: 400; }
 #logCash .quick-add { margin-bottom: 10px; }
 /* An amount in a summary card stays whole; the line breaks between amounts only. */
 .amt { white-space: nowrap; }
-.sub + :is(.snap-add, .scenario-save) { margin-top: 12px; }
+.sub + .scenario-save { margin-top: 12px; }
 
 /* ── Papers: the field that finds them, who the paper is, and its live price ── */
 .ticker-list { position: fixed; inset: auto; z-index: 70; margin: 0; padding: 5px; overflow-y: auto; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--r-ctl) + 4px); box-shadow: var(--shadow-hover); color: var(--ink); font-size: 13.5px; font-weight: 500; text-align: start; }
@@ -1166,7 +1164,6 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 .port-stack[hidden] { display: none; }
 .period { flex-direction: row; align-items: center; justify-self: start; width: max-content; margin-top: 10px; }
 .period select { min-height: 0; padding-block: 6px; font-size: 13px; }
-.perf-source { justify-self: start; }
 .hist-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 12px; color: var(--ink-3); font-size: 12.5px; }
 .hist-line .btn-ghost { margin-inline-start: auto; }
 .ch-loading { color: var(--accent); font-weight: 600; }
@@ -1515,7 +1512,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .paper-box { margin-bottom: 8px; padding: 6px 10px; } .paper-logo { width: 30px; height: 30px; } .paper-name { flex-basis: 40px; } .paper-price b, .paper-name b { font-size: 15px; }
 }
 /* The inputs stay beside the results they change; when they are taller than the window they scroll in their own place. */
-@media screen and (min-width: 1200px) { .growth-side { position: sticky; top: 78px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; } }
+@media screen and (min-width: 1200px) { .growth-side { position: sticky; top: 78px; max-height: max(420px, calc(100vh - 233px)); overflow-y: auto; scrollbar-width: thin; } } /* as it stands on the page, so that open parts scroll inside it and not the page too */
 @media (max-width: 640px) {
   .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
@@ -1562,7 +1559,6 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* ── The value of the portfolio, with the money that came in and went out ── */
 .value-story { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 0 0 10px; font-size: 13.5px; } .value-story .sub { margin: 0; }
 .value-story b { font-variant-numeric: tabular-nums; }
-.value-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .strip-note { margin: 4px 0 0; font-size: 12px; }
 .note-ok { color: var(--ink-2); }
 /* A tall sketch is scrolled by a finger on a card, and a card is dragged by its name. */
@@ -1573,7 +1569,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 640px) { .is-board > .hl-card.is-s { grid-column: span 3; } .hl-tools .icon-btn { width: 24px; } }
 
 /* ── As much of a screen as the window can hold ── */
-@media screen and (min-width: 1300px) { #portfolioView { position: relative; } #perfParts { position: absolute; top: 0; inset-inline-end: 0; margin: 0; } }
+@media screen and (min-width: 1300px) { #portfolioView { position: relative; } }
 /* A long table ends where the window ends and scrolls under its head (js/fill.js). */
 @media screen and (min-width: 1051px) {
   [data-fill] { max-height: var(--fill, calc(100dvh - 96px)); overflow: auto; scrollbar-width: thin; }
@@ -1611,6 +1607,15 @@ html:not(.lite) .lite-only { display: none; }
   .lite :is(#scenarios, #posRisks, #schedule, #planned:not(:has([data-planned-delete]))) { display: none; }
   .lite :is(#growthSaved, .growth-cards, .growth-cards + .card) { display: none; }
   .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
-  .lite #perfParts:not(:has([data-port-part="boards"][aria-pressed="true"])) { display: none; }
   .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick, #budMenu [data-open-files], #budMenu hr, #budExcel) { display: none; }
+}
+/* What comes and goes inside these does not change their height, so the table under them stays where it is. */
+@media screen and (min-width: 1051px) { #budSummary > :last-child { flex-grow: 2.2; } #budSummary .amt { white-space: nowrap; } #budMonthCharts > .card { min-height: 338px; } }
+/* The window that builds a chart keeps its size and its button's place, whatever is chosen in it. */
+@media screen and (min-width: 761px) {
+  .sheet.is-wide:has(.builder) { width: min(1180px, calc(100vw - 24px)); height: min(88dvh, 860px); }
+  .builder { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); }
+  .builder-view { display: flex; flex-direction: column; height: calc(min(88dvh, 860px) - 104px); }
+  .builder-view > .preview { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
+  .builder-view > .form-actions { margin: 8px 0 0; }
 }

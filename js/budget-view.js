@@ -157,7 +157,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     // The first press: the largest sums and the newest charges first, texts by the alphabet. Another press turns it round.
     sorts[body] = was?.[0] === key ? [key, -was[1]] : [key, key === 'amt' || key === 'date' ? -1 : 1];
     render();
-    $(body).closest('table').tHead.querySelector(`[data-key="${CSS.escape(key)}"] button`)?.focus();
+    $(body).closest('table').tHead.querySelector(`[data-key="${CSS.escape(key)}"] button`)?.focus({ preventScroll: true });
     return true;
   }
   function renderCardPick(s) {
@@ -331,6 +331,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budAllSearch').value = ui.q;
     $('budAllTotal').innerHTML = `<span>חיובים ${list.length}</span><span>סה״כ ${ils(total)}</span>`;
     $('budAllBulk').hidden = !ui.sel.size;
+    $('budAllTotal').hidden = !!ui.sel.size;   // in the same line, so that choosing a charge does not move the table
     $('budAllBulk').innerHTML = `<b>נבחרו ${ui.sel.size}</b> <select data-bulk="cat" aria-label="קטגוריה לנבחרים">${catOpts(C, '', 'קטגוריה')}</select> <select data-bulk="type" aria-label="שוטף או חד״פ לנבחרים">${typeOpts('')}</select> ${s.dims.map(d => `<select data-bulk-tag="${esc(d.id)}" aria-label="${esc(d.name)} לנבחרים"><option value="">${esc(d.name)}</option>${d.values.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}<option value="-">בלי ערך</option></select>`).join('')} <button type="button" class="btn-ghost" data-act="bulk-clear">ביטול הבחירה</button>`;
     tagHeads(s, 'budAllBody', 8);
     $('budAllBody').innerHTML = page.map(r => `
@@ -536,7 +537,16 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const ids = [...new Set(used.flatMap(m => Object.keys(m.cat)))].filter(id => C.name(id));
     return { months: used.length, total: mean(m => m.total), cats: ids.map(id => ({ id, name: C.name(id), avg: mean(m => m.cat[id]) })).sort((a, b) => b.avg - a.avg) };
   }
+  // The control that was just used stays the one in focus after its table is drawn again.
   function render() {
+    const at = document.activeElement?.closest?.('#budMain') && document.activeElement, d = at?.dataset;
+    draw();
+    if (!at || at.isConnected) return;
+    const key = Object.keys(d).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(d[k])}"]`).join('');
+    const same = key && [...$('budMain').querySelectorAll(at.localName + key)].filter(x => x.offsetHeight);
+    if (same?.length === 1) same[0].focus({ preventScroll: true });
+  }
+  function draw() {
     shown = getCurrency();
     const s = state();
     // No month yet (or an undo took the last one away): the empty card, on every tab.

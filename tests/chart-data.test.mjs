@@ -27,9 +27,18 @@ test('percentages and levels are never summed',()=>{
   assert.ok(bad.errors.length);
 });
 
-test('shekels and dollars cannot share a chart; at most two units',()=>{
-  const c=C.check({dataset:'actions',x:'date',metrics:[{field:'cashUSD',agg:'sum'},{field:'cashILS',agg:'sum'}],type:'line'},ds);
-  assert.match(c.errors.join(),/שקלים ודולרים/);
+test('up to four measures in one chart, and each unit keeps a scale of its own',()=>{
+  const ms=['netUSD','netILS','returnPct','days'].map(field=>({field,agg:C.aggsFor(ds.trades.fields[field])[0]})),cfg={dataset:'trades',x:'endDate',grain:'month',metrics:ms,type:'line'};
+  assert.deepEqual(C.check(cfg,ds).errors,[]);
+  const r=C.compute(cfg,ds);
+  assert.equal(r.series.length,4);assert.deepEqual(r.series.map(s=>s.axis),[0,1,2,3]);
+  assert.match(C.check({...cfg,metrics:[...ms,{agg:'count'}]},ds).errors.join(),/עד 4 מדדים/);
+});
+
+test('several measures split into groups never need more than eight colours',()=>{
+  const rows=Array.from({length:12},(_,i)=>({id:'r'+i,date:'2026-01-0'+(i%9+1),g:'g'+i,a:i,b:i,c:i})),f=l=>({label:l,type:'num',unit:'count'});
+  const D={x:{label:'x',fields:{date:{label:'d',type:'date'},g:{label:'g',type:'cat'},a:f('a'),b:f('b'),c:f('c')},rows}};
+  for(const n of [1,2,3]){const r=C.compute({dataset:'x',x:'date',grain:'month',group:'g',metrics:['a','b','c'].slice(0,n).map(field=>({field,agg:'sum'})),type:'bar'},D);assert.ok(r.series.length<=8);assert.equal(r.series.slice(0,r.series.length/n).reduce((s,x)=>s+x.points[0].y,0),66);}
 });
 
 test('chart types offered fit the data',()=>{

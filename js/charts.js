@@ -77,12 +77,13 @@ export function drawResult(r, cfg, width, height = 240) {
   // Many categories are read as a sorted list of bars with their names, not as thin slices or crowded columns.
   if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10 && !r.ordered))) return rows(r, cfg, w, height);
   if (cfg.type === 'donut') return ring(r, cfg);
-  // Two units never share one scale: each gets a plot of its own over the same dates.
-  const units = r.units, plots = units.map((u, i) => axes({ ...r, series: r.series.filter(x => x.axis === i) }, cfg, w, units.length > 1 ? Math.round(height * .72) : height, r.series.findIndex(x => x.axis === i), units.length > 1));
+  // Two units never share one scale: each gets a plot of its own over the same dates, and the more there are the lower each is.
+  const units = r.units, plots = units.map((u, i) => axes({ ...r, series: r.series.filter(x => x.axis === units.indexOf(u)) }, cfg, w, Math.max(units.length > 1 ? 112 : 0, Math.round(height * [1, .72, .54, .44][Math.min(3, units.length - 1)])), units.length > 1, r.series));
   return plots.join('');
 }
 
-function axes(r, cfg, W, H, from, named) {
+// all: the series of every plot of the chart. The details under the pointer name them all, whichever plot it is on.
+function axes(r, cfg, W, H, named, all = r.series) {
   const L = 52, R = 10, T = 12, B = 24, xs = r.xs, n = xs.length, unit = r.series[0].unit;
   const stacked = cfg.type === 'stacked', bars = cfg.type === 'bar' || stacked, whole = unit === 'days' || unit === 'count';
   let lo = Infinity, hi = -Infinity;
@@ -94,7 +95,7 @@ function axes(r, cfg, W, H, from, named) {
   if (bars || cfg.type === 'area') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
   const nt = niceTicks(lo, hi, 4, whole), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
   const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
-  const single = r.series.length === 1 && !r.series[0].group, col = j => colorAt(from + j + (cfg.color || 0));
+  const single = r.series.length === 1 && !r.series[0].group, col = j => colorAt(all.indexOf(r.series[j]) + (cfg.color || 0));   // its place among all of them, so that no two plots share a colour
   let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
   const room = r.grain === 'month' && r.kind !== 'cat' ? 34 : r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
   xs.forEach((x, i) => { if ((n - 1 - i) % every === 0) { const t = xLabel(x, r.grain); g += text(Math.min(W - 26, X(i)), H - 6, t.length > 14 ? t.slice(0, 13) + '…' : t, { anchor: X(i) + 28 > W && every === 1 && slot > 80 ? 'end' : 'middle' }); } });
@@ -117,7 +118,7 @@ function axes(r, cfg, W, H, from, named) {
     });
     else marks = `<line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>`;
     const list = { ids: [...new Set(at.flatMap(o => o.p.ids || []))] };
-    g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), at.map(({ s, p }) => [s.name || '', full(p.y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
+    g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), all.filter(s => Number.isFinite(s.points[i].y)).map(s => [s.name || '', full(s.points[i].y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
   });
   if (cfg.labels && n <= 24) r.series.forEach(s => s.points.forEach((p, i) => { if (Number.isFinite(p.y)) g += text(X(i), Y(p.y) - 6, short(p.y, unit), { size: 10, ink: '--ink-2' }); }));
   // Drawn over the marks. What they are and how much is written in the legend, so that nothing covers the bars.
@@ -125,8 +126,8 @@ function axes(r, cfg, W, H, from, named) {
     const y = Y(f.value);
     g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/></g>`;
   });
-  const head = named ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
-  const legend = cfg.legend === false || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
+  const head = named && r.series.length === 1 ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
+  const legend = (cfg.legend === false && !named) || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
   return head + refLegend(refs, unit) + svg(W, H, g, cfg.title) + legend;
 }
 
@@ -293,15 +294,32 @@ if (typeof document !== 'undefined') {
 }
 
 /** A chart as a file of its own: the token colours written in, on a white sheet with the title and the date. */
-export function exportSvg(el, title, stamp) {
+// els: the plots of the chart, one under the other, each with the names of its lines (its legend on the page) under it.
+export function exportSvg(els, title, stamp) {
   const css = getComputedStyle(document.documentElement), probe = document.createElement('i'); document.body.append(probe);
   const real = name => { probe.style.color = ''; probe.style.color = `var(${name})`; return css.getPropertyValue(name) ? getComputedStyle(probe).color : '#475569'; };
-  const { width: w, height: h } = el.viewBox.baseVal, c = el.cloneNode(true);
-  c.querySelectorAll('.ch-cross, .ch-ghost, [fill="transparent"]').forEach(x => x.remove());
-  c.querySelectorAll('[data-tip]').forEach(x => { x.removeAttribute('data-tip'); x.removeAttribute('data-ids'); x.removeAttribute('tabindex'); });
-  for (const [k, v] of Object.entries({ width: w, height: h + 36, viewBox: `0 -36 ${w} ${h + 36}` })) c.setAttribute(k, v);
-  c.insertAdjacentHTML('afterbegin', `<rect x="0" y="-36" width="${w}" height="${h + 36}" fill="#ffffff"/><text x="${w - 8}" y="-15" text-anchor="start" direction="rtl" font-size="14" font-weight="700" fill="#0B1220">${esc(title)}</text><text x="8" y="-15" font-size="10" fill="#475569">A.NAV · ${esc(stamp)}</text>`);
-  const out = new XMLSerializer().serializeToString(c).replace(/var\((--[\w-]+)\)/g, (_, n) => real(n));
+  const w = Math.max(...els.map(el => el.viewBox.baseVal.width)), parts = [];
+  let h = 0;
+  for (const el of els) {
+    const c = el.cloneNode(true), box = el.viewBox.baseVal, next = el.nextElementSibling, before = el.previousElementSibling;
+    c.querySelectorAll('.ch-cross, .ch-ghost, [fill="transparent"]').forEach(x => x.remove());
+    c.querySelectorAll('[data-tip]').forEach(x => { x.removeAttribute('data-tip'); x.removeAttribute('data-ids'); x.removeAttribute('tabindex'); });
+    for (const [k, v] of Object.entries({ x: 0, y: h, width: box.width, height: box.height })) c.setAttribute(k, v);
+    parts.push(new XMLSerializer().serializeToString(c));
+    h += box.height;
+    const names = next?.matches('.ch-legend') ? [...next.children].map(li => [li.querySelector('i')?.getAttribute('style')?.replace(/^background:\s*/, ''), li.textContent]) : before?.matches('.ch-plot-name') ? [['', before.textContent]] : [];
+    let x = w - 10;
+    if (names.length) h += 16;
+    for (const [color, name] of names) {
+      const wide = name.length * 6.4 + 34;
+      if (x - wide < 0 && x < w - 10) { x = w - 10; h += 18; }
+      parts.push(`${color ? `<rect x="${x - 10}" y="${h - 9}" width="10" height="10" rx="2" fill="${esc(color)}"/>` : ''}<text x="${x - (color ? 15 : 0)}" y="${h}" text-anchor="start" direction="rtl" font-size="11" fill="#475569">${esc(name)}</text>`);
+      x -= wide;
+    }
+    if (names.length) h += 12;
+  }
+  const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h + 36}" viewBox="0 -36 ${w} ${h + 36}" font-family="Heebo, Arial, sans-serif"><rect x="0" y="-36" width="${w}" height="${h + 36}" fill="#ffffff"/><text x="${w - 8}" y="-15" text-anchor="start" direction="rtl" font-size="14" font-weight="700" fill="#0B1220">${esc(title)}</text><text x="8" y="-15" font-size="10" fill="#475569">A.NAV · ${esc(stamp)}</text>${parts.join('')}</svg>`;
+  const out = doc.replace(/var\((--[\w-]+)\)/g, (_, n) => real(n));
   probe.remove();
   return { text: out, width: w, height: h + 36 };
 }

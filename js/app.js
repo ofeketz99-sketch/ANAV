@@ -96,7 +96,7 @@ initBackdrop(document.querySelector('.bg-art'), $('backdropPick'), $('backdropMo
 initPress();
 initTilt();
 initMarkers();
-initFill($('main'));
+const fitTables = initFill($('main'));
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 $('transitionPick').value = getKind();
 $('transitionPick').addEventListener('change', e => { setKind(e.target.value); drawMix(); showTransition(); });
@@ -257,7 +257,7 @@ function syncForm(smooth) {
   }
   const locks = pinned.length + (plan.locked ? 1 : 0);
   $('unlockBtn').hidden = !locks;
-  $('unlockBtn').textContent = `שחרור כל הנעילות (${locks})`;
+  $('unlockCount').textContent = locks;
   if (!GOAL_CALCS.includes(current)) return;
   $('goalOptions').hidden = !plan.locked;
   $('goalOptions').querySelectorAll('[data-solve]').forEach(b => { b.disabled = pinned.includes(b.dataset.solve) || !!linked[b.dataset.solve]; b.setAttribute('aria-pressed', String(b.dataset.solve === plan.solve)); });
@@ -594,13 +594,15 @@ $('positionSave').addEventListener('click', () => {
     celebrate();
   });
 });
+// Red is only for what did not work.
+const say = (text, wrong) => { $('scenarioMessage').textContent = text; $('scenarioMessage').classList.toggle('note-ok', !wrong); };
 $('scenarioSave').addEventListener('click', () => {
   const name = $('scenarioName').value.trim();
-  if (!name) { $('scenarioMessage').textContent = 'צריך לכתוב שם.'; return; }
-  if (scenariosOf(current).length >= topScenarios()) { $('scenarioMessage').textContent = `אפשר לשמור עד ${topScenarios()} למחשבון.`; return; }
+  if (!name) { say('צריך לכתוב שם.', true); return; }
+  if (scenariosOf(current).length >= topScenarios()) { say(`אפשר לשמור עד ${topScenarios()} למחשבון.`, true); return; }
   saveScenario(name);
   $('scenarioName').value = '';
-  $('scenarioMessage').textContent = 'נשמר.';
+  say('נשמר.');
 });
 function saveScenario(name) {
   const list = scenariosOf(current);
@@ -617,7 +619,7 @@ $('scenarioBody').addEventListener('click', e => {
     const id = cmp.dataset.scenarioCompare;
     patchTab('compareIds', current, store.compareIds?.[current] === id ? null : id);
     render();
-    document.querySelector(`[data-scenario-compare="${id}"]`)?.focus();
+    document.querySelector(`[data-scenario-compare="${id}"]`)?.focus({ preventScroll: true });
   }
   else if (del) {
     store.scenarios = { ...(store.scenarios || {}), [current]: scenariosOf(current).filter(r => r.id !== del.dataset.scenarioDelete) };
@@ -643,7 +645,7 @@ function loadScenario(id) {
       patchTab('goalManuals', current, l.manuals || null);
     }
     render({ smooth: true });
-    $('scenarioMessage').textContent = 'נטען.';
+    say('נטען.');
 }
 
 // ── Planned deposits: a list of dated changes, fed into the same futureValue as the chart ──
@@ -790,7 +792,7 @@ function syncPosition() {
   const focus = document.activeElement?.closest('#accountMarket [data-pos-market]')?.dataset.posMarket;
   box.innerHTML = positionSetup(s);
   $('accountMarket').innerHTML = positionMarket(s);
-  if (focus) $('accountMarket').querySelector(`[data-pos-market="${focus}"]`)?.focus();
+  if (focus) $('accountMarket').querySelector(`[data-pos-market="${focus}"]`)?.focus({ preventScroll: true });
   attachTicker($('posSymbol'), { data: () => portfolioView.papers(), pick: pickPaper, bad: () => { $('formNote').textContent = 'לא נמצא סימול כזה. סימול הוא אותיות באנגלית ומספרים.'; } });
 }
 // A chosen paper brings its market and follows its price from now on (position-live.js).
@@ -825,7 +827,7 @@ function setMode(group, val) {
   const g = positionModes[group], id = g.modes.find(m => m[0] === val)[1], f = CALCS.position.fields.find(x => x[0] === id);
   const v = positionModeValue(positionIn(values.position, curOf('position')), id);
   setPosition({ [g.key]: val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
-  document.querySelector(`[data-pos-mode="${group}"]`)?.focus();
+  document.querySelector(`[data-pos-mode="${group}"]`)?.focus({ preventScroll: true });
 }
 for (const box of ['calcForm', 'accountSliders']) {
   initUnitMenu($(box), { options: group => modeOptions(values.position, group, signOf(curOf('position'))), pick: setMode });
@@ -1087,6 +1089,7 @@ function route() {
   if (areaNow() !== 'training') training.leave();
   // The screen itself, for the next visit: also the ones that have no area of their own.
   saveShell({ last: head ? '#' + head + (sub ? '/' + sub : '') : '#' + current });
+  fitTables();
   syncTopbar();
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
@@ -1115,7 +1118,7 @@ $('topCurrency').addEventListener('change', e => {
   route();
   settings.refresh();
   // Real data cannot be shown in a currency without a rate: the place to set one opens.
-  if (['holdings', 'performance', 'budgets'].includes(sheet) && cur !== 'ILS' && !rates()[cur]) openSettings('money');
+  if (['holdings', 'budgets'].includes(sheet) && cur !== 'ILS' && !rates()[cur]) openSettings('money');
 });
 function openSettings(tab) { for (const [p, b] of PANELS) setPanel(p, b, p === menuPanel); settings.open(tab); }
 function go(hash) {

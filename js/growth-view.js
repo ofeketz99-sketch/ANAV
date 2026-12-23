@@ -195,11 +195,14 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       + kpi('עמלות ומס בדרך', spent > 0 ? ltr(usd(spent)) : '–', spent > 0 ? `עמלות ${ltr(usd(end.costs))}, מס ${ltr(usd(end.taxes))}` : 'לא הוגדרו עמלות או מס');
   }
   let plotTall = 300;
-  // Drawn, and once more when the chart can take a height that ends the screen with the window.
+  // Drawn, and again when the chart can take a height that ends the screen with the window.
   function drawResults() {
     drawAll();
-    const out = $('#growthOut'), tall = innerWidth < 1200 || st.table ? plotTall : fitTo(out?.lastElementChild, plotTall, 230, 480);
-    if (Math.abs(tall - plotTall) > 2) { plotTall = tall; drawAll(); }
+    for (let n = 0; n < 3; n++) {
+      const out = $('#growthOut'), tall = innerWidth < 1200 || st.table ? plotTall : fitTo(out?.lastElementChild, plotTall, 230, 480);
+      if (Math.abs(tall - plotTall) <= 2) return;
+      plotTall = tall; drawAll();
+    }
   }
   function drawAll() {
     const out = $('#growthOut');

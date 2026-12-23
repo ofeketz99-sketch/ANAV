@@ -3,7 +3,8 @@
 
 
 // Chart data layer: typed datasets built from the portfolio, aggregation rules, chart-type rules and drill-down.
-// Pure (no DOM). Money is kept in minor units per currency; a metric never mixes ₪ and $.
+// Pure (no DOM). Money is kept in minor units per currency; a metric never mixes ₪ and $. Measures of different units may stand in
+// one chart, up to four: each unit is drawn on a scale of its own (charts.js).
 export const ChartData=(()=>{
   const UNIT={ILS:{label:'₪',money:true},USD:{label:'$',money:true},pct:{label:'%'},days:{label:'ימים'},count:{label:'מספר'},qty:{label:'יח׳'}};
   const TYPE_LABEL={buy:'קנייה',sell:'מכירה',deposit:'הפקדה',withdrawal:'משיכה',fx:'המרת מט״ח',dividend:'דיבידנד',fee:'עמלה'};
@@ -50,16 +51,19 @@ export const ChartData=(()=>{
       rows:calc.holdings.map(h=>{const i=ins(h.symbol);return {id:h.symbol,symbol:h.symbol,sector:i.sector||'לא מוגדר',kind:KIND[i.kind]||(h.market==='CRYPTO'?'קריפטו':'לא מוגדר'),
         currency:h.currency==='USD'?'דולר':'שקל',market:E.MARKETS[h.market].label,valueIls:h.valueIls,weight:h.weight,
         unrealizedUSD:h.currency==='USD'?h.unrealized:null,unrealizedPct:h.unrealizedPct};})};
+    // The return since the first day, without the money that was put in or taken out: the changes of the days, chained.
+    const chained=rows=>{let t=null;return rows.map(r=>{if(Number.isFinite(r.daily))t=((t===null?1:1+t/100)*(1+r.daily/100)-1)*100;return {...r,twr:t};});};
+    const TWR={label:'תשואה מצטברת מההתחלה',type:'num',unit:'pct',level:true};
     ds.daily={label:'שווי יומי מחושב',key:'daily',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי התיק (₪)',type:'num',unit:'ILS',level:true},
-        daily:{label:'שינוי יומי',type:'num',unit:'pct'},flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'},
+        daily:{label:'שינוי יומי',type:'num',unit:'pct'},twr:TWR,flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'},
         net:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},cash:{label:'מזומן (₪)',type:'num',unit:'ILS',level:true},invested:{label:'מושקע בניירות (₪)',type:'num',unit:'ILS',level:true}},
-      rows:(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,flow:r.flow||null,net:r.net??null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
+      rows:chained(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,twr:r.twr,flow:r.flow||null,net:r.net??null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
     ds.broker={label:'שווי לפי הברוקר',key:'broker',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי החשבון (₪)',type:'num',unit:'ILS',level:true},
         netDeposits:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},profit:{label:'רווח / הפסד (₪)',type:'num',unit:'ILS',level:true},
-        daily:{label:'שינוי מהרישום הקודם',type:'num',unit:'pct'}},
-      rows:calc.performance.rows.map(r=>({id:r.id||r.date,date:r.date,value:r.value,netDeposits:r.netDeposits,profit:r.profit,daily:r.daily}))};
+        daily:{label:'שינוי מהרישום הקודם',type:'num',unit:'pct'},twr:TWR},
+      rows:chained(calc.performance.rows).map(r=>({twr:r.twr,id:r.id||r.date,date:r.date,value:r.value,netDeposits:r.netDeposits,profit:r.profit,daily:r.daily}))};
     return ds;
   }
   // ---------- bucketing ----------
@@ -72,8 +76,8 @@ export const ChartData=(()=>{
     if(g==='quarter')return d.slice(0,4)+'-Q'+(Math.floor((+d.slice(5,7)-1)/3)+1);
     const dt=new Date(d+'T00:00:00Z'),wd=(dt.getUTCDay()+6)%7;dt.setUTCDate(dt.getUTCDate()-wd);return dt.toISOString().slice(0,10);
   }
-  // Colours are told apart up to eight; more groups than that are joined, the smallest ones first.
-  const MAX_GROUPS=8,REST='כל השאר';
+  // Colours are told apart up to eight; more groups than that are joined, the smallest ones first. Several measures share them.
+  const MAX_METRICS=4,MAX_GROUPS=8,REST='כל השאר';
   // ---------- validation and suggestions ----------
   const TYPES={line:'קו',area:'שטח',bar:'עמודות',stacked:'עמודות מוערמות',donut:'טבעת',scatter:'פיזור',heatmap:'מפת חום',kpi:'כרטיס מדד',table:'טבלה מסכמת'};
   function check(cfg,ds){
@@ -84,8 +88,7 @@ export const ChartData=(()=>{
     if(!ms.length)errors.push('צריך לבחור מדד');
     for(const m of ms){if(m.agg!=='count'&&!aggsFor(d.fields[m.field]).includes(m.agg))errors.push('"'+AGGS[m.agg]+'" לא מתאים ל"'+d.fields[m.field].label+'"');}
     const units=[...new Set(ms.map(m=>m.agg==='count'?'count':d.fields[m.field].unit))];
-    if(units.length>2)errors.push('אפשר לשלב לכל היותר שתי יחידות מידה (ציר ימני ושמאלי)');
-    if(units.includes('ILS')&&units.includes('USD'))errors.push('אין לערבב שקלים ודולרים באותו גרף');
+    if(ms.length>MAX_METRICS)errors.push('אפשר להציג עד '+MAX_METRICS+' מדדים בגרף אחד');
     const types=[];
     const allow=(t,ok,reason)=>{if(ok)types.push(t);else why[t]=reason;};
     allow('line',(xf?.type==='date'||!!xf?.order)&&ms.length>=1,'קו מתאים לציר זמן');
@@ -150,7 +153,8 @@ export const ChartData=(()=>{
       const size=Object.fromEntries(groups.map(g=>[g,0]));
       for(const r of rows)size[groupOf(r)]+=ms[0].agg==='count'?1:Math.abs(r[ms[0].field]||0);
       groups.sort((a,b)=>size[b]-size[a]);
-      if(groups.length>MAX_GROUPS&&cfg.type!=='heatmap'&&cfg.type!=='table'){joined=new Set(groups.slice(MAX_GROUPS-1));groups=[...groups.slice(0,MAX_GROUPS-1),REST];}
+      const most=Math.max(2,Math.floor(MAX_GROUPS/ms.length));
+      if(groups.length>most&&cfg.type!=='heatmap'&&cfg.type!=='table'){joined=new Set(groups.slice(most-1));groups=[...groups.slice(0,most-1),REST];}
     }
     const xs=xf.order?(rows.length?xf.order.slice():[]):[...new Set(rows.map(keyOf))].filter(x=>x!==null);
     if(xf.type!=='date'&&!xf.order&&ms.length){const tot=x=>agg(ms[0].agg==='count'?'count':'sum',rows.filter(r=>keyOf(r)===x).map(r=>ms[0].agg==='count'?1:r[ms[0].field]))||0;xs.sort((a,b)=>tot(b)-tot(a));}
@@ -176,5 +180,5 @@ export const ChartData=(()=>{
     }
     return {refs,plain:!!ms[0].f.plain,ordered:!!xf.order,kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
   }
-  return {build,check,suggest,compute,aggsFor,bucket,UNIT,AGGS,TYPES,GRAINS};
+  return {build,check,suggest,compute,aggsFor,bucket,MAX_METRICS,UNIT,AGGS,TYPES,GRAINS};
 })();

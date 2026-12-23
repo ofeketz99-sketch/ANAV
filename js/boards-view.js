@@ -20,7 +20,7 @@ export function defaultBoard() {
     w('שווי האחזקות', { dataset: 'holdings', metrics: [{ field: 'valueIls', agg: 'sum' }], type: 'kpi' }, 's'),
     w('נטו בעסקאות סגורות', { dataset: 'trades', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'kpi' }, 's'),
     w('תשואה ממוצעת לעסקה', { dataset: 'trades', metrics: [{ field: 'returnPct', agg: 'avg' }], filters: closed, type: 'kpi' }, 's'),
-    w('שווי התיק לאורך זמן', { dataset: 'daily', x: 'date', grain: 'week', metrics: [{ field: 'value', agg: 'last' }], type: 'area' }, 'l'),
+    w('שווי התיק מול הפקדות', { dataset: 'daily', x: 'date', grain: 'week', metrics: ['value', 'net', 'invested', 'cash'].map(field => ({ field, agg: 'last' })), type: 'line' }, 'l'),
     w('רווח נטו לפי חודש', { dataset: 'trades', x: 'endDate', grain: 'month', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'bar' }),
     w('חלוקת התיק לפי סקטור', { dataset: 'holdings', x: 'sector', metrics: [{ field: 'valueIls', agg: 'sum' }], type: 'donut' }),
     w('הפקדות ומשיכות לפי חודש', { dataset: 'actions', x: 'date', grain: 'month', metrics: [{ field: 'depositsILS', agg: 'sum' }], type: 'bar' }),
@@ -55,9 +55,15 @@ export function packBoard(sizes, perRow = 2) {
   }
   return out;
 }
+const NTH = ['', 'מדד שני', 'מדד שלישי', 'מדד רביעי'];
 /** The name of a chart that was given none. */
 export function autoTitle(cfg, D) {
-  const d = D[cfg.dataset], m = cfg.metrics[0], what = m.agg === 'count' ? 'מספר ' + d.label : C.AGGS[m.agg] === d.fields[m.field].label ? C.AGGS[m.agg] : `${C.AGGS[m.agg]} ${d.fields[m.field].label}`;
+  const d = D[cfg.dataset], m = cfg.metrics[0];
+  if (cfg.metrics.length > 1) {
+    const names = [...new Set(cfg.metrics.map(x => (x.agg === 'count' ? 'מספר ' + d.label : d.fields[x.field].label)))];
+    return (names.length < 3 ? names.join(' מול ') : `${names[0]} ועוד ${names.length - 1} מדדים`) + (cfg.x ? ' לפי ' + d.fields[cfg.x].label : '');
+  }
+  const what = m.agg === 'count' ? 'מספר ' + d.label : C.AGGS[m.agg] === d.fields[m.field].label ? C.AGGS[m.agg] : `${C.AGGS[m.agg]} ${d.fields[m.field].label}`;
   return what + (cfg.x ? ' לפי ' + d.fields[cfg.x].label : '');
 }
 
@@ -143,8 +149,8 @@ export function createBoards(ctx) {
       const focus = document.activeElement?.dataset?.ch, at = document.activeElement?.dataset?.i;
       body.innerHTML = `<div class="builder-form"><div class="fields">
           <label class="is-wide">נתונים<select data-ch="dataset">${Object.entries(D).map(([k, v]) => opt(k, `${v.label} (${v.rows.length})`, draft.dataset)).join('')}</select></label>
-          ${draft.metrics.map((m, i) => `<div class="metric is-wide"><label>${i ? 'מדד שני' : 'מה למדוד'}<select data-ch="field" data-i="${i}">${opt('__count', 'מספר רשומות', m.agg === 'count' ? '__count' : m.field)}${nums(d).map(([k, f]) => opt(k, f.label, m.agg === 'count' ? '' : m.field)).join('')}</select></label>${m.agg === 'count' ? '' : `<label>חישוב<select data-ch="agg" data-i="${i}">${C.aggsFor(d.fields[m.field]).map(a => opt(a, C.AGGS[a], m.agg)).join('')}</select></label>`}${i ? `<button type="button" class="icon-btn" data-ch="less" aria-label="הסרת המדד השני">${icon('x')}</button>` : ''}</div>`).join('')}
-          ${draft.metrics.length < 2 ? '<button type="button" class="btn-ghost is-wide" data-ch="more">+ מדד שני</button>' : ''}
+          ${draft.metrics.map((m, i) => `<div class="metric is-wide"><label>${i ? NTH[i] : 'מה למדוד'}<select data-ch="field" data-i="${i}">${opt('__count', 'מספר רשומות', m.agg === 'count' ? '__count' : m.field)}${nums(d).map(([k, f]) => opt(k, f.label, m.agg === 'count' ? '' : m.field)).join('')}</select></label>${m.agg === 'count' ? '' : `<label>חישוב<select data-ch="agg" data-i="${i}">${C.aggsFor(d.fields[m.field]).map(a => opt(a, C.AGGS[a], m.agg)).join('')}</select></label>`}${draft.metrics.length > 1 ? `<button type="button" class="icon-btn" data-ch="less" data-i="${i}" title="הסרת המדד" aria-label="הסרת המדד ${i + 1}">${icon('x')}</button>` : ''}</div>`).join('')}
+          ${draft.metrics.length < C.MAX_METRICS ? `<button type="button" class="btn-ghost is-wide" data-ch="more">+ מדד נוסף (${draft.metrics.length} מתוך ${C.MAX_METRICS})</button>` : ''}
           <label>לפי<select data-ch="x">${opt('', 'בלי ציר (מספר אחד, או פיזור של שני מדדים)', draft.x)}${Object.entries(d.fields).filter(([, f]) => f.type !== 'num').map(([k, f]) => opt(k, f.label, draft.x)).join('')}</select></label>
           ${xf?.type === 'date' ? `<label>כל<select data-ch="grain">${Object.entries(C.GRAINS).filter(([k]) => !xf.grain || !['day', 'week'].includes(k)).map(([k, l]) => opt(k, l, draft.grain)).join('')}</select></label>` : ''}
           <label>פיצול לקבוצות<select data-ch="group">${opt('', 'ללא', draft.group)}${cats(d).filter(([k]) => k !== draft.x).map(([k, f]) => opt(k, f.label, draft.group)).join('')}</select></label>
@@ -157,7 +163,7 @@ export function createBoards(ctx) {
         <div class="builder-view"><h3>${esc(draft.title || (chk.errors.length ? 'תצוגה מקדימה' : autoTitle(draft, D)))}</h3><div class="preview"></div><p class="note" role="alert">${esc(chk.errors[0] || '')}</p><div class="form-actions"><button type="button" class="btn-primary" data-ch="done"${chk.errors.length ? ' disabled' : ''}>${w ? 'שמירת הגרף' : 'הוספה ללוח'}</button></div></div>`;
       const box = body.querySelector('.preview');
       box.innerHTML = drawResult(C.compute(draft, D, range(now(all()))), draft, box.clientWidth, innerWidth > 760 ? 380 : undefined);
-      if (focus) body.querySelector(`[data-ch="${focus}"]${at !== undefined ? `[data-i="${at}"]` : ''}`)?.focus();
+      if (focus) body.querySelector(`[data-ch="${focus}"]${at !== undefined ? `[data-i="${at}"]` : ''}`)?.focus({ preventScroll: true });
     }
     const metricOf = f => ({ field: f[0], agg: C.aggsFor(f[1])[0] });
     body.addEventListener('change', e => {
@@ -178,8 +184,12 @@ export function createBoards(ctx) {
       if (!b) return;
       if (b.dataset.type) { draft.type = b.dataset.type; drawBuilder(); return; }
       const k = b.dataset.ch;
-      if (k === 'more') { const list = nums(D[draft.dataset]), next = list.find(([n]) => n !== draft.metrics[0].field) || list[0]; draft.metrics.push(metricOf(next)); drawBuilder(); }
-      if (k === 'less') { draft.metrics.pop(); drawBuilder(); }
+      if (k === 'more') {
+        // The next one that is not in the chart yet, and of the same unit when there is one: those share a scale.
+        const list = nums(D[draft.dataset]), left = list.filter(([n]) => !draft.metrics.some(m => m.field === n)), unit = D[draft.dataset].fields[draft.metrics[0].field]?.unit;
+        draft.metrics.push(metricOf(left.find(([, f]) => f.unit === unit) || left[0] || list[0])); drawBuilder();
+      }
+      if (k === 'less') { draft.metrics.splice(Number(b.dataset.i), 1); drawBuilder(); }
       if (k === 'done') {
         const { size, ...cfg } = draft;
         cfg.title = (cfg.title || '').trim() || autoTitle(cfg, D);
@@ -215,9 +225,9 @@ export function createBoards(ctx) {
   }
   // A picture of the chart, twice its size so it stays sharp.
   function savePicture(w) {
-    const el = root.querySelector(`[data-w="${CSS.escape(w.id)}"] svg.ch-svg`);
+    const els = [...root.querySelectorAll(`[data-w="${CSS.escape(w.id)}"] svg.ch-svg`)], el = els[0];
     if (!el) { ask('לגרף הזה אין תמונה להורדה: הוא מספר או טבלה.', { yes: 'הבנתי', no: '' }); return; }
-    const stamp = new Date().toISOString().slice(0, 10), lines = [...el.parentElement.querySelectorAll('.is-refs li')].map(x => x.textContent), pic = exportSvg(el, [w.cfg.title || '', ...lines].join(' · '), stamp), url = URL.createObjectURL(new Blob([pic.text], { type: 'image/svg+xml' })), img = new Image();
+    const stamp = new Date().toISOString().slice(0, 10), lines = [...el.parentElement.querySelectorAll('.is-refs li')].map(x => x.textContent), pic = exportSvg(els, [w.cfg.title || '', ...lines].join(' · '), stamp), url = URL.createObjectURL(new Blob([pic.text], { type: 'image/svg+xml' })), img = new Image();
     img.onload = () => {
       const c = document.createElement('canvas'), x = c.getContext('2d');
       c.width = pic.width * 2; c.height = pic.height * 2;

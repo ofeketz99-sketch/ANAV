@@ -80,6 +80,7 @@
                 <button type="button" id="positionSave" class="icon-btn sq" title="שמירת הפוזיציה" aria-label="שמירת הפוזיציה"><i data-icon="bookmark"></i></button>
               </span>
               <button type="button" id="linksOpen" class="icon-btn sq" title="חיבור למסכים אחרים" aria-label="חיבור למסכים אחרים" aria-controls="linksBox" aria-expanded="false" hidden><i data-icon="link"></i><b class="sq-count" id="linksBadge"></b></button>
+              <button type="button" id="unlockBtn" class="icon-btn sq" title="שחרור כל הנעילות" aria-label="שחרור כל הנעילות" hidden><i data-icon="lock-open"></i><b class="sq-count" id="unlockCount"></b></button>
               <button type="button" id="resetBtn" class="icon-btn sq" title="איפוס לברירות המחדל" aria-label="איפוס לברירות המחדל"><i data-icon="rotate-ccw"></i></button>
             </div>
           </div>
@@ -93,7 +94,6 @@
           </div>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
-            <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
             <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
@@ -234,8 +234,7 @@
               <input type="search" id="budAllSearch" placeholder="חיפוש בית עסק או קטגוריה" aria-label="חיפוש" />
               <button type="button" class="btn-primary" id="budAllQuick" hidden></button>
             </div>
-            <div class="note" id="budAllTotal"></div>
-            <div class="import-actions" id="budAllBulk" data-fold hidden></div>
+            <div class="bulk-row"><div class="note" id="budAllTotal"></div><div class="import-actions" id="budAllBulk" hidden></div></div>
             <div class="card table-wrap" data-fill>
               <table class="table">
                 <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th></th></tr></thead>
@@ -317,7 +316,6 @@
           <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים וגרפים</button>
           <button type="button" role="tab" data-desk data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
         </nav>
-        <div class="seg part-switch" id="perfParts" role="group" aria-label="מה להציג" hidden><button type="button" data-port-part="performance" aria-pressed="true">שווי ותשואה</button><button type="button" data-port-part="boards" aria-pressed="false">הגרפים שלי</button></div>
 
         <div class="port-panel" data-port-panel="log">
           <section class="kpis" id="logKpis" aria-label="סיכום העסקאות"></section>
@@ -361,28 +359,11 @@
         </div>
 
         <div class="port-panel" data-port-panel="performance" hidden>
-          <div class="seg perf-source" role="group" aria-label="מאיפה השווי"><button type="button" data-perf-source="broker" aria-pressed="true">לפי הברוקר</button><button type="button" data-perf-source="computed" aria-pressed="false">מחושב מהיומן</button></div>
-          <div class="port-stack" id="perfComputed" hidden></div>
-          <section class="card" id="perfBroker">
-            <h2>שווי החשבון לפי תאריך</h2>
-            <p class="sub">שווי החשבון בשקלים בתאריך נתון, מהדוח של הברוקר. התשואה היומית מנטרלת הפקדות ומשיכות באותו יום.</p>
-            <div class="snap-add">
-              <input id="snapDate" type="date" aria-label="תאריך השווי" />
-              <input id="snapValue" type="number" min="0" step="any" inputmode="decimal" placeholder="שווי (₪)" aria-label="שווי החשבון (₪)" />
-              <button type="button" id="snapAdd" class="btn-ghost">הוסף שווי</button>
-            </div>
-            <p class="note" id="snapError" role="alert"></p>
-            <p class="note live-line" id="perfSummary"></p>
-            <div id="perfChart" hidden></div>
-            <div class="table-wrap" data-fill><table class="table"><thead><tr><th>תאריך</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>הפקדות נטו (<span data-shown-sign>₪</span>)</th><th>רווח (<span data-shown-sign>₪</span>)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
-          </section>
+          <div class="port-stack" id="boardsBody"></div>
         </div>
 
         <div class="port-panel" data-port-panel="analysis" hidden>
           <div class="port-stack" id="analysisBody"></div>
-        </div>
-        <div class="port-panel" data-port-panel="boards" hidden>
-          <div class="port-stack" id="boardsBody"></div>
         </div>
 
       </section>

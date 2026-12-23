@@ -1,7 +1,6 @@
 // The investments area, in the old site's six screens (ANAV-OLD 98-investments.js): log, holdings, performance, cash,
 // trade analysis and boards. The entry form is a dialog, opened from the log and cash screens, as in the old site.
 // All numbers come from the engine (portfolio-engine.js). This file only reads the form, shows results and saves.
-import { fitTo } from './fill.js';
 import { ask, tell } from './ask.js';
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
@@ -18,7 +17,6 @@ import { dayChange } from './position-live.js';
 import { createHistory } from './history.js';
 import { createAnalysis } from './analysis-view.js';
 import { createBoards } from './boards-view.js';
-import { valueCard } from './value-chart.js';
 import { styleOptions, chosenStyle } from './trade-style.js';
 import { icon } from './icons.js';
 import { PeriodFilter } from './period.js';
@@ -38,13 +36,12 @@ const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה
 export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
 /** Screens that became a part of another one: their addresses still open that part. */
 export const PORT_PART = { cash: 'log', boards: 'performance' };
-const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות', boards: 'ביצועים וגרפים' };
+const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות' };
 const VIEW_SUB = {
   log: 'תיעוד קניה ומכירה כעסקה | תיעוד אחזקות | תנועת מזומן',
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
-  performance: 'שווי החשבון לפי תאריך, והתשואה בלי הפקדות ומשיכות.',
+  performance: '',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
-  boards: '',
 };
 // A summary card, as in the old site: a label, the value, and a short line under it.
 const kpi = (label, value, note = '') => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`;
@@ -83,10 +80,10 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   const computeNow = () => E.compute(portfolio(), marketOf(), {});
   let view = 'log';
   let logMode = 'trades';
-  // The user's own choices on these screens: the period of each, where the performance comes from, and the days after a sale.
+  // The user's own choices on these screens: the period of each, and the days after a sale.
   const ui = () => getStore().investUi || {};
   const setUi = patch => { setStore({ ...getStore(), investUi: { ...ui(), ...patch } }); persist(); };
-  const period = v => PeriodFilter.parse(v === 'boards' ? boards.range() : ui().periods?.[v], E.todayIso());
+  const period = v => PeriodFilter.parse(v === 'performance' ? boards.range() : ui().periods?.[v], E.todayIso());
   const history = createHistory({ state: portfolio, trades: () => computeNow().trades, days: () => ui().customDays || 63, changed: historyCame });
   const analysis = createAnalysis({ portfolio, compute: computeNow, ui, setUi, period, history, money: m => total(m), setStyle, setPortfolio: next => { save({ ...raw(), ...next }); render(); } });
   const boards = createBoards({
@@ -103,18 +100,18 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
   // Prices of the past arrive one paper at a time; the open screen follows without losing what is typed.
   let drawSoon = 0;
-  function historyCame() { clearTimeout(drawSoon); drawSoon = setTimeout(() => { onHistory(); if (!typing() && ['analysis', 'performance', 'boards'].includes(view) && !$('portfolioView').hidden) render(); analysis.redraw(); }, history.status.running ? 350 : 0); }
+  function historyCame() { clearTimeout(drawSoon); drawSoon = setTimeout(() => { onHistory(); if (!typing() && ['analysis', 'performance'].includes(view) && !$('portfolioView').hidden) render(); analysis.redraw(); }, history.status.running ? 350 : 0); }
   function setView(next) {
     if (!PORT_VIEWS.includes(next)) next = 'log';
     if (next === 'cash') { logMode = 'cash'; next = 'log'; }
-    view = next;
+    view = PORT_PART[next] || next;
     render();
-    if (['analysis', 'performance', 'boards'].includes(view)) history.load();
+    if (['analysis', 'performance'].includes(view)) history.load();
   }
   // The period of the open screen: all, the last days, a year, a few years, or two dates.
-  const PERIODIC = ['log', 'performance', 'analysis', 'boards'];
+  const PERIODIC = ['log', 'performance', 'analysis'];
   function setPeriod(key) {
-    if (view === 'boards') { boards.setRange(key); renderPeriod(); return; }
+    if (view === 'performance') { boards.setRange(key); renderPeriod(); return; }
     setUi({ periods: { ...ui().periods, [view]: key } });
     render();
   }
@@ -267,55 +264,6 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const { USDILS: gone, ...others } = raw().market?.fx || {};
     save({ ...raw(), fx, ...(raw().market ? { market: { ...raw().market, fx: others } } : {}) });
     render();
-  }
-
-  // Saves a whole portfolio record: normalized, with the manual prices and rate kept alongside.
-  function persistRaw(next) {
-    const state = E.normalize(next);
-    save({ ...next, ...state });
-  }
-
-  function addSnapshot() {
-    const date = $('snapDate').value, value = Number($('snapValue').value);
-    if (!E.isDate(date)) { $('snapError').textContent = 'צריך תאריך.'; return; }
-    if (date > E.todayIso()) { $('snapError').textContent = 'תאריך עתידי.'; return; }
-    if (!(value > 0)) { $('snapError').textContent = 'שווי חיובי בשקלים.'; return; }
-    persistRaw({ ...raw(), snapshots: [...(raw().snapshots || []), { id: E.uid('s'), date, value, currency: 'ILS' }] });
-    $('snapError').textContent = '';
-    $('snapValue').value = '';
-    render();
-  }
-
-  function deleteSnapshot(id) {
-    persistRaw({ ...raw(), snapshots: (raw().snapshots || []).filter(s => s.id !== id) });
-    render();
-  }
-
-  function renderPerformance(r) {
-    const source = ui().perfSource || (r.performance.rows.length ? 'broker' : 'computed');
-    document.querySelectorAll('[data-perf-source]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.perfSource === source)));
-    $('perfBroker').hidden = source !== 'broker';
-    $('perfComputed').hidden = source !== 'computed';
-    if (source === 'computed') { analysis.renderComputed($('perfComputed')); return; }
-    const per = period('performance'), cut = PeriodFilter.broker(r.performance.rows, per), p = per.all ? r.performance : { rows: cut.rows, twr: cut.twr };
-    const money = total;
-    $('perfSummary').textContent = p.rows.length
-      ? `תשואה בתקופה, בלי הפקדות ומשיכות: ${pct(p.twr)} · ${p.rows.length} רישומים`
-      : per.all ? 'אין עדיין רישומי שווי.' : 'אין רישומי שווי בתקופה הזו.';
-    const plot = $('perfChart');
-    plot.hidden = p.rows.length < 2;
-    if (!plot.hidden) {
-      // The broker's record has no cash of its own: it is taken from the days computed from the log.
-      const days = history.daily().rows.filter(x => x.cash !== null), cashOn = d => { const x = days.findLast(y => y.date <= d); return x && Date.parse(d) - Date.parse(x.date) <= 7 * 864e5 ? x.cash : null; };
-      const put = height => valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height });
-      // The table stands beside the chart in a wide window, so there the chart goes down to the window's end; otherwise it leaves room for it.
-      if (innerWidth >= 1500) { put(300); put(fitTo(plot, 300, 260, 700) - 22); } else put(innerWidth > 1050 ? Math.max(190, Math.min(440, innerHeight - 586)) : 260);
-    }
-    $('perfBody').innerHTML = p.rows.slice().reverse().map(row => `<tr>
-      <td>${row.date}</td><td class="num">${money(row.value)}</td><td class="num">${money(row.netDeposits)}</td>
-      <td class="num">${money(row.profit)}</td><td class="num">${pct(row.daily)}</td>
-      <td><button type="button" class="subtle" data-snap-delete="${row.id}">מחק</button></td></tr>`).join('')
-      || '<tr><td colspan="6">אין נקודות.</td></tr>';
   }
 
   function renderRisk(r) {
@@ -506,8 +454,6 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const r = computeNow();
     document.querySelectorAll('[data-shown-sign]').forEach(el => { el.textContent = signOf(shownIn()); });
     document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === (PORT_PART[view] || view))));
-    $('perfParts').hidden = view !== 'performance' && view !== 'boards';
-    $('perfParts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.portPart === view)));
     document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
     $('portfolioTitle').textContent = VIEW_TITLE[view];
     $('portfolioSub').textContent = VIEW_SUB[view];
@@ -528,9 +474,8 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       renderHoldings(r);
       renderLive();
       renderRisk(r);
-    } else if (view === 'performance') renderPerformance(r);
+    } else if (view === 'performance') boards.render();
     else if (view === 'analysis') analysis.renderAnalysis();
-    else if (view === 'boards') boards.render();
   }
 
 
@@ -663,18 +608,14 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('refreshPrices').addEventListener('click', () => refreshPrices(true));
     // Opening the screen refreshes what is stale (the layer decides by age, so this is cheap when nothing is due).
     refreshPrices(false);
-    $('snapAdd').addEventListener('click', addSnapshot);
-    $('perfBody').addEventListener('click', e => { const b = e.target.closest('[data-snap-delete]'); if (b) deleteSnapshot(b.dataset.snapDelete); });
     for (const id of ['ledgerBody', 'cashBody']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
     $('portTabs').addEventListener('click', e => { const b = e.target.closest('[data-port-tab]'); if (b) onTab(b.dataset.portTab); });
-    $('perfParts').addEventListener('click', e => { const b = e.target.closest('[data-port-part]'); if (b) onTab(b.dataset.portPart); });
     $('logAnalysis').addEventListener('click', () => onTab('analysis'));
     analysis.bind($('portfolioView'));
     $('periodPick').addEventListener('change', e => (e.target.value === 'dates' ? askDates() : setPeriod(e.target.value)));
     $('fillRates').addEventListener('click', async () => { const text = await analysis.fillRates(); if (text) tell(text); });
     $('portfolioView').addEventListener('click', e => {
-      const src = e.target.closest('[data-perf-source]'), one = e.target.closest('[data-open-trade]');
-      if (src) { setUi({ perfSource: src.dataset.perfSource }); render(); return; }
+      const one = e.target.closest('[data-open-trade]');
       if (one) { analysis.openTrade(one.dataset.openTrade); return; }
       const m = e.target.closest('[data-log-mode]');
       if (m) { logMode = m.dataset.logMode; render(); return; }

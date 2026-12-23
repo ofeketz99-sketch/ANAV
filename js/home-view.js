@@ -30,7 +30,7 @@ export function createHome(ctx) {
 
   function collect() {
     const today = E.todayIso(), pf = portfolio.portfolio(), calc = portfolio.compute(), has = pf.transactions.length > 0 || pf.snapshots.length > 0, key = H.PERIODS[ctx.ui().period] ? ctx.ui().period : 'year';
-    const source = portfolio.ui().perfSource || (calc.performance.rows.length ? 'broker' : 'computed'), p = H.period(key, today);
+    const source = H.sourceOf(calc.performance.rows, portfolio.history.daily().rows), p = H.period(key, today);
     const inv = has ? H.invest({ calc, daily: source === 'broker' ? { rows: [] } : portfolio.history.daily(), source, key, today }) : null;
     const start = p.all ? '' : H.dayBefore(p.from), before = has && start ? E.compute(PeriodFilter.upTo(pf, start), PeriodFilter.marketAt(pf, portfolio.history.bars, start, E), {}) : null;
     const state = budget.state(), market = portfolio.market();

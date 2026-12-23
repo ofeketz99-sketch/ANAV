@@ -15,7 +15,7 @@ export function convert(v, from, to, rates) {
 const ALL = Object.keys(CURRENCIES);
 export const SHEET_MONEY = {
   mortgage: ALL, savings: ALL, index: ALL, loan: ALL, budget: ALL, position: ['ILS', 'USD'], growth: ['USD', 'ILS', 'EUR', 'GBP'],
-  holdings: ['ILS', 'USD'], performance: ['ILS', 'USD'], budgets: ALL,
+  holdings: ['ILS', 'USD'], budgets: ALL,
 };
 export function currencyOf(settings, sheet) {
   const list = SHEET_MONEY[sheet] || ['ILS'], chosen = settings?.currency?.[sheet];

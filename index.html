@@ -189,15 +189,15 @@
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
         </section>
 
-        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p><button type="button" class="btn-primary" id="budFirst">ייבוא דפי חיוב</button></div>
+        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p><button type="button" class="btn-primary" id="budFirst">ייבוא דפי חיוב</button><p class="sub lite-only">את דפי החיוב מייבאים במחשב, ומעבירים לכאן בגיבוי.</p><button type="button" class="btn-primary lite-only" id="budFromBackup">שחזור מגיבוי</button></div>
 
         <div id="budMain" hidden>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
             <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
-            <button type="button" role="tab" data-tab="fixed" aria-selected="false">התחייבויות</button>
-            <button type="button" role="tab" data-tab="months" aria-selected="false">מגמות</button>
-            <button type="button" role="tab" data-tab="labels" aria-selected="false">כרטיסים וקטגוריות</button>
+            <button type="button" role="tab" data-desk data-tab="fixed" aria-selected="false">התחייבויות</button>
+            <button type="button" role="tab" data-desk data-tab="months" aria-selected="false">מגמות</button>
+            <button type="button" role="tab" data-desk data-tab="labels" aria-selected="false">כרטיסים וקטגוריות</button>
           </nav>
           <div class="seg part-switch" id="budTrendParts" role="group" aria-label="מה להציג" hidden><button type="button" data-bud-part="months" aria-pressed="true">סיכום</button><button type="button" data-bud-part="charts" aria-pressed="false">הגרפים שלי</button></div>
 
@@ -307,9 +307,9 @@
         </div>
         <nav class="area-tabs" id="portTabs" role="tablist" aria-label="תצוגות ההשקעות">
           <button type="button" role="tab" data-port-tab="log" aria-selected="true">יומן פעולות</button>
-          <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">מה יש לי עכשיו</button>
+          <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">תמונת מצב נוכחית</button>
           <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים וגרפים</button>
-          <button type="button" role="tab" data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
+          <button type="button" role="tab" data-desk data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
         </nav>
         <div class="seg part-switch" id="perfParts" role="group" aria-label="מה להציג" hidden><button type="button" data-port-part="performance" aria-pressed="true">שווי ותשואה</button><button type="button" data-port-part="boards" aria-pressed="false">הגרפים שלי</button></div>
 
@@ -405,7 +405,7 @@
             <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>יומן פעולות</a></li>
             <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>תמונת מצב נוכחית</a></li>
             <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים וגרפים</a></li>
-            <li><a class="tree-item" href="#portfolio/analysis" data-view="portfolio" data-sub="analysis"><i class="ico" data-icon="arrow-up-down"></i>ניתוח עסקאות</a></li>
+            <li data-desk><a class="tree-item" href="#portfolio/analysis" data-view="portfolio" data-sub="analysis"><i class="ico" data-icon="arrow-up-down"></i>ניתוח עסקאות</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
@@ -413,18 +413,19 @@
           <ul data-area="budgets">
             <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
             <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
-            <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>התחייבויות</a></li>
-            <li><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="trending-up"></i>מגמות</a></li>
-            <li><a class="tree-item" href="#budgets/labels" data-view="budgets" data-sub="labels"><i class="ico" data-icon="sliders-horizontal"></i>כרטיסים וקטגוריות</a></li>
+            <li data-desk><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>התחייבויות</a></li>
+            <li data-desk><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="trending-up"></i>מגמות</a></li>
+            <li data-desk><a class="tree-item" href="#budgets/labels" data-view="budgets" data-sub="labels"><i class="ico" data-icon="sliders-horizontal"></i>כרטיסים וקטגוריות</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
           <summary><span>תוכן</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
-            <li><a class="tree-item" href="#quiz" data-view="quiz"><i class="ico" data-icon="check"></i>הציון הפיננסי המנטלי</a></li>
+            <li data-desk><a class="tree-item" href="#quiz" data-view="quiz"><i class="ico" data-icon="check"></i>הציון הפיננסי המנטלי</a></li>
             <li><a class="tree-item" href="#training" data-view="training"><i class="ico" data-icon="candles"></i>אימון מסחר</a></li>
           </ul>
         </details>
+        <button type="button" class="tree-item tree-full" id="liteToggle" hidden><i class="ico" data-icon="sliders-horizontal"></i><span>כל הכלים</span></button>
       </nav>
     </aside>
   </div>

@@ -33,8 +33,8 @@ function createSpine(list) {
   const stop = () => { running.forEach(a => a.cancel()); running = []; };
   const dash = ([a, b], total) => ({ strokeDasharray: `${(b - a) * total} ${total * 2}`, strokeDashoffset: -a * total });
   const rest = () => marks.forEach((m, i) => {
-    m.setAttribute('d', active < 0 || !ys.length ? '' : `M${start(active)}${out(active)}`);
-    if (active >= 0 && ys.length) Object.assign(m.style, dash([1 - LAYERS[i], 1], m.getTotalLength()));
+    m.setAttribute('d', active < 0 || ys[active] == null ? '' : `M${start(active)}${out(active)}`);
+    if (active >= 0 && ys[active] != null) Object.assign(m.style, dash([1 - LAYERS[i], 1], m.getTotalLength()));
   });
 
   function layout() {
@@ -42,9 +42,9 @@ function createSpine(list) {
     if (!height) return;
     svg.setAttribute('height', height);
     svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
-    ys = items.map(li => li.offsetTop + li.offsetHeight / 2);
-    trunk.setAttribute('d', `M${X} -4L${start(ys.length - 1)}`);
-    branches.forEach((b, i) => b.setAttribute('d', `M${start(i)}${out(i)}`));
+    ys = items.map(li => (li.offsetHeight ? li.offsetTop + li.offsetHeight / 2 : null)); // null: not shown on a phone (lite.js)
+    trunk.setAttribute('d', `M${X} -4L${start(ys.findLastIndex(y => y !== null))}`);
+    branches.forEach((b, i) => b.setAttribute('d', ys[i] === null ? '' : `M${start(i)}${out(i)}`));
     stop();
     rest();
   }
@@ -71,6 +71,7 @@ function createSpine(list) {
       const was = active;
       active = i;
       stop();
+      if ([was, i].some(k => k >= 0 && ys[k] === null)) { layout(); return; }
       if (!ys.length || motionOff() || !list.checkVisibility()) { rest(); return; }
       const size = 34; // about the length of a branch
       if (was >= 0 && i >= 0) {

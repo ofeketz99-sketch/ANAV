@@ -692,6 +692,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pos-frac:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 /* The unit of a value is a square at the end of its row. Where the value can be set in other ways, it is a button to the next one. */
 .unit-btn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; flex: none; width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; pointer-events: auto; cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.unit-btn { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.unit-menu { width: max-content; min-width: 190px; padding: 5px; }
+.unit-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 13.5px; text-align: start; }
+.unit-menu b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 13px; }
+.unit-menu > button:is(:hover, :focus-visible) { outline: none; background: var(--hover); }
+.unit-menu > [aria-checked="true"] { color: var(--accent); font-weight: 700; } .unit-menu > [aria-checked="true"] b { border-color: var(--accent); background: var(--accent-soft); }
 .unit-btn svg { width: 10px; height: 12px; margin-inline-end: -2px; color: var(--ink-3); }
 .unit-btn:not(.is-fixed):hover { border-color: var(--line-strong); background: var(--hover); color: var(--ink); }
 .unit-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
@@ -711,14 +717,14 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pos-reason[data-limit="fees"] { color: var(--loss); font-weight: 600; }
 /* As on a trading chart: each area is strongest at its own line and fades towards the entry. The stop and the target can be
    dragged, by the line or by the name on it. */
-.pos-chart { position: relative; height: 340px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: linear-gradient(var(--surface), var(--bg-canvas)); --axis: 92px; --x: 0px; -webkit-user-select: none; user-select: none; }
-.pos-chart.has-past { --x: 46%; }
+.pos-chart { position: relative; height: 340px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: linear-gradient(var(--surface), var(--bg-canvas)); --axis: 76px; --zone: 160px; --x: 0px; -webkit-user-select: none; user-select: none; }
+.pos-chart.has-past { --x: calc(100% - var(--axis) - var(--zone)); }
 .pos-chart::after { content: ''; position: absolute; inset: 0 var(--axis) 0 auto; border-right: 1px solid var(--line); }
 .pos-chart .is-target { --c: var(--gain); --f: var(--gain-fill); } .pos-chart .is-entry { --c: var(--ink-2); } .pos-chart .is-stop { --c: var(--loss); --f: var(--loss-fill); }
 .pos-chart i { font-style: normal; }
 .pos-grid { position: absolute; left: 0; right: var(--axis); height: 0; }
-.pos-grid b { position: absolute; left: calc(100% + 12px); top: -9px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; line-height: 18px; font-variant-numeric: tabular-nums; }
-.chart .pos-past { position: absolute; left: 6px; top: 0; width: calc(var(--x) - 14px); height: 100%; min-height: 0; overflow: hidden; }
+.pos-grid b { position: absolute; left: calc(100% + 10px); top: -9px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; line-height: 18px; font-variant-numeric: tabular-nums; }
+.chart .pos-past { position: absolute; left: 3px; top: 0; width: calc(var(--x) - 11px); height: 100%; min-height: 0; overflow: hidden; }
 .pos-past path { vector-effect: non-scaling-stroke; } .pos-past .is-up { --c: var(--gain-fill); } .pos-past .is-down { --c: var(--loss-fill); }
 .pos-zone { position: absolute; left: var(--x); right: var(--axis); background: linear-gradient(var(--to, 0deg), color-mix(in srgb, var(--f) 8%, transparent), color-mix(in srgb, var(--f) 26%, transparent)); }
 .pos-zone.is-stop { --to: 180deg; }
@@ -726,15 +732,14 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .pos-line::before { content: ''; position: absolute; inset: 12px var(--axis) 12px 0; background: var(--c); }
 .pos-line.is-entry::before { inset-block: 12.5px; }
 .has-past .pos-line::after { content: ''; position: absolute; left: -4px; top: 8.5px; width: 9px; height: 9px; box-sizing: border-box; border: 2px solid var(--c); border-radius: 50%; background: var(--surface); }
-.pos-line > b { position: absolute; left: 14px; top: calc(2px + var(--off, 0px)); display: flex; align-items: center; gap: 6px; height: 22px; padding-inline: 9px; border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); border-radius: 11px; background: var(--surface); color: var(--c); font-size: 12.5px; line-height: 1; transition: background-color .12s ease, box-shadow .12s ease; }
+.pos-line > b { position: absolute; left: 10px; top: calc(2px + var(--off, 0px)); display: flex; align-items: center; gap: 6px; height: 22px; padding-inline: 9px; border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); border-radius: 11px; background: var(--surface); color: var(--c); font-size: 12.5px; line-height: 1; transition: background-color .12s ease, box-shadow .12s ease; }
 .pos-line[data-line] { z-index: 2; cursor: ns-resize; touch-action: none; }
 .pos-line[data-line] > b { box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--c) 45%, transparent); }
 .pos-line[data-line] > b::before { content: ''; width: 8px; height: 8px; background: linear-gradient(currentColor 0 1.5px, transparent 1.5px 3.25px, currentColor 3.25px 4.75px, transparent 4.75px 6.5px, currentColor 6.5px); opacity: .6; }
 .pos-line[data-line]:hover > b { background: color-mix(in srgb, var(--c) 10%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent); }
 .is-pulling { cursor: ns-resize; }
-.pos-tag { position: absolute; z-index: 3; right: 6px; width: calc(var(--axis) - 12px); height: 26px; margin-top: -13px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; line-height: 26px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--c) 60%, transparent); pointer-events: none; }
+.pos-tag { position: absolute; z-index: 3; right: 3px; width: calc(var(--axis) - 9px); height: 26px; margin-top: -13px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; line-height: 26px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--c) 60%, transparent); pointer-events: none; }
 .pos-tag::before { content: ''; position: absolute; left: -5px; top: 8px; border: 5px solid transparent; border-right-color: var(--c); border-left: 0; }
-@media (max-width: 480px) { .pos-chart { --axis: 78px; } .pos-chart.has-past { --x: 30%; } .pos-tag { font-size: 12px; } }
 .growth-dl { display: grid; margin: 0; font-size: 13px; }
 .growth-dl > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .growth-dl dt { color: var(--ink-2); }
@@ -1473,3 +1478,16 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 640px) { .is-board > .hl-card.is-s { grid-column: span 3; } .hl-tools .icon-btn { width: 24px; } }
 /* The position calculator is as tall as what is in it, with no empty foot. */
 @media screen and (min-width: 1051px) { #calcView:has(#accountBox:not([hidden])) > .grid-2 > *, #calcView:has(#accountBox:not([hidden])) > #schedule { min-height: 0; } }
+
+/* ── On a phone: only what is needed on the go (lite.js) ── */
+html:not(.lite) .lite-only { display: none; }
+.tree-full { margin-top: 8px; padding-block: 10px; border: 1px solid var(--line); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.tree-full[hidden] { display: none; }
+@media screen {
+  .lite .tree li[data-desk]:not(:has([aria-current="page"])), .lite .area-tabs [data-desk]:not([aria-selected="true"]) { display: none; }
+  .lite :is(#scenarios, #schedule, #planned:not(:has([data-planned-delete]))) { display: none; }
+  .lite :is(#growthSaved, .growth-cards, .growth-cards + .card) { display: none; }
+  .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
+  .lite #perfParts:not(:has([data-port-part="boards"][aria-pressed="true"])) { display: none; }
+  .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick, #budMenu [data-open-files], #budMenu hr, #budExcel) { display: none; }
+}

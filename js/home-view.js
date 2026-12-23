@@ -9,6 +9,7 @@ import { valueStory, valuePlot } from './value-chart.js';
 import { drawResult, full, dayLabel } from './charts.js';
 import { icon } from './icons.js';
 import { arrange, layoutOf, placed } from './home-layout.js';
+import { isLite, HOME_DESK } from './lite.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const SPY_KEY = 'anav.home.v1';
@@ -78,7 +79,7 @@ export function createHome(ctx) {
   function render() {
     data = collect();
     const { bud: b, inv: i } = data, held = document.activeElement?.dataset, focus = held?.period ? `[data-period="${held.period}"]` : held?.chart ? `[data-chart="${held.chart}"]` : '';
-    const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, list = placed(layoutOf(ctx.ui()));
+    const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, { order, off } = layoutOf(ctx.ui()), list = placed({ order, off: isLite() ? [...off, ...HOME_DESK] : off });
     root.innerHTML = list.map(({ id, wide }) => draws[id]().replace(/home-card( is-wide)? ?/, wide ? 'home-card is-wide ' : 'home-card ')).join('')
       || '<section class="card empty-card is-wide"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-arrange>סידור הדף</button></section>';
     draw();

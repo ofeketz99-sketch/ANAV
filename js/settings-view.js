@@ -70,7 +70,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
     const s = get(), r = rates(), row = (id, title) => `<div class="set-row"><label for="cur-${id}">${title}</label><select id="cur-${id}" data-cur-sheet="${id}">${curOptions(SHEET_MONEY[id], currencyOf(s, id))}</select></div>`;
     const calcs = areas()[0].items;
     $('moneyPage').innerHTML = `<h3>מחשבונים</h3><p class="note">המטבע שבו מוקלדים המספרים. החלפה לא ממירה אותם.</p>${calcs.map(i => row(i.key, i.title)).join('')}
-      <h3>השקעות והוצאות</h3><p class="note">הנתונים נשארים כמו שנרשמו, והתצוגה מומרת לפי השער הנוכחי.</p>${row('holdings', 'מה יש לי עכשיו')}${row('performance', 'ביצועים וגרפים')}${row('budgets', 'הוצאות בפועל')}
+      <h3>השקעות והוצאות</h3><p class="note">הנתונים נשארים כמו שנרשמו, והתצוגה מומרת לפי השער הנוכחי.</p>${row('holdings', 'תמונת מצב נוכחית')}${row('performance', 'ביצועים וגרפים')}${row('budgets', 'הוצאות וחיובים')}
       <h3>שערים, בשקלים</h3><p class="note">השער של הדולר משותף עם אזור ההשקעות, ורענון המחירים שם מחליף אותו.</p><div class="rates">${['USD', 'EUR', 'GBP'].map(c => `<label>${CURRENCIES[c].join(' ')}<input type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr" data-rate="${c}" value="${r[c] ?? ''}" placeholder="אין שער" /></label>`).join('')}</div>
       <button type="button" class="btn-ghost" id="ratesFetch">${icon('refresh-ccw')} עדכון מהבנק המרכזי האירופי</button><p class="note" id="ratesNote" role="status"></p>`;
     say(note);

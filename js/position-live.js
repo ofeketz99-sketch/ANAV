@@ -52,7 +52,7 @@ export function createPositionLive({ get, put, quotes, busy, draw, past = () => 
     asked.add(id);
     const iso = t => new Date(t).toISOString().slice(0, 10);
     try {
-      const r = await MarketData.fetchHistory(s.symbol, s.market, iso(Date.now() - 100 * 864e5), iso(Date.now()), {});
+      const r = await MarketData.fetchHistory(s.symbol, s.market, iso(Date.now() - 210 * 864e5), iso(Date.now()), {});
       if (r.bars.length > 5 && idOf(get()) === id) past(id, r.bars);
       else if (!r.bars.length || idOf(get()) !== id) asked.delete(id);
     } catch (_) { setTimeout(() => asked.delete(id), RETRY); }

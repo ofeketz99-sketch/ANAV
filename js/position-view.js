@@ -23,14 +23,14 @@ export function positionHints(p) {
 }
 
 // The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
-const past = new Map(), SHOWN = 45;
-export const setBars = (id, list) => past.set(id, list.slice(-SHOWN));
+const past = new Map(), KEPT = 140;
+export const setBars = (id, list) => past.set(id, list.slice(-KEPT));
 const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
 
 // The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
 // paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
 const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
-export function positionIn(s, cur = 'ILS') { return { ...planIn(s, cur), bars: barsOf(s) }; }
+export function positionIn(s, cur = 'ILS') { const p = planIn(s, cur); return { ...p, bars: barsOf(s).slice(-chartRoom(p).days) }; }
 function planIn(s, cur) {
   if (cur !== 'USD') return { ...positionPlan(s), accountCur: 'ILS' };
   if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
@@ -73,13 +73,27 @@ const REASON = {
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
 // As tall as the window leaves it beside the rest of the screen, so that the plan is seen whole.
 export const chartHeight = () => (globalThis.innerWidth > 1050 ? Math.round(Math.max(220, Math.min(400, innerHeight - 440))) : 338);
+// The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
+// On a phone the sums stay in the cards only, for the candles' sake.
+const DAY = 4;
+function lineSums(p, narrow) {
+  const sum = (sign, v) => (p.qty > 0 && !narrow ? sign + amount(p, v) : '');
+  return { target: sum('+', p.gain), entry: '', stop: sum('−', p.loss) };
+}
+export function chartRoom(p) {
+  const width = globalThis.document?.getElementById?.('chart')?.clientWidth || 460, sums = lineSums(p, width < 400);
+  const axis = Math.round(24 + 7.6 * Math.max(...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
+  const zone = Math.round(86 + 7.4 * Math.max(sums.target.length, sums.stop.length));
+  return { axis, zone, sums, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
+}
 let still = null; // while a line is dragged the price scale stands still
 export const holdPrices = range => { still = range; };
 export function priceRange(p) {
   const top = Math.max(p.target, p.entry), band = top - p.stop;
   // The candles may widen the scale, but the plan always keeps a good part of the height.
   const seen = p.bars || [], low = Math.min(p.stop, ...seen.map(b => b[3])), high = Math.max(top, ...seen.map(b => b[2]));
-  return still || [Math.max(0, Math.max(low, p.stop - band * 1.1) - band * 0.14), Math.min(high, top + band * 1.1) + band * 0.14];
+  const from = Math.max(low, p.stop - band * 1.1), to = Math.min(high, top + band * 1.1), edge = (to - from) * 0.08;
+  return still || [Math.max(0, from - edge), to + edge];
 }
 // A dragged line's price as the value it sets, in the way the stop or the target is set now: [field, value].
 /** How far the entry's line may go: a stop or a target that is set as a price stays where it is, and the entry stays between them. */
@@ -114,13 +128,13 @@ function pastCandles(bars, y) {
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15);
-  const sum = (sign, v) => (p.qty > 0 ? ` <span>${sign}${amount(p, v)}</span>` : ''), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' }, with$ = { target: sum('+', p.gain), entry: '', stop: sum('−', p.loss) };
+  const { axis, zone, sums: with$ } = chartRoom(p), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
   const ticks = niceTicks(lo, hi, 4);
-  return `<div class="pos-chart${bars.length ? ' has-past' : ''}" style="height:${CHART_H + 2}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
+  return `<div class="pos-chart${bars.length ? ' has-past' : ''}" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       ${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}
       ${bars.length ? pastCandles(bars, raw) : ''}
       <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
-      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}${with$[k]}</b></i>`).join('')}
+      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}${with$[k] && ` <span>${with$[k]}</span>`}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }
@@ -162,13 +176,18 @@ export function positionMarket(s) {
   return `<div class="seg pos-markets" role="group" aria-label="שוק">${Object.entries(positionMarkets).map(([k, m]) => `<button type="button" data-pos-market="${k}" aria-pressed="${k === market}" title="${m.label}" aria-label="${m.label}">${FLAGS[k] || m.label}</button>`).join('')}</div>
     ${market === 'CRYPTO' ? '' : `<label class="icon-btn sq pos-frac" title="שברי מניות: אפשר לקנות חלק ממניה"><input type="checkbox" id="posFractional" aria-label="שברי מניות"${s.fractional === true ? ' checked' : ''} /><span aria-hidden="true">½</span></label>`}`;
 }
+// All the ways to set the same thing, for the list that a long press opens (unit-menu.js).
+export function modeOptions(s, group, sign = '₪') {
+  const on = positionModeOf(s, group), paper = positionMarkets[s.market]?.cur === 'ILS' ? '₪' : '$';
+  return positionModes[group].modes.map(([val, , unit, label]) => ({ val, on: val === on, unit: { '₪': sign, 'מחיר': paper }[unit] || unit, label: label.replace('סכום בשקלים', 'סכום ב־' + sign) }));
+}
 // In place of a slider's unit: a button that moves on to the next way to set the same thing (a percent, an amount, a price).
 export function modeSwitch(s, id, unit, sign = '₪') {
   for (const [group, g] of Object.entries(positionModes)) {
     const at = g.modes.findIndex(m => m[1] === id);
     if (at < 0) continue;
-    const next = g.modes[(at + 1) % g.modes.length], say = `${g.label}: לחיצה עוברת ל${next[3].replace('סכום בשקלים', 'סכום ב־' + sign)}`;
-    return `<button type="button" class="unit-btn" data-pos-mode="${group}" data-val="${next[0]}" title="${say}" aria-label="${say}">${unit}${icon('chevrons-up-down')}</button>`;
+    const next = g.modes[(at + 1) % g.modes.length], say = `${g.label}: לחיצה עוברת ל${next[3].replace('סכום בשקלים', 'סכום ב־' + sign)}. לחיצה ארוכה או ימנית: כל האפשרויות`;
+    return `<button type="button" class="unit-btn" data-pos-mode="${group}" data-val="${next[0]}" data-name="${g.label}" aria-haspopup="menu" title="${say}" aria-label="${say}">${unit}${icon('chevrons-up-down')}</button>`;
   }
   return `<span class="unit-btn is-fixed" aria-hidden="true">${unit}</span>`;
 }

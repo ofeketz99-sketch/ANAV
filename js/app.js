@@ -12,6 +12,7 @@ import { KINDS, MIXED, getKind, setKind, getMix, setMix, pageTransition, rearran
 import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
+import { initLite, isLite } from './lite.js';
 import { initBackdrop } from './backdrop.js';
 import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
@@ -20,7 +21,8 @@ import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { initUnitMenu } from './unit-menu.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
@@ -142,7 +144,7 @@ let builtShape = '';
 // The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
 let store = adoptGoalLocks(adoptOldKeys(loadSaved() || buildData({})));
 // ── The user's own order of the screens, inside each area: in the menu and in the area's tabs ──
-const AREAS = [['calc', 'מחשבונים'], ['portfolio', 'השקעות', '#portTabs', 'portTab'], ['budgets', 'הוצאות בפועל', '#budTabs', 'tab']]
+const AREAS = [['calc', 'מחשבונים'], ['portfolio', 'השקעות', '#portTabs', 'portTab'], ['budgets', 'הוצאות וחיובים', '#budTabs', 'tab']]
   .map(([id, title, bar, attr]) => {
     const list = document.querySelector(`.tree [data-area="${id}"]`), keyOf = li => { const a = li.firstElementChild; return a.dataset.sub || a.dataset.calc; };
     return { id, title, bar: bar && document.querySelector(bar), attr, list, keyOf, keys: [...list.children].map(keyOf) };
@@ -159,6 +161,7 @@ applyOrder();
 applyLook(store.settings);
 setTilt(store.settings?.tilt);
 setPress(store.settings?.press);
+initLite($('liteToggle'), () => { spines.reorder(); route(); });
 const spines = createSpines(document.querySelector('.tree'));
 initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
 const values = {};
@@ -501,7 +504,8 @@ const eventsOf = key => (GOAL_CALCS.includes(key) ? (store.events?.[key] || []) 
 const yearlyOf = part => (Array.isArray(part?.annualItems) ? part.annualItems : []).filter(x => x && typeof x.title === 'string' && Number(x.amount) > 0).slice(0, MAX_YEARLY);
 const inputsOf = (key, rec) => (key === 'budget' ? yearlyOf(rec.advanced) : Array.isArray(rec.events) ? rec.events : []);
 // The scenario the open calculator is compared with (compareIds, the old site's key): a dashed line, and a sentence.
-const comparedOf = key => scenariosOf(key).find(x => x.id === store.compareIds?.[key]) || null;
+// On a phone the list that stops the comparison is not there, so neither is the comparison.
+const comparedOf = key => (isLite() ? null : scenariosOf(key).find(x => x.id === store.compareIds?.[key])) || null;
 const scenariosOf = key => (store.scenarios?.[key] || []);
 function renderScenarios() {
   const list = scenariosOf(current);
@@ -772,14 +776,16 @@ $('accountMarket').addEventListener('change', e => {
   if (e.target.id === 'posFractional') setPosition({ fractional: e.target.checked });
 });
 // Another way to set a value starts from what it is now.
-for (const box of ['calcForm', 'accountSliders']) $(box).addEventListener('click', e => {
-  const b = e.target.closest('[data-pos-mode]');
-  if (!b) return;
-  const g = positionModes[b.dataset.posMode], id = g.modes.find(m => m[0] === b.dataset.val)[1], f = CALCS.position.fields.find(x => x[0] === id);
+function setMode(group, val) {
+  const g = positionModes[group], id = g.modes.find(m => m[0] === val)[1], f = CALCS.position.fields.find(x => x[0] === id);
   const v = positionModeValue(positionIn(values.position, curOf('position')), id);
-  setPosition({ [g.key]: b.dataset.val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
-  document.querySelector(`[data-pos-mode="${b.dataset.posMode}"]`)?.focus();
-});
+  setPosition({ [g.key]: val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
+  document.querySelector(`[data-pos-mode="${group}"]`)?.focus();
+}
+for (const box of ['calcForm', 'accountSliders']) {
+  initUnitMenu($(box), { options: group => modeOptions(values.position, group, signOf(curOf('position'))), pick: setMode });
+  $(box).addEventListener('click', e => { const b = e.target.closest('[data-pos-mode]'); if (b) setMode(b.dataset.posMode, b.dataset.val); });
+}
 // The entry, the stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
 let line = null;
 $('chart').addEventListener('pointerdown', e => {
@@ -856,7 +862,7 @@ $('flowToggle').addEventListener('click', () => { store.budgetFlowMode = store.b
 window.addEventListener('resize', () => { if (!$('calcView').hidden) render(); });
 
 // ── Links: a field that follows a value of another screen (links.js) ──
-const nameOf = screen => ({ portfolio: 'תיק השקעות', budgets: 'הוצאות בפועל' }[screen] || CALCS[screen].title.replace('מחשבון ', ''));
+const nameOf = screen => ({ portfolio: 'תיק השקעות', budgets: 'הוצאות וחיובים' }[screen] || CALCS[screen].title.replace('מחשבון ', ''));
 // Everything the investments and the budget can give, read once for each drawing of the list.
 function dataSources() {
   const out = [], account = portfolioView.summary().accountIls, b = budgetView.averages();
@@ -1130,7 +1136,7 @@ function showSymbol({ symbol, held }) {
   setTimeout(() => row.classList.remove('is-found'), 2200);
 }
 // The names the screens had before, so a search for them still finds the place.
-const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב', '#budget': 'תקציב חודשי' };
+const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות מה יש לי עכשיו', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב הוצאות בפועל', '#budget': 'תקציב חודשי' };
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
@@ -1144,7 +1150,7 @@ const palette = createPalette({
       ['קבצים: רשימה, ייבוא ומחיקה', 'file-spreadsheet', () => openFiles()], ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],
-  fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות בפועל', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
+  fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות וחיובים', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
 });
 $('searchOpen').addEventListener('click', palette.open);
 $('backupState').addEventListener('click', () => $('backupBtn').click());
@@ -1167,6 +1173,7 @@ function downloadBackup(name = 'ANAV-') {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+$('budFromBackup').addEventListener('click', () => $('restoreFile').click());
 $('restoreFile').addEventListener('change', async e => {
   const file = e.target.files?.[0];
   e.target.value = '';

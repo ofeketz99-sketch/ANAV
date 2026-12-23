@@ -37,7 +37,7 @@ const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה
 export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
 /** Screens that became a part of another one: their addresses still open that part. */
 export const PORT_PART = { cash: 'log', boards: 'performance' };
-const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'מה יש לי עכשיו', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות', boards: 'ביצועים וגרפים' };
+const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות', boards: 'ביצועים וגרפים' };
 const VIEW_SUB = {
   log: 'כל קנייה ומכירה הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.',
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
@@ -339,7 +339,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const base = r.totalIls - sum;
     return r.holdings.length && base > 0 ? { ils: Math.round(sum), pct: (100 * sum) / base } : null;
   }
-  // מה יש לי עכשיו: value, cash in each currency, profit not yet realized, and the dollar rate typed in its card (old site).
+  // תמונת מצב נוכחית: value, cash in each currency, profit not yet realized, and the dollar rate typed in its card (old site).
   function renderHoldingsKpis(r) {
     const unreal = { USD: 0, ILS: 0 };
     let known = true;

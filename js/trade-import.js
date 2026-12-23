@@ -21,7 +21,7 @@ export function planTrades(state, files, market, { maps = {}, learned = {}, answ
     const open = tables.filter(x => x.t.missing.length || x.t.unsure);
     ready.push(...tables.filter(x => !open.includes(x)));
     // One question for each form, however many tables have it.
-    if (isCard(sheets[i], tables)) lost.push({ ...r, notes: ['נראה כמו דף חיוב של כרטיס אשראי. מייבאים אותו במסך "הוצאות בפועל".'] });
+    if (isCard(sheets[i], tables)) lost.push({ ...r, notes: ['נראה כמו דף חיוב של כרטיס אשראי. מייבאים אותו במסך "הוצאות וחיובים".'] });
     else for (const x of open) { if (!result.maps.some(m => m.t.form === x.t.form)) result.maps.push(x); }
     if (!tables.length && !isCard(sheets[i], tables)) lost.push(r);
   });

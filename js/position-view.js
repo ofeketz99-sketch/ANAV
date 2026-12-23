@@ -103,14 +103,16 @@ export const chartHeight = () => { const w = globalThis.innerWidth; return tall 
 // On a phone the sums stay in the cards only, for the candles' sake.
 const DAY = 4;
 function lineSums(p, narrow) {
-  const sum = (sign, v) => (p.qty > 0 && !narrow ? sign + amount(p, v) : '');
-  return { target: sum('+', p.gain), entry: '', stop: sum('−', p.loss) };
+  // How far the price goes to each line, and what it comes to. Which way is said by the place and the colour.
+  const text = (k, v) => [p.qty > 0 && !narrow ? amount(p, v) : '', p.entry > 0 ? percent(100 * Math.abs(p[k] / p.entry - 1)) : ''].filter(Boolean);
+  return { target: text('target', p.gain), entry: [], stop: text('stop', p.loss) };
 }
+const percent = v => (v >= 99.95 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)) + '%';
 export function chartRoom(p) {
   const width = globalThis.document?.getElementById?.('chart')?.clientWidth || 460, sums = lineSums(p, width < 400);
   // Room for a few digits more than there are, so that a sum that grows by one does not move the candles.
   const axis = Math.round(24 + 7.6 * Math.max(7, ...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
-  const zone = Math.round(86 + 7.4 * (sums.target || sums.stop ? Math.max(7, sums.target.length, sums.stop.length) : 0));
+  const long = list => list.join(' ').length, zone = Math.round(54 + 7.4 * Math.max(sums.target.length > 1 ? 11 : 5, long(sums.target), long(sums.stop)));
   if (held) return { axis: Math.max(held.axis, axis), zone: Math.max(held.zone, zone), sums, days: held.days };
   return { axis, zone, sums, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
 }
@@ -194,7 +196,7 @@ function priceChart(p) {
       ${bars.length ? `${pastCandles(bars, raw)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
       ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
-      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}${with$[k] && ` <span>${with$[k]}</span>`}</b></i>`).join('')}
+      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${with$[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }

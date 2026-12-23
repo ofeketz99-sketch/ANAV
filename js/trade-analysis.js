@@ -98,7 +98,8 @@ export const TradeAnalysis=(()=>{
       if(res.adherence.exit==='before-target')res.patterns.push('beforeTarget');
       if(res.adherence.exit==='below-stop')res.patterns.push('belowStop');
     }
-    if(!p)res.patterns.push('noPlan');
+    // The kind of trade alone is not yet a plan.
+    if(!p||!(p.reason||p.tags?.length||p.target||p.stop||p.horizonDays))res.patterns.push('noPlan');
     return res;
   }
   const PATTERNS={

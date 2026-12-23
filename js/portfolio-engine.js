@@ -28,7 +28,8 @@ export const PortfolioEngine=(()=>{
     const out={reason:txt(p.reason,600),tags:(Array.isArray(p.tags)?p.tags:String(p.tags||'').split(','))
       .map(x=>txt(x,30)).filter(Boolean).slice(0,10),target:pos(p.target),stop:pos(p.stop),
       horizonDays:pos(p.horizonDays)?Math.round(pos(p.horizonDays)):null,exitReason:txt(p.exitReason,600)};
-    return out.reason||out.tags.length||out.target||out.stop||out.horizonDays||out.exitReason?out:null;
+    if(txt(p.style,30))out.style=txt(p.style,30);   // the kind of trade (trade-style.js); absent when not chosen
+    return out.style||out.reason||out.tags.length||out.target||out.stop||out.horizonDays||out.exitReason?out:null;
   }
   function defaults(){
     return {schema:SCHEMA,settings:{fees:{US:7.5,TASE:7,CRYPTO:0}},instruments:{},transactions:[],snapshots:[]};

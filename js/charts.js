@@ -1,6 +1,8 @@
 // The site's data charts, drawn as SVG: lines, areas, bars, rings, points, heat maps and tables, from the results of
 // chart-data.js, and the value of the portfolio over time. Colours come from the tokens, so a chart follows the look.
 // Every mark carries its details (data-tip), shown by one card under the pointer or on focus. Money is in agorot and cents.
+import { CURRENCIES, signOf } from './money.js';
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // In this fixed order, checked for colour blindness (each beside the next). A ninth part never gets a colour of its own.
 export const COLORS = ['var(--accent)', '#ea580c', '#0891b2', '#a16207', '#db2777', '#4d7c0f', '#9333ea', '#0d9488'];
@@ -9,7 +11,7 @@ const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.lengt
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
 
 // ── Numbers ──
-const LRM = '\u200e', SIGN = { ILS: '₪', USD: '$' };
+const LRM = '\u200e', SIGN = Object.fromEntries(Object.keys(CURRENCIES).map(c => [c, signOf(c)]));
 const nf = d => new Intl.NumberFormat('he-IL', { maximumFractionDigits: d });
 const nf0 = nf(0), nf1 = nf(1), nf2 = nf(2);
 export function full(v, unit) {
@@ -66,12 +68,12 @@ export function drawResult(r, cfg, width, height = 240) {
   if (r.errors) return `<p class="ch-none is-error">${r.errors.map(esc).join('<br>')}</p>`;
   if (cfg.type === 'kpi') { const s = r.series[0], p = s.points[0]; return `<button type="button" class="ch-kpi"${ids(p)}><strong>${full(p.y, s.unit)}</strong><small>${esc(s.name)} · ${r.count} רשומות</small></button>`; }
   if (cfg.type === 'table') return tableOf(r);
-  if (cfg.type === 'scatter') return scatter(r, w, height);
+  if (cfg.type === 'scatter') return scatter(r, w, height, cfg);
   if (!r.xs?.length) return none('אין נתונים בטווח.');
   if (cfg.type === 'heatmap') return heat(r);
   const s = r.series[0], positive = s.points.filter(p => p.y > 0).length;
   // Many categories are read as a sorted list of bars with their names, not as thin slices or crowded columns.
-  if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10))) return rows(r, cfg, w);
+  if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10 && !r.ordered))) return rows(r, cfg, w);
   if (cfg.type === 'donut') return ring(r, cfg);
   // Two units never share one scale: each gets a plot of its own over the same dates.
   const units = r.units, plots = units.map((u, i) => axes({ ...r, series: r.series.filter(x => x.axis === i) }, cfg, w, units.length > 1 ? Math.round(height * .72) : height, r.series.findIndex(x => x.axis === i), units.length > 1));
@@ -85,6 +87,8 @@ function axes(r, cfg, W, H, from, named) {
   if (stacked) xs.forEach((x, i) => { let p = 0, m = 0; for (const s of r.series) { const y = s.points[i].y || 0; if (y >= 0) p += y; else m += y; } hi = Math.max(hi, p); lo = Math.min(lo, m); });
   else for (const s of r.series) for (const p of s.points) if (Number.isFinite(p.y)) { hi = Math.max(hi, p.y); lo = Math.min(lo, p.y); }
   if (hi === -Infinity) return none('אין נתונים בטווח.');
+  const refs = r.refs || [];
+  for (const f of refs) { hi = Math.max(hi, f.value); lo = Math.min(lo, f.value); }
   if (bars || cfg.type === 'area') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
   const nt = niceTicks(lo, hi, 4, whole), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
   const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
@@ -106,7 +110,7 @@ function axes(r, cfg, W, H, from, named) {
     if (!at.length) return;
     let marks = '', p0 = 0, m0 = 0;
     if (bars) at.forEach(({ j, p }) => {
-      const fill = single && !stacked ? (p.y >= 0 ? (lo < 0 ? UP : col(0)) : DOWN) : col(j);
+      const fill = single && !stacked ? (r.plain ? col(0) : p.y >= 0 ? (lo < 0 ? UP : col(0)) : DOWN) : col(j);
       if (stacked) { const a = p.y >= 0 ? p0 : m0; marks += `<rect class="ch-mark" x="${(X(i) - bw / 2).toFixed(1)}" y="${Math.min(Y(a), Y(a + p.y)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(Y(a) - Y(a + p.y)) - 1.5).toFixed(1)}" rx="2" fill="${fill}"/>`; if (p.y >= 0) p0 += p.y; else m0 += p.y; } else marks += bar(X(i) - bw * per / 2 + bw * j + .5, base, Y(p.y), bw - 1, fill);
     });
     else marks = `<line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>`;
@@ -114,6 +118,11 @@ function axes(r, cfg, W, H, from, named) {
     g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), at.map(({ s, p }) => [s.name || '', full(p.y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
   });
   if (cfg.labels && n <= 24) r.series.forEach(s => s.points.forEach((p, i) => { if (Number.isFinite(p.y)) g += text(X(i), Y(p.y) - 6, short(p.y, unit), { size: 10, ink: '--ink-2' }); }));
+  // Drawn over the marks; each names itself, at opposite ends so that two that are close do not cover each other.
+  refs.forEach((f, i) => {
+    const y = Y(f.value), t = f.label + ' ' + short(f.value, unit), wide = t.length * 6.4 + 10, x = i % 2 ? L + 2 : W - R - wide - 2;
+    g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/><rect x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" width="${wide.toFixed(1)}" height="17" rx="4" fill="var(--surface)" stroke="var(--line)"/>${text(x + wide / 2, y + 3.5, t, { ink: '--ink-2', extra: ' direction="rtl"' })}</g>`;
+  });
   const head = named ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
   const legend = cfg.legend === false || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
   return head + svg(W, H, g, cfg.title) + legend;
@@ -153,21 +162,29 @@ function ring(r, cfg) {
   return `<div class="ch-ring">${svg(160, 160, g + text(80, 85, short(total, s.unit), { size: 15, ink: '--ink', extra: ' font-weight="800"' }), cfg.title)}<ul>${items.map(x => `<li><button type="button"${ids(x.p)}><i style="background:${x.fill}"></i><bdi>${esc(x.p.x)}</bdi><b>${nf1.format(x.part * 100)}%</b></button></li>`).join('')}</ul></div>`;
 }
 
-function scatter(r, W, H) {
+// Days for the foot of a chart over time, first and last included.
+function timeTicks(lo, hi, n) {
+  const day = 864e5;
+  if (!(hi > lo)) { lo -= day; hi += day; }
+  const k = Math.min(n, Math.round((hi - lo) / day) + 1);
+  return { lo, hi, ticks: Array.from({ length: k }, (_, i) => lo + Math.round((hi - lo) / day * i / (k - 1)) * day) };
+}
+function scatter(r, W, H, cfg) {
   const P = r.points, L = 56, R = 12, T = 12, B = 40;
   if (!P?.length) return none('אין נקודות להציג.');
   const ux = r.xMetric.f.unit, uy = r.yMetric.f.unit, whole = u => u === 'days' || u === 'count', X0 = P.map(p => p.x), Y0 = P.map(p => p.y);
-  const tx = niceTicks(Math.min(...X0), Math.max(...X0), 5, whole(ux)), ty = niceTicks(Math.min(0, ...Y0), Math.max(0, ...Y0), 4, whole(uy));
+  const tx = r.time ? timeTicks(Math.min(...X0), Math.max(...X0), Math.max(2, Math.floor((W - L - R) / 92))) : niceTicks(Math.min(...X0), Math.max(...X0), 5, whole(ux)), ty = niceTicks(Math.min(0, ...Y0), Math.max(0, ...Y0), 4, whole(uy));
   const X = v => L + (v - tx.lo) / (tx.hi - tx.lo) * (W - L - R), Y = v => T + (1 - (v - ty.lo) / (ty.hi - ty.lo)) * (H - T - B);
-  let g = ty.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(X(v), H - B + 16, short(v, ux))).join('');
-  for (const p of P) { const c = `cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}"`; g += `<g class="ch-hit"${ids(p)}${tip(p.label || '', [[r.xMetric.f.label, full(p.x, ux)], [r.yMetric.f.label, full(p.y, uy)]])}><circle ${c} r="11" fill="transparent"/><circle class="ch-mark" ${c} r="4.5" fill="${p.y >= 0 ? UP : DOWN}" stroke="var(--surface)" stroke-width="1.5"/></g>`; }
+  const iso = v => new Date(v).toISOString().slice(0, 10), ink = p => (r.yMetric.f.plain ? colorAt(cfg.color || 0) : p.y >= 0 ? UP : DOWN);
+  let g = ty.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(Math.min(W - 25, X(v)), H - B + 16, r.time ? dayLabel(iso(v)) : short(v, ux))).join('');
+  for (const p of P) { const c = `cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}"`; g += `<g class="ch-hit"${ids(p)}${tip(p.label || '', [[r.xMetric.f.label, r.time ? dayLabel(iso(p.x)) : full(p.x, ux)], [r.yMetric.f.label, full(p.y, uy)]])}><circle ${c} r="11" fill="transparent"/><circle class="ch-mark" ${c} r="4.5" fill="${ink(p)}"${P.length > 150 ? ' fill-opacity=".7"' : ''} stroke="var(--surface)" stroke-width="1.5"/></g>`; }
   g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="var(--ink-2)">${esc(r.yMetric.f.label)}</text>`;
   return svg(W, H, g, `${r.xMetric.f.label}, ${r.yMetric.f.label}`);
 }
 
 function heat(r) {
   const max = Math.max(1e-9, ...r.series.flatMap(s => s.points.map(p => Math.abs(p.y || 0))));
-  const cell = v => (Number.isFinite(v) ? `background:color-mix(in srgb, ${v >= 0 ? UP : DOWN} ${(8 + 62 * Math.abs(v) / max).toFixed(0)}%, transparent)` : '');
+  const cell = v => (Number.isFinite(v) ? `background:color-mix(in srgb, ${r.plain && v >= 0 ? 'var(--accent)' : v >= 0 ? UP : DOWN} ${(8 + 62 * Math.abs(v) / max).toFixed(0)}%, transparent)` : '');
   return `<div class="table-wrap"><table class="table ch-heat"><thead><tr><th></th>${r.xs.map(x => `<th>${esc(xLabel(x, r.grain))}</th>`).join('')}</tr></thead><tbody>${r.series.map(s => `<tr><th>${esc(s.group || s.name)}</th>${s.points.map((p, i) => (Number.isFinite(p.y) ? `<td class="ch-hit" style="${cell(p.y)}"${ids(p)}${tip(s.group || s.name, [[xLabel(r.xs[i], r.grain), full(p.y, s.unit)]])}><bdi>${short(p.y, s.unit)}</bdi></td>` : '<td></td>')).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function tableOf(r) {
@@ -177,8 +194,9 @@ function tableOf(r) {
 }
 
 /** Lines over dates. rows: [{ date, … }] · lines: [{ key, label, color, dash }] · dots: { key, label } from marks · money(v) for the details. */
-export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit = 'ILS', width, height = 250, money = v => full(v, unit), more = () => [], label = '' }) {
-  const W = Math.max(280, Math.round(width || 640)), H = height, L = 52, R = 10, T = 12, B = 24;
+export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit = 'ILS', width, height = 250, money = v => full(v, unit), more = () => [], label = '', flows = [], flowLabel = '' }) {
+  // flows: [{ date, v }] money in and out, in a strip of its own under the lines, over the same dates.
+  const STRIP = flows.length ? 52 : 0, W = Math.max(280, Math.round(width || 640)), H = height, L = 52, R = 10, T = 12, B = 24;
   const have = list.filter(r => lines.some(l => Number.isFinite(r[l.key])));
   if (have.length < 2) return none('אין מספיק ימים להצגה.');
   const vals = [...have.flatMap(r => lines.map(l => r[l.key])), ...marks.map(m => m.value)].filter(Number.isFinite), nt = niceTicks(Math.min(...vals), Math.max(...vals), 4);
@@ -192,14 +210,19 @@ export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit 
     if (!j && pts.length > 1) g += `<path d="M${pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}L${pts.at(-1)[0].toFixed(1)} ${H - B}L${pts[0][0].toFixed(1)} ${H - B}Z" fill="${l.color}" fill-opacity=".08"/>`;
     g += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
   });
-  g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="4" fill="#ea580c" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
+  g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="${marks.length > 40 ? 2 : 4}" fill="#a16207" stroke="var(--surface)" stroke-width="${marks.length > 40 ? 0 : 1.5}"/>`).join('');
   const at = Object.fromEntries(marks.map(m => [m.date, m.value]));
   g += have.map((r, i) => {
     const x = X(r.date), a = i ? (X(have[i - 1].date) + x) / 2 : L, b = i < have.length - 1 ? (X(have[i + 1].date) + x) / 2 : W - R;
     return `<g class="ch-hit"${tip(dayLabel(r.date), [...lines.map(l => (Number.isFinite(r[l.key]) ? [l.label, money(r[l.key])] : null)), at[r.date] === undefined ? null : [markLabel, money(at[r.date])], ...more(r)]).replace(' tabindex="0"', '')}><rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1, b - a).toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/></g>`;
   }).join('');
-  const names = [...lines.map(l => [l.color, l.label]), ...(marks.length ? [['#ea580c', markLabel]] : [])];
-  return (names.length > 1 ? legendHtml(names) : '') + svg(W, H, g, label);
+  if (STRIP) {
+    const top = Math.max(...flows.map(f => Math.abs(f.v))), mid = H + STRIP / 2;
+    g += hline(L, W - R, mid, false) + text(L - 7, mid - 9, '+', { anchor: 'end' }) + text(L - 7, mid + 16, '−', { anchor: 'end' });
+    g += flows.filter(f => day(f.date) >= t0 && day(f.date) <= t1).map(f => { const h = Math.max(2, Math.abs(f.v) / top * (STRIP / 2 - 4)); return `<g class="ch-hit"${tip(dayLabel(f.date), [[f.v > 0 ? 'הפקדה' : 'משיכה', money(Math.abs(f.v))]])}><rect x="${(X(f.date) - 5).toFixed(1)}" y="${H}" width="10" height="${STRIP}" fill="transparent"/><rect x="${(X(f.date) - 2).toFixed(1)}" y="${(f.v > 0 ? mid - h : mid).toFixed(1)}" width="4" height="${h.toFixed(1)}" rx="1.5" fill="#ea580c"/></g>`; }).join('');
+  }
+  const names = [...lines.map(l => [l.color, l.label]), ...(marks.length ? [['#a16207', markLabel]] : [])];
+  return (names.length > 1 ? legendHtml(names) : '') + svg(W, H + STRIP, g, label) + (STRIP && flowLabel ? `<p class="sub strip-note">${esc(flowLabel)}</p>` : '');
 }
 
 /** The price of one trade's paper, with the days it was held, its buys and sales, target and stop. */

@@ -59,12 +59,12 @@ export function importList(store) {
   const all = importsOf(store).toSorted((a, b) => b.at - a.at), months = store?.budget?.months || {}, seen = new Set();
   const countOf = (month, card) => (months[month]?.rows || []).filter(r => r.card === card).length;
   const charges = all.filter(x => x.kind === 'charges').map(x => {
-    const key = x.month + '|' + x.card, live = !!months[x.month]?.cards?.[x.card], state = !live ? 'gone' : seen.has(key) ? 'replaced' : 'live';
+    const key = x.month + '|' + x.card, meta = months[x.month]?.cards?.[x.card], live = !!meta && !meta.manual, state = !live ? 'gone' : seen.has(key) ? 'replaced' : 'live';
     seen.add(key);
     return { ...x, key: fileKey(x), state, n: state === 'live' ? countOf(x.month, x.card) : x.n || 0 };
   });
   const before = Object.keys(months).sort().reverse().flatMap(month => Object.keys(months[month].cards || {})
-    .filter(card => !seen.has(month + '|' + card)).map(card => ({ key: `before|${month}|${card}`, month, card, n: countOf(month, card), state: 'live' })));
+    .filter(card => !seen.has(month + '|' + card) && !months[month].cards[card].manual).map(card => ({ key: `before|${month}|${card}`, month, card, n: countOf(month, card), state: 'live' })));
   // A file logged with the ids of what it brought in is followed: `left` is how much of it is still in the log.
   const have = new Set((store?.portfolio?.transactions || []).map(t => t.id)), snaps = new Set((store?.portfolio?.snapshots || []).map(s => s.id));
   const trades = all.filter(x => x.kind === 'trades').map(x => {

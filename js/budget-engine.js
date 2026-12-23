@@ -114,6 +114,19 @@ export const BudgetEngine=(()=>{
       const meta={issuer:st.issuer,final:st.final,asOf:st.asOf,chargeDate:st.chargeDate};
       return {...m,state:{...state,months:{...state.months,[st.period]:{cards:{...month.cards,[st.card]:meta},rows:[...rest,...m.rows]}}}};
     }
+    // A statement that will not come: the sum the card was charged that month, typed by the user (0 too). It stands until a real
+    // file of that month and card is read. cents null takes it away. A card that has a real file is left alone.
+    function setManual(state,month,card,cents){
+      const m=state.months[month]||{cards:{},rows:[]},meta=m.cards?.[card],was=m.rows.filter(r=>r.card===card);
+      if(!isMonth(month)||!card||(meta?!meta.manual:was.length>0)||(cents!==null&&!Number.isInteger(cents)))return state;
+      const {[card]:gone,...cards}=m.cards||{},rows=m.rows.filter(r=>r.card!==card),{[month]:old,...rest}=state.months;
+      if(cents===null)return {...state,months:rows.length||Object.keys(cards).length?{...rest,[month]:{...m,cards,rows}}:rest};
+      const issuer=cardList(state).find(x=>x.card===card)?.issuer||'',L=learnedOf(state);
+      const row=cents?[{...label({date:month+'-01',name:'סכום שהוזן ידנית',cents,orig:null,origCur:'',voucher:'',inst:null,credit:cents<0,standing:false,abroad:false,online:false,discount:'',chargedOn:null,sec:'regular',card,id:month+'|'+card+'|manual',share:1},L)}]:[];
+      const kept=was.find(r=>r.id===month+'|'+card+'|manual');
+      if(row.length&&kept)row[0]={...kept,cents,credit:cents<0};
+      return {...state,months:{...rest,[month]:{...m,cards:{...cards,[card]:{issuer,final:true,asOf:'',chargeDate:'',manual:true}},rows:[...rows,...row]}}};
+    }
     const learnedOf=state=>({exact:state.history?.exact||{},shops:{...(state.history?.shops||{}),...state.shops},words:state.words||{},
       wordList:Object.keys(state.words||{}).sort((a,b)=>b.length-a.length||(a<b?-1:1)),cats:catalog(state)});
     // New knowledge (a workbook was read, a shop was forgotten): every row the user did not label gets a fresh suggestion.
@@ -318,7 +331,7 @@ export const BudgetEngine=(()=>{
         const cells={},miss=[];
         for(const k of months){
           const m=state.months[k],meta=m?.cards?.[x.card],rs=m?m.rows.filter(r=>r.card===x.card):[];
-          if(meta||rs.length)cells[k]={state:meta&&meta.final===false?'partial':'final',n:rs.length,total:rs.reduce((a,r)=>a+r.cents,0),asOf:meta?.asOf||'',chargeDate:meta?.chargeDate||''};
+          if(meta||rs.length)cells[k]={state:meta&&meta.final===false?'partial':'final',n:rs.length,total:rs.reduce((a,r)=>a+r.cents,0),asOf:meta?.asOf||'',chargeDate:meta?.chargeDate||'',...(meta?.manual?{manual:true}:{})};
           else if(k<x.first)cells[k]={state:'before'};
           else{cells[k]={state:'missing'};miss.push(k);}
         }
@@ -538,7 +551,7 @@ export const BudgetEngine=(()=>{
         if(!isMonth(k)||!m||!Array.isArray(m.rows))continue;
         const rows=[],ids=new Set();
         for(const r of m.rows){const n=normRow(r,C);if(n&&!ids.has(n.id)){ids.add(n.id);const t=normTags(r.tags,D);if(t)n.tags=t;rows.push(n);}}
-        const cards={};for(const [c,v] of Object.entries(m.cards||{}))if(v&&typeof v==='object')cards[str(c,12)]={issuer:str(v.issuer,40),final:v.final!==false,asOf:isDate(v.asOf)?v.asOf:'',chargeDate:isDate(v.chargeDate)?v.chargeDate:''};
+        const cards={};for(const [c,v] of Object.entries(m.cards||{}))if(v&&typeof v==='object')cards[str(c,12)]={issuer:str(v.issuer,40),final:v.final!==false,asOf:isDate(v.asOf)?v.asOf:'',chargeDate:isDate(v.chargeDate)?v.chargeDate:'',...(v.manual===true?{manual:true}:{})};
         s.months[k]={cards,rows};
       }
       for(const [k,v] of Object.entries(raw.shops||{})){const l=normLabel(v,C);if(l)s.shops[str(k,160)]={...l,firm:true};}
@@ -587,5 +600,5 @@ export const BudgetEngine=(()=>{
       const clean2=mapTags(out,t=>{const n=normTags(t,D)||{};return Object.keys(n).length===Object.keys(t).length?t:n;}).state;
       return mapLabels(clean2,catalog(clean2).fit);
     }
-    return {addDim,editDim,removeDim,addDimValue,renameDimValue,removeDimValue,setTag,tagByShop,dimUsage,DIMS,setTarget,targetReport,MONTHS,TYPES,NEEDS,TREE,SETTINGS,FOOD,GROCERY,isMonth,isDate,monthName,shift,cents,clean,shop,freshTree,catalog,suggest,ready,build,mergeRows,addStatement,learnedOf,relabel,setLabel,addCat,editCat,moveCat,removeCat,addSub,renameSub,removeSub,setShop,setWord,dropWord,wordHits,usage,mine,summary,recurring,repeats,installments,gaps,coverage,cardList,cardLabel,byCard,onlyCard,nameCard,normalize,normLabel,countRows,countCats,merge};
+    return {addDim,editDim,removeDim,addDimValue,renameDimValue,removeDimValue,setTag,tagByShop,dimUsage,DIMS,setTarget,targetReport,MONTHS,TYPES,NEEDS,TREE,SETTINGS,FOOD,GROCERY,isMonth,isDate,monthName,shift,cents,clean,shop,freshTree,catalog,suggest,ready,build,mergeRows,addStatement,setManual,learnedOf,relabel,setLabel,addCat,editCat,moveCat,removeCat,addSub,renameSub,removeSub,setShop,setWord,dropWord,wordHits,usage,mine,summary,recurring,repeats,installments,gaps,coverage,cardList,cardLabel,byCard,onlyCard,nameCard,normalize,normLabel,countRows,countCats,merge};
   })();

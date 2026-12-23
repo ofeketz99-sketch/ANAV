@@ -8,7 +8,8 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, getKind, setKind, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
+import { KINDS, MIXED, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
+import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { initBackdrop } from './backdrop.js';
@@ -18,7 +19,7 @@ import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue } from './position-view.js';
+import { positionIn, positionSetup, modeSwitch, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
@@ -31,6 +32,8 @@ import { createFiles } from './files-view.js';
 import { addImports, restoredImports } from './imports.js';
 import { createPalette } from './palette.js';
 import { ask, tell } from './ask.js';
+import { openSheet } from './sheet.js';
+import { SCREENS, applyLayouts, arrangeScreen } from './panel-layout.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -88,10 +91,39 @@ initTilt();
 initMarkers();
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 $('transitionPick').value = getKind();
-$('transitionPick').addEventListener('change', e => { setKind(e.target.value); showTransition(); });
-$('transitionTry').addEventListener('click', showTransition);
+$('transitionPick').addEventListener('change', e => { setKind(e.target.value); drawMix(); showTransition(); });
+$('transitionTry').addEventListener('click', () => showTransition());
+drawMix();
+// The user's own rotation: each transition with its chance, and a look at it alone.
+function drawMix() {
+  const box = $('transitionMix');
+  box.hidden = getKind() !== 'mix';
+  if (box.hidden) return;
+  if (!box.childElementCount) box.innerHTML = `<p class="note">האחוזים תמיד משלימים ל־100: העלאה של מעבר אחד מקטינה את האחרים באותו יחס.</p><ul>${MIXED.map(k => `<li data-mix="${k}"><label class="check"><input type="checkbox" /> ${KINDS[k]}</label><input type="range" min="0" max="100" step="1" aria-label="הסיכוי של ${KINDS[k]}" /><label class="mix-pct"><input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="הסיכוי של ${KINDS[k]} באחוזים" />%</label><button type="button" class="icon-btn mini" aria-label="הדגמה של ${KINDS[k]}" title="הדגמה">${icon('play')}</button></li>`).join('')}</ul><button type="button" class="btn-ghost" data-mix-even>סיכוי שווה לכולם</button>`;
+  const mix = getMix(), shown = shownShares(mix);
+  for (const li of box.querySelectorAll('[data-mix]')) {
+    const k = li.dataset.mix, [on, range, num] = li.querySelectorAll('input');
+    on.checked = mix[k] > 0;
+    on.disabled = range.disabled = num.disabled = MIXED.every(o => o === k || !mix[o]);   // the last one cannot leave
+    range.value = shown[k];
+    if (num !== document.activeElement) num.value = shown[k];
+    li.classList.toggle('is-off', !(mix[k] > 0));
+  }
+}
+$('transitionMix').addEventListener('input', e => {
+  const k = e.target.closest('[data-mix]')?.dataset.mix;
+  if (!k || (e.target.type === 'number' && e.target.value === '')) return;
+  setMix(e.target.type === 'checkbox' ? toggleKind(getMix(), k, e.target.checked) : setShare(getMix(), k, e.target.value));
+  drawMix();
+});
+$('transitionMix').addEventListener('focusout', drawMix);   // a number left empty or out of range is written as it is
+$('transitionMix').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if ('mixEven' in b.dataset) { setMix(evenMix(MIXED, MIXED.filter(k => k !== 'none'))); drawMix(); } else showTransition(b.closest('[data-mix]').dataset.mix);
+});
 // The open page changes places with itself, so the choice can be seen at once.
-function showTransition() { pageTransition($('main'), () => {}, { replay: true }); }
+function showTransition(as = '') { pageTransition($('main'), () => {}, { replay: true, as }); }
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';
@@ -100,7 +132,7 @@ const defaultsOf = c => ({ ...c.extras, ...Object.fromEntries(c.fields.map(f => 
 const fieldsNow = key => CALCS[key].fields.filter(f => !CALCS[key].shows || CALCS[key].shows(values[key], f[0], curOf(key)));
 const curOf = key => currencyOf(store.settings, key);
 const unitNow = (key, f) => unitIn(CALCS[key], values[key], f, curOf(key));
-const computeOf = (key, v = values[key], events = []) => CALCS[key].compute(v, events, curOf(key));
+const computeOf = (key, v = values[key], events = []) => (key === 'position' && setPositionUsd(rates().USD), CALCS[key].compute(v, events, curOf(key)));
 const formShape = key => key + curOf(key) + '|' + fieldsNow(key).map(f => f[0] + unitNow(key, f)).join();
 let builtShape = '';
 // The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
@@ -175,17 +207,20 @@ function buildForm(key) {
   if (saving) buildPlannedSliders();
   $('positionActions').hidden = key !== 'position';
   $('positionSetup').hidden = key !== 'position';
+  if (key !== 'position') $('positionSaved').hidden = true;
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
 // Everything the sliders show, from the state.
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
+  const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
   if (current === 'position') syncPosition();
   const plan = planOf(store, current), pinned = pinnedOf(store, current), linked = linksOf(store, current);
   for (const f of fieldsNow(current)) {
     const id = f[0], s = sliders.get(id), top = topOf(current, f);
     s.setMax(Math.min(scaleOf(current, f).hi, top), top);
     s.set(values[current][id], { smooth });
+    s.setHint(hints[id]);
     s.setDefault(Math.min(defaultOf(current, f), top), customDefault(current, id) !== null);
     if (linked[id]) s.setState('linked');
     else if (GOAL_CALCS.includes(current)) s.setState(plan.locked && id === plan.solve ? 'computed' : pinned.includes(id) || (plan.locked && id === 'goal') ? 'locked' : 'free');
@@ -442,7 +477,8 @@ function drawChart(monthly, maxY, rival) {
 }
 
 // ── Scenarios (תרחישים): saved inputs per calculator, compared on their results. Same shape as the old app. ──
-const MAX_SCENARIOS = 12;
+// A position is a scenario of its calculator: the same record, saved and opened from the top of its screen as well.
+const MAX_SCENARIOS = 12, MAX_POSITIONS = 60, topScenarios = () => (current === 'position' ? MAX_POSITIONS : MAX_SCENARIOS);
 // Planned deposits (שינויים עתידיים בהפקדות) per calculator: [{ month, type: 'monthly'|'once', amount }], month 1 = first month.
 // The budget's yearly expenses, in the old site's place: advanced.budget.annualItems [{ id, title, amount }].
 const MAX_YEARLY = 30;
@@ -460,24 +496,55 @@ function renderScenarios() {
     const cells = kpiLabels.map((_, i) => `<td class="num">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
     return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
   }).join('');
-  $('scenarioHead').innerHTML = `<tr><th>תרחיש</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
-  $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
+  const isPos = current === 'position';
+  $('scenariosTitle').textContent = isPos ? 'פוזיציות שמורות' : 'תרחישים';
+  $('scenariosTitle').nextElementSibling.textContent = isPos ? 'כל הנתונים של כל פוזיציה, להשוואה או לטעינה חוזרת.' : 'שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.';
+  $('scenarioName').placeholder = isPos ? 'שם הפוזיציה' : 'שם התרחיש, למשל: 25 שנה';
+  $('scenarioSave').textContent = isPos ? 'שמירת פוזיציה' : 'שמור תרחיש';
+  drawSavedPositions();
+  $('scenarioHead').innerHTML = `<tr><th>${isPos ? 'פוזיציה' : 'תרחיש'}</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
+  $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">${isPos ? 'אין עדיין פוזיציות שמורות.' : 'אין תרחישים שמורים למחשבון הזה.'}</td></tr>`;
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 const rowKey = tr => tr.querySelector('[data-scenario-load]')?.dataset.scenarioLoad || '';
+// The saved positions, above the sliders: one press opens one.
+function drawSavedPositions() {
+  const list = current === 'position' ? scenariosOf('position') : [], box = $('positionSaved');
+  box.hidden = !list.length;
+  box.innerHTML = list.length ? `<span class="sub">שמורות</span><select id="positionOpen" aria-label="פתיחת פוזיציה שמורה"><option value="">פתיחת פוזיציה (${list.length})</option>${list.slice().reverse().map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select>` : '';
+}
+$('positionSaved').addEventListener('change', e => { const rec = scenariosOf('position').find(x => x.id === e.target.value); if (rec) { loadScenario(rec.id); $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(rec.name)}" נפתחה עם המחיר שנשמר.</span>`; } });
+$('positionSave').addEventListener('click', () => {
+  const s = values.position, sheet = openSheet({ title: 'שמירת פוזיציה', sub: 'נשמרים כל הנתונים: הנייר, המחיר, הסטופ, היעד והסיכון.', html: `<form><label>שם<input name="name" type="text" maxlength="42" required value="${escapeHtml([s.symbol || 'פוזיציה', new Date().toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })].join(' '))}" /></label><p class="note"><span class="note-ok">שם שכבר קיים יוחלף בנתונים החדשים.</span></p><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
+  sheet.body.querySelector('input').select();
+  sheet.body.querySelector('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = e.target.elements.name.value.trim();
+    if (!name) return;
+    const kept = scenariosOf('position').filter(x => x.name !== name);
+    if (kept.length >= MAX_POSITIONS) { e.target.querySelector('.note').textContent = `אפשר לשמור עד ${MAX_POSITIONS} פוזיציות. אפשר למחוק ישנות בתחתית העמוד.`; return; }
+    store.scenarios = { ...store.scenarios, position: kept };
+    saveScenario(name);
+    sheet.close();
+    $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(name)}" נשמרה.</span>`;
+  });
+});
 $('scenarioSave').addEventListener('click', () => {
   const name = $('scenarioName').value.trim();
-  if (!name) { $('scenarioMessage').textContent = 'יש להזין שם לתרחיש.'; return; }
+  if (!name) { $('scenarioMessage').textContent = 'צריך לכתוב שם.'; return; }
+  if (scenariosOf(current).length >= topScenarios()) { $('scenarioMessage').textContent = `אפשר לשמור עד ${topScenarios()} למחשבון.`; return; }
+  saveScenario(name);
+  $('scenarioName').value = '';
+  $('scenarioMessage').textContent = 'נשמר.';
+});
+function saveScenario(name) {
   const list = scenariosOf(current);
-  if (list.length >= MAX_SCENARIOS) { $('scenarioMessage').textContent = 'אפשר לשמור עד 12 תרחישים למחשבון.'; return; }
-  store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current] },
+  store.scenarios = { ...(store.scenarios || {}), [current]: [...list, { id: 's' + Date.now() + Math.floor(Math.random() * 9999), name: name.slice(0, 42), values: { ...values[current], ...(current === 'position' ? { live: false, fxLive: false } : {}) }, ...(current === 'position' ? { cur: curOf('position') } : {}),
     ...(current === 'budget' ? { advanced: { annualItems: eventsOf('budget') } } : GOAL_CALCS.includes(current) ? { events: eventsOf(current) } : {}),
     lockState: GOAL_CALCS.includes(current) ? { ...planOf(store, current), pinned: pinnedOf(store, current), manuals: store.goalManuals?.[current] || null } : undefined }] };
   persist();
-  $('scenarioName').value = '';
-  $('scenarioMessage').textContent = 'התרחיש נשמר.';
   rearrange($('scenarioBody'), renderScenarios, rowKey);
-});
+}
 $('scenarioBody').addEventListener('click', e => {
   const load = e.target.closest('[data-scenario-load]'), cmp = e.target.closest('[data-scenario-compare]'), del = e.target.closest('[data-scenario-delete]');
   if (load) loadScenario(load.dataset.scenarioLoad);
@@ -497,6 +564,8 @@ function loadScenario(id) {
     if (!rec) return;
     pushUndo();
     values[current] = { ...defaultsOf(CALCS[current]), ...rec.values };
+    // Its sums are in the currency it was saved in.
+    if (current === 'position' && rec.cur && rec.cur !== curOf('position')) { setSettings({ currency: { ...store.settings?.currency, position: rec.cur } }); syncTopbar(); }
     if (current === 'budget' && rec.advanced) patchTab('advanced', 'budget', { ...store.advanced?.budget, annualItems: yearlyOf(rec.advanced) });
     if (GOAL_CALCS.includes(current) && Array.isArray(rec.events)) patchTab('events', current, rec.events);
     // It brings its own numbers, so nothing here follows another screen any more.
@@ -509,7 +578,7 @@ function loadScenario(id) {
       patchTab('goalManuals', current, l.manuals || null);
     }
     render({ smooth: true });
-    $('scenarioMessage').textContent = 'התרחיש נטען.';
+    $('scenarioMessage').textContent = 'נטען.';
 }
 
 // ── Planned deposits: a list of dated changes, fed into the same futureValue as the chart ──
@@ -694,7 +763,7 @@ $('calcForm').addEventListener('click', e => {
   setPosition({ [g.key]: b.dataset.val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
   document.querySelector(`[data-pos-mode="${b.dataset.posMode}"][data-val="${b.dataset.val}"]`)?.focus();
 });
-// The stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
+// The entry, the stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
 let line = null;
 $('chart').addEventListener('pointerdown', e => {
   const kind = e.target.closest('[data-line]')?.dataset.line;
@@ -710,7 +779,7 @@ $('chart').addEventListener('pointermove', e => {
   if (!line) return;
   const { kind, range: [lo, hi], from, price } = line, p = positionIn(values.position, curOf('position')), gap = (hi - lo) / 100;
   const to = price - (e.clientY - from) * (hi - lo) / chartHeight();
-  const [id, v] = lineValue(values.position, p, kind, kind === 'stop' ? clamp(to, Math.max(lo, p.entry / 100), p.entry - gap) : clamp(to, p.entry + gap, hi));
+  const [id, v] = lineValue(values.position, p, kind, kind === 'entry' ? clamp(to, ...entryLimits(values.position, p, lo, hi, gap)) : kind === 'stop' ? clamp(to, Math.max(lo, p.entry / 100), p.entry - gap) : clamp(to, p.entry + gap, hi));
   line.id = id;
   if (v !== values.position[id]) changeValue(id, v, 'drag');
 });
@@ -868,7 +937,7 @@ $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const SHELL_KEY = 'anav.shell.v1';
 const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
 const TRAIN_VIEWS = ['practice', 'test', 'stats', 'log'];
-const BUDGET_VIEWS = ['month', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
+const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
 function readShell() {
   try { const v = JSON.parse(localStorage.getItem(SHELL_KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; }
 }
@@ -939,7 +1008,17 @@ function syncTopbar() {
   pick.hidden = !list;
   if (list) pick.innerHTML = list.map(c => `<option value="${c}"${c === curOf(sheet) ? ' selected' : ''}>${narrow.matches ? CURRENCIES[c][0] : CURRENCIES[c].join(' ')}</option>`).join('');
   updateUndo();
+  document.querySelectorAll('[data-arrange-screen]').forEach(b => { b.hidden = !SCREENS[screenNow()] && screenNow() !== 'budgets/charts'; });
 }
+// The order of the cards inside a screen (panel-layout.js), set in the same small window as the home's.
+const screenNow = () => ({ budgets: () => 'budgets/' + budgetView.tab(), portfolio: () => 'portfolio/' + portfolioView.view() })[areaNow()]?.() || '';
+const redoLayouts = () => applyLayouts(store.layouts);
+redoLayouts();
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-arrange-screen]')) return;
+  if (screenNow() === 'budgets/charts') budgetView.arrangeBoard();
+  else arrangeScreen(screenNow(), { get: () => store.layouts, set: next => { store.layouts = next; persist(); redoLayouts(); } });
+});
 $('topCurrency').addEventListener('change', e => {
   const sheet = sheetNow(), cur = e.target.value;
   setSettings({ currency: { ...store.settings?.currency, [sheet]: cur } });
@@ -1080,6 +1159,7 @@ $('restoreFile').addEventListener('change', async e => {
     undoStack.length = 0; updateUndo();
     budgetView.replaced(); quiz.reset(); training.reset();
     applySettings();
+    redoLayouts();
     route();
     $('saveStatus').textContent = 'הגיבוי שוחזר';
   } catch (err) {

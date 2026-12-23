@@ -42,7 +42,7 @@ export function createSliderField(spec, on) {
       <div class="slider-head" dir="rtl">
         <label for="range-${id}">${label}</label>
         <span class="slider-tools">${spec.lock ? tool('tool-lock', LOCK + (spec.lock === 'goal' ? '<span></span>' : '')) : ''}${on.keep ? tool('tool-keep', icon('bookmark')) : ''}${def === undefined ? '' : tool('tool-back', icon('rotate-ccw'))}</span>${spec.extra || ''}
-        <span class="slider-badge" aria-hidden="true"></span>
+        <span class="slider-badge" aria-hidden="true"></span><span class="slider-hint" dir="ltr"></span>
         <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' || unit === 'R' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>
       </div>
     </div><span class="slider-ends" dir="ltr" aria-hidden="true"><b></b><b></b></span>`;
@@ -310,6 +310,8 @@ export function createSliderField(spec, on) {
       if (smooth) glide(v); else if (Math.abs(v - shown) > 1e-9 || !frame) { cancelAnimationFrame(frame); draw(v); }
       drawRest();
     },
+    // The same value in other units, beside it (a percent of the account in money, a distance as a price).
+    setHint(text = '') { const h = $('.slider-hint'); if (h.textContent !== text) { h.textContent = text; h.title = text; } },
     // The slider's far end and the field's largest value (the equity follows the price, a year follows the period).
     setMax(hi, top = hi) {
       if (asked === hi + '|' + top || (!asked && base.hi === hi && max === top)) return;

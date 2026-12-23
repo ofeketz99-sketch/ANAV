@@ -5,7 +5,8 @@ import { PeriodFilter } from './period.js';
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { BudgetEngine as B } from './budget-engine.js';
 import { MarketData } from './market-data.js';
-import { timeChart, drawResult, full, dayLabel } from './charts.js';
+import { valueStory, valuePlot } from './value-chart.js';
+import { drawResult, full, dayLabel } from './charts.js';
 import { icon } from './icons.js';
 import { arrange, layoutOf, placed } from './home-layout.js';
 
@@ -88,7 +89,7 @@ export function createHome(ctx) {
     const { bud: b, inv: i } = data;
     for (const el of root.querySelectorAll('[data-plot]')) {
       const width = el.clientWidth;
-      if (el.dataset.plot === 'value') el.innerHTML = timeChart({ rows: i.series, lines: [{ key: 'value', label: 'שווי', color: 'var(--accent)' }, ...(i.series.some(r => r.dep !== null) ? [{ key: 'dep', label: 'הופקד', color: '#ea580c', dash: true }] : [])], width, height: 240, money: ils, more: r => (r.dep === null ? [] : [['רווח', ils(r.value - r.dep)]]), label: 'שווי התיק לאורך זמן' });
+      if (el.dataset.plot === 'value') { const rows = i.series.map((r, k, all) => ({ ...r, net: r.dep, flow: k && r.dep !== null && all[k - 1].dep !== null ? r.dep - all[k - 1].dep : 0 })); el.innerHTML = valueStory(rows, ils) + valuePlot({ rows, show: { flows: true, cash: true }, width, height: 220, money: ils }); }
       else if (el.dataset.plot === 'due') el.innerHTML = drawResult(bars(b.due.months.map(m => m.key), [['תשלומים', b.due.months.map(m => m.sum)]]), { type: 'bar' }, width, 220);
       else el.innerHTML = drawResult(bars(b.months.map(m => m.key), [['צורך', b.months.map(m => m.need)], ['מותרות', b.months.map(m => m.lux)], ...(b.months.some(m => m.other > 0) ? [['אחר', b.months.map(m => m.other)]] : [])]), { type: 'stacked' }, width, 220);
     }

@@ -37,7 +37,7 @@ export const HomeData=(()=>{
     const end=fullIn[fullIn.length-1];
     out.twr=chain(p.all?inside.slice(1):inside);out.from=(base||fullIn[0]).date;
     out.profit=end.dep===null||(base&&base.dep===null)?null:end.value-end.dep-(base?base.value-base.dep:0);
-    out.series=(base?[base,...fullIn]:fullIn).map(r=>({date:r.date,value:r.value,dep:r.dep}));
+    out.series=(base?[base,...fullIn]:fullIn).map(r=>({date:r.date,value:r.value,dep:r.dep,cash:r.cash??null}));
     return out;
   }
   // What each symbol added or took in the period: worth at the end − worth at the start − bought + sold, at today's dollar rate.

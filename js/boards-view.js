@@ -5,7 +5,8 @@ import { ask } from './ask.js';
 import { openSheet } from './sheet.js';
 import { icon } from './icons.js';
 import { ChartData as C } from './chart-data.js';
-import { drawResult, full, exportSvg, COLORS, COLOR_NAMES, dayLabel } from './charts.js';
+import { arrangeWindow, picture } from './home-layout.js';
+import { drawResult, full, exportSvg, COLORS, COLOR_NAMES, dayLabel, xLabel } from './charts.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -29,10 +30,11 @@ export function defaultBoard() {
   ] };
 }
 /** Saved boards as they can be used: what is not a board or a chart is left out. No usable board: the ready one. */
-export function readBoards(raw) {
+export function readBoards(raw, ready = defaultBoard) {
   const boards = (Array.isArray(raw?.boards) ? raw.boards : []).filter(b => isObj(b) && typeof b.id === 'string' && Array.isArray(b.widgets))
     .map(b => ({ ...b, name: String(b.name || 'לוח').slice(0, 40), range: OLD_RANGE[b.range] || b.range || 'all', widgets: b.widgets.filter(w => isObj(w) && isObj(w.cfg) && Array.isArray(w.cfg.metrics)).map((w, i) => ({ ...w, id: String(w.id || 'w' + i), size: ['s', 'm', 'l'].includes(w.size) ? w.size : 'm' })) }));
-  if (!boards.length) boards.push(defaultBoard());
+  if (!boards.length) boards.push(ready());
+  for (const b of boards) b.off = (Array.isArray(b.off) ? b.off : []).filter(id => b.widgets.some(w => w.id === id));
   return { version: 1, active: boards.some(b => b.id === raw?.active) ? raw.active : boards[0].id, boards };
 }
 /** The name of a chart that was given none. */
@@ -41,24 +43,27 @@ export function autoTitle(cfg, D) {
   return what + (cfg.x ? ' לפי ' + d.fields[cfg.x].label : '');
 }
 
-/** ctx: get() the saved boards, set(boards), datasets(), period(key) → {all, from, to}, openTrade(id), hasData() */
+/** ctx: get() the saved boards, set(boards), datasets(range), period(key) → {all, from, to}, hasData(), open: { dataset: record => … }.
+ * For the budget also: root (the id of its box), ready() its first board, first (what a new chart starts from), and ranges() the periods
+ * to choose from inside the bar. */
 export function createBoards(ctx) {
-  const root = document.getElementById('boardsBody');
-  let editing = false, D = null;
-  const all = () => readBoards(ctx.get());
+  const root = document.getElementById(ctx.root || 'boardsBody');
+  let win = null, D = null;   // win: the window that arranges the board, while it is open
+  const all = () => readBoards(ctx.get(), ctx.ready), first = ctx.first || { dataset: 'trades', x: 'endDate', grain: 'month', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'bar' };
   const now = s => s.boards.find(b => b.id === s.active);
-  const range = b => { const p = ctx.period(b.range); return p.all ? {} : { from: p.from, to: p.to }; };
+  const range = b => { if (ctx.ranges) return {}; const p = ctx.period(b.range); return p.all ? {} : { from: p.from, to: p.to }; };
   // Changes one board and saves. The change gets the board and all of them.
-  function edit(change) { const s = all(); change(now(s), s); ctx.set(s); render(); }
+  function edit(change) { const s = all(); change(now(s), s); ctx.set(s); render(); win?.redraw(); }
 
   function render() {
-    D = ctx.datasets();
     const s = all(), b = now(s);
+    D = ctx.datasets(b.range);
     if (!ctx.hasData()) { root.innerHTML = '<section class="card empty-card"><h2>אין עדיין נתונים לגרפים</h2><p class="sub">הגרפים נבנים מהפעולות, מהאחזקות ומהביצועים, ויתמלאו לבד אחרי הרישום הראשון.</p></section>'; return; }
-    const tool = (act, name, ic, off = false) => `<button type="button" class="icon-btn" data-bd="${act}" title="${name}" aria-label="${name}"${off ? ' disabled' : ''}>${ic.length > 2 ? icon(ic) : ic}</button>`;
+    const tool = (act, name, ic) => `<button type="button" class="icon-btn" data-bd="${act}" title="${name}" aria-label="${name}">${icon(ic)}</button>`, shown = b.widgets.filter(w => !b.off.includes(w.id));
     root.innerHTML = `<div class="board-bar">${s.boards.length > 1 ? `<select data-bd-pick aria-label="לוח">${s.boards.map(x => `<option value="${esc(x.id)}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<h2>${esc(b.name)}</h2>`}
-        <span class="board-tools">${editing ? `<button type="button" class="btn-ghost" data-bd="rename">שינוי שם</button><button type="button" class="btn-ghost" data-bd="new">לוח חדש</button>${s.boards.length > 1 ? '<button type="button" class="btn-ghost" data-bd="drop">מחיקת הלוח</button>' : ''}` : ''}<button type="button" class="btn-ghost" data-bd="mode" aria-pressed="${editing}">${icon(editing ? 'check' : 'pencil')} ${editing ? 'סיום' : 'עריכת הלוח'}</button><button type="button" class="btn-primary" data-bd="add">${icon('plus')} גרף חדש</button></span></div>
-      ${b.widgets.length ? `<div class="board">${b.widgets.map((w, i) => `<section class="card widget is-${w.size}" data-w="${esc(w.id)}"><header><h2>${esc(w.cfg.title || 'גרף')}</h2>${editing ? `<span class="widget-tools">${tool('back', 'הזזה אחורה', 'chevron-up', !i)}${tool('forth', 'הזזה קדימה', 'chevron-down', i === b.widgets.length - 1)}${tool('size', 'שינוי גודל', 'arrow-left-right')}${tool('edit', 'עריכת הגרף', 'pencil')}${tool('copy', 'שכפול', 'copy')}${tool('save', 'הורדה כתמונה', 'download')}${tool('remove', 'הסרה מהלוח', 'trash-2')}</span>` : ''}</header><div class="widget-body"></div></section>`).join('')}</div>` : '<section class="card empty-card"><h2>הלוח ריק</h2><p class="sub">אפשר להוסיף גרף ראשון בכפתור "גרף חדש".</p></section>'}`;
+        ${ctx.ranges ? `<label class="period">תקופה<select data-bd-range>${ctx.ranges().map(([k, l]) => `<option value="${k}"${k === b.range ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+        <span class="board-tools"><button type="button" class="btn-ghost" data-bd="mode">${icon('grip-vertical')} סידור הלוח</button><button type="button" class="btn-primary" data-bd="add">${icon('plus')} גרף חדש</button></span></div>
+      ${shown.length ? `<div class="board">${shown.map(w => `<section class="card widget is-${w.size}" data-w="${esc(w.id)}"><header><h2>${esc(w.cfg.title || 'גרף')}</h2><span class="widget-tools">${tool('edit', 'עריכת הגרף', 'pencil')}${tool('save', 'הורדה כתמונה', 'download')}</span></header><div class="widget-body"></div></section>`).join('')}</div>` : '<section class="card empty-card"><h2>הלוח ריק</h2><p class="sub">אפשר להוסיף גרף ראשון בכפתור "גרף חדש".</p></section>'}`;
     draw(b);
   }
   // Each chart is drawn at the real width of its card, so its text keeps its size.
@@ -70,20 +75,19 @@ export function createBoards(ctx) {
   }
 
   // ── The records behind a mark ──
-  function records(cfg, list) {
-    const d = D[cfg.dataset], set = new Set(list), rows = d.rows.filter(r => set.has(String(r.id))), cols = Object.entries(d.fields).slice(0, 8).filter(([k]) => rows.some(r => r[k] !== null && r[k] !== undefined));
-    const cell = (r, [k, f]) => (r[k] === null || r[k] === undefined ? '–' : f.type === 'num' ? `<bdi>${full(r[k], f.unit)}</bdi>` : f.type === 'date' ? dayLabel(r[k]) : esc(r[k]));
-    const trades = cfg.dataset === 'trades';
-    const sheet = openSheet({ title: cfg.title || 'הרשומות', sub: rows.length === 1 ? 'רשומה אחת' : rows.length + ' רשומות' + (trades ? '. לחיצה על עסקה פותחת את הניתוח שלה.' : ''), wide: true,
-      html: `<div class="table-wrap"><table class="table"><thead><tr>${cols.map(([, f]) => `<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 500).map(r => `<tr${trades ? ` class="is-link" tabindex="0" role="button" data-trade="${esc(r.id)}"` : ''}>${cols.map(c => `<td${c[1].type === 'num' ? ' class="num"' : ''}>${cell(r, c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > 500 ? `<p class="sheet-note">מוצגות 500 מתוך ${rows.length}.</p>` : ''}` });
-    const go = e => { const tr = e.target.closest('[data-trade]'); if (tr) { sheet.close(); ctx.openTrade(tr.dataset.trade); } };
+  function records(cfg, list, from = D) {
+    const d = from[cfg.dataset], open = ctx.open?.[cfg.dataset], set = new Set(list), rows = d.rows.filter(r => set.has(String(r.id))), cols = Object.entries(d.fields).slice(0, 8).filter(([k]) => rows.some(r => r[k] !== null && r[k] !== undefined));
+    const cell = (r, [k, f]) => (r[k] === null || r[k] === undefined ? '–' : f.type === 'num' ? `<bdi>${full(r[k], f.unit)}</bdi>` : f.type === 'date' ? (f.grain ? xLabel(r[k].slice(0, 7), f.grain) : dayLabel(r[k])) : esc(r[k]));
+    const sheet = openSheet({ title: cfg.title || 'הרשומות', sub: rows.length === 1 ? 'רשומה אחת' : rows.length + ' רשומות' + (open ? '. ' + open.says : ''), wide: true,
+      html: `<div class="table-wrap"><table class="table"><thead><tr>${cols.map(([, f]) => `<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 500).map(r => `<tr${open ? ` class="is-link" tabindex="0" role="button" data-record="${esc(r.id)}"` : ''}>${cols.map(c => `<td${c[1].type === 'num' ? ' class="num"' : ''}>${cell(r, c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > 500 ? `<p class="sheet-note">מוצגות 500 מתוך ${rows.length}.</p>` : ''}` });
+    const go = e => { const tr = open && e.target.closest('[data-record]'); if (tr) { sheet.close(); open.go(rows.find(r => String(r.id) === tr.dataset.record)); } };
     sheet.body.addEventListener('click', go);
     sheet.body.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
   }
 
   // ── Building a chart: the preview follows every choice ──
   function build(w) {
-    let draft = w ? JSON.parse(JSON.stringify({ ...w.cfg, size: w.size })) : { title: '', dataset: 'trades', x: 'endDate', grain: 'month', group: '', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'bar', filters: [], legend: true, labels: false, color: 0, size: 'm' };
+    let draft = w ? JSON.parse(JSON.stringify({ ...w.cfg, size: w.size })) : { title: '', group: '', filters: [], legend: true, labels: false, refs: false, color: 0, size: 'm', ...JSON.parse(JSON.stringify(first)) };
     draft.filters ||= [];
     const sheet = openSheet({ title: w ? 'עריכת גרף' : 'גרף חדש', wide: true }), body = sheet.body;
     body.classList.add('builder');
@@ -91,9 +95,10 @@ export function createBoards(ctx) {
     const nums = d => Object.entries(d.fields).filter(([, f]) => f.type === 'num'), cats = d => Object.entries(d.fields).filter(([, f]) => f.type === 'cat');
     // Whatever the change left without meaning is put right before anything is drawn.
     function tidy() {
-      if (!D[draft.dataset]) draft.dataset = 'trades';
+      if (!D[draft.dataset]) draft.dataset = first.dataset;
       const d = D[draft.dataset];
       if (draft.x && !d.fields[draft.x]) draft.x = '';
+      if (d.fields[draft.x]?.grain === 'month' && ['day', 'week'].includes(draft.grain)) draft.grain = 'month';
       if (draft.group && (!d.fields[draft.group] || draft.group === draft.x)) draft.group = '';
       draft.metrics = draft.metrics.filter(m => m.agg === 'count' || d.fields[m.field]);
       if (!draft.metrics.length) draft.metrics = [{ field: nums(d)[0][0], agg: C.aggsFor(nums(d)[0][1])[0] }];
@@ -104,21 +109,21 @@ export function createBoards(ctx) {
     }
     function drawBuilder() {
       const chk = tidy(), d = D[draft.dataset], xf = draft.x && d.fields[draft.x], ff = draft.filters[0]?.field || '';
-      const values = ff ? [...new Set(d.rows.flatMap(r => (ff === 'tag' && r.tags?.length ? r.tags : [r[ff]])).filter(v => v !== null && v !== undefined))].sort() : [];
+      const values = ff ? [...new Set(d.rows.flatMap(r => (ff === 'tag' && r.tags?.length ? r.tags : [r[ff]])).filter(v => v !== null && v !== undefined))].sort((a, b) => a.localeCompare(b, 'he')) : [];
       const focus = document.activeElement?.dataset?.ch, at = document.activeElement?.dataset?.i;
       body.innerHTML = `<div class="builder-form"><div class="fields">
           <label class="is-wide">נתונים<select data-ch="dataset">${Object.entries(D).map(([k, v]) => opt(k, `${v.label} (${v.rows.length})`, draft.dataset)).join('')}</select></label>
           ${draft.metrics.map((m, i) => `<div class="metric is-wide"><label>${i ? 'מדד שני' : 'מה למדוד'}<select data-ch="field" data-i="${i}">${opt('__count', 'מספר רשומות', m.agg === 'count' ? '__count' : m.field)}${nums(d).map(([k, f]) => opt(k, f.label, m.agg === 'count' ? '' : m.field)).join('')}</select></label>${m.agg === 'count' ? '' : `<label>חישוב<select data-ch="agg" data-i="${i}">${C.aggsFor(d.fields[m.field]).map(a => opt(a, C.AGGS[a], m.agg)).join('')}</select></label>`}${i ? `<button type="button" class="icon-btn" data-ch="less" aria-label="הסרת המדד השני">${icon('x')}</button>` : ''}</div>`).join('')}
           ${draft.metrics.length < 2 ? '<button type="button" class="btn-ghost is-wide" data-ch="more">+ מדד שני</button>' : ''}
-          <label>לפי<select data-ch="x">${opt('', 'בלי ציר (מספר אחד או פיזור)', draft.x)}${Object.entries(d.fields).filter(([, f]) => f.type !== 'num').map(([k, f]) => opt(k, f.label, draft.x)).join('')}</select></label>
-          ${xf?.type === 'date' ? `<label>כל<select data-ch="grain">${Object.entries(C.GRAINS).map(([k, l]) => opt(k, l, draft.grain)).join('')}</select></label>` : ''}
+          <label>לפי<select data-ch="x">${opt('', 'בלי ציר (מספר אחד, או פיזור של שני מדדים)', draft.x)}${Object.entries(d.fields).filter(([, f]) => f.type !== 'num').map(([k, f]) => opt(k, f.label, draft.x)).join('')}</select></label>
+          ${xf?.type === 'date' ? `<label>כל<select data-ch="grain">${Object.entries(C.GRAINS).filter(([k]) => !xf.grain || !['day', 'week'].includes(k)).map(([k, l]) => opt(k, l, draft.grain)).join('')}</select></label>` : ''}
           <label>פיצול לקבוצות<select data-ch="group">${opt('', 'ללא', draft.group)}${cats(d).filter(([k]) => k !== draft.x).map(([k, f]) => opt(k, f.label, draft.group)).join('')}</select></label>
           <label>סינון<select data-ch="filter">${opt('', 'ללא', ff)}${cats(d).map(([k, f]) => opt(k, f.label, ff)).join('')}</select></label>
           ${ff ? `<label>רק<select data-ch="value">${opt('', 'הכול', draft.filters[0].value)}${values.map(v => opt(v, v, draft.filters[0].value)).join('')}</select></label>` : ''}</div>
         <div class="type-pick"><span id="typeName">סוג הגרף</span><div class="inv-chips" role="group" aria-labelledby="typeName">${Object.entries(C.TYPES).map(([k, l]) => `<button type="button" class="inv-chip" data-type="${k}" aria-pressed="${draft.type === k}"${chk.types.includes(k) ? '' : ` disabled title="${esc(chk.why[k] || '')}"`}>${l}</button>`).join('')}</div></div>
         <div class="fields"><label class="is-wide">כותרת<input type="text" data-ch="title" maxlength="60" value="${esc(draft.title || '')}" placeholder="${esc(chk.errors.length ? '' : autoTitle(draft, D))}" /></label>
           <label>גודל<select data-ch="size">${opt('s', 'קטן', draft.size)}${opt('m', 'חצי שורה', draft.size)}${opt('l', 'שורה מלאה', draft.size)}</select></label><label>צבע<select data-ch="color">${COLOR_NAMES.map((n, i) => opt(i, n, (draft.color || 0) % COLORS.length)).join('')}</select></label>
-          <label class="check"><input type="checkbox" data-ch="legend"${draft.legend !== false ? ' checked' : ''} /> מקרא</label><label class="check"><input type="checkbox" data-ch="labels"${draft.labels ? ' checked' : ''} /> ערכים על הגרף</label></div></div>
+          <label class="check"><input type="checkbox" data-ch="legend"${draft.legend !== false ? ' checked' : ''} /> מקרא</label><label class="check"><input type="checkbox" data-ch="labels"${draft.labels ? ' checked' : ''} /> ערכים על הגרף</label><label class="check"><input type="checkbox" data-ch="refs"${draft.refs ? ' checked' : ''} /> קו ממוצע${d.limits?.length ? ' ותקרה' : ''}</label></div></div>
         <div class="builder-view"><h3>${esc(draft.title || (chk.errors.length ? 'תצוגה מקדימה' : autoTitle(draft, D)))}</h3><div class="preview"></div><p class="note" role="alert">${esc(chk.errors[0] || '')}</p><div class="form-actions"><button type="button" class="btn-primary" data-ch="done"${chk.errors.length ? ' disabled' : ''}>${w ? 'שמירת הגרף' : 'הוספה ללוח'}</button></div></div>`;
       const box = body.querySelector('.preview');
       box.innerHTML = drawResult(C.compute(draft, D, range(now(all()))), draft, box.clientWidth);
@@ -134,7 +139,7 @@ export function createBoards(ctx) {
       else if (k === 'filter') draft.filters = el.value ? [{ field: el.value, value: '' }] : [];
       else if (k === 'value') draft.filters[0].value = el.value;
       else if (k === 'color') draft.color = Number(el.value);
-      else if (k === 'legend' || k === 'labels') draft[k] = el.checked;
+      else if (k === 'legend' || k === 'labels' || k === 'refs') draft[k] = el.checked;
       else draft[k] = el.value;
       drawBuilder();
     });
@@ -154,6 +159,23 @@ export function createBoards(ctx) {
       }
     });
     drawBuilder();
+  }
+  // ── The board as a sketch: order, size, what is shown, and the boards themselves ──
+  const SIZE = { s: ['is-s', 'קטן'], m: ['', 'חצי שורה'], l: ['is-wide', 'שורה מלאה'] }, SHAPE = { line: 'line', area: 'line', kpi: 'kpi', table: 'table', heatmap: 'table', scatter: 'dots', donut: 'ring' };
+  function openArrange() {
+    const at = id => now(all()).widgets.find(w => w.id === id), nameOf = w => w?.cfg.title || 'גרף';
+    const mini = (act, id, name, ic) => `<button type="button" class="icon-btn mini" data-act="${act}" data-of="${esc(id)}" title="${name}" aria-label="${name}: ${esc(nameOf(at(id)))}">${icon(ic)}</button>`;
+    win = arrangeWindow({
+      title: 'סידור הלוח', sub: 'גוררים גרף למקום אחר, משנים גודל או מסתירים. השינוי מיידי.', kind: 'is-board', onClose: () => { win = null; },
+      read: () => { const b = now(all()); return { order: b.widgets.map(w => w.id), off: b.off }; },
+      place: s => s.order.filter(id => !s.off.includes(id)).map(id => ({ id, cls: SIZE[at(id).size][0] })),
+      name: id => nameOf(at(id)), sketch: id => picture(SHAPE[at(id).cfg.type] || 'bars'),
+      keep: s => edit(b => { b.widgets.sort((x, y) => s.order.indexOf(x.id) - s.order.indexOf(y.id)); b.off = s.off; }),
+      tools: id => `<div class="hl-tools"><button type="button" class="hl-size" data-act="size" data-of="${esc(id)}" title="שינוי גודל">${SIZE[at(id).size][1]}</button>${mini('edit', id, 'עריכת הגרף', 'pencil')}${mini('copy', id, 'שכפול', 'copy')}</div>`,
+      trayTools: id => mini('remove', id, 'מחיקה מהלוח', 'trash-2'),
+      more: () => `<button type="button" class="btn-ghost" data-act="add">${icon('plus')} גרף חדש</button><button type="button" class="btn-ghost" data-act="rename">שינוי שם</button><button type="button" class="btn-ghost" data-act="new">לוח חדש</button>${all().boards.length > 1 ? '<button type="button" class="btn-ghost" data-act="drop">מחיקת הלוח</button>' : ''}`,
+      act: doAct,
+    });
   }
   // A name, asked for in a small window.
   function askName(title, value, done) {
@@ -176,27 +198,28 @@ export function createBoards(ctx) {
     img.src = url;
   }
 
-  root.addEventListener('click', async e => {
-    const id = e.target.closest('[data-w]')?.dataset.w, act = e.target.closest('[data-bd]')?.dataset.bd, s = all(), b = now(s), w = b.widgets.find(x => x.id === id), i = b.widgets.indexOf(w);
-    if (!act) { const hit = e.target.closest('[data-ids]'); if (hit && w) records(w.cfg, hit.dataset.ids.split(',')); return; }
-    const move = to => edit(x => { const [it] = x.widgets.splice(i, 1); x.widgets.splice(to, 0, it); });
-    if (act === 'mode') { editing = !editing; render(); }
+  root.addEventListener('click', e => {
+    const id = e.target.closest('[data-w]')?.dataset.w, act = e.target.closest('[data-bd]')?.dataset.bd;
+    if (act) { doAct(act, id); return; }
+    const hit = e.target.closest('[data-ids]'), w = hit && now(all()).widgets.find(x => x.id === id);
+    if (w) records(w.cfg, hit.dataset.ids.split(','));
+  });
+  async function doAct(act, id) {
+    const s = all(), b = now(s), w = b.widgets.find(x => x.id === id), i = b.widgets.indexOf(w);
+    if (act === 'mode') openArrange();
     else if (act === 'add') build();
     else if (act === 'edit') build(w);
-    else if (act === 'back') move(i - 1);
-    else if (act === 'forth') move(i + 1);
     else if (act === 'size') edit(x => { x.widgets[i].size = { s: 'm', m: 'l', l: 's' }[w.size]; });
     else if (act === 'copy') edit(x => { x.widgets.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(w)), id: uid('w') }); });
     else if (act === 'save') savePicture(w);
-    else if (act === 'remove') { if (await ask(`להסיר את "${w.cfg.title || 'הגרף'}" מהלוח?`, { yes: 'הסרה', danger: true })) edit(x => { x.widgets = x.widgets.filter(y => y.id !== id); }); }
-    else if (act === 'new') askName('לוח חדש', `לוח ${s.boards.length + 1}`, name => edit((_, set) => { const nb = { id: uid('b'), name, range: 'all', widgets: [] }; set.boards.push(nb); set.active = nb.id; }));
+    else if (act === 'remove') { if (await ask(`למחוק את "${w.cfg.title || 'הגרף'}" מהלוח?`, { yes: 'מחיקה', danger: true })) edit(x => { x.widgets = x.widgets.filter(y => y.id !== id); x.off = x.off.filter(k => k !== id); }); }
+    else if (act === 'new') askName('לוח חדש', `לוח ${s.boards.length + 1}`, name => edit((_, set) => { const nb = { id: uid('b'), name, range: 'all', widgets: [], off: [] }; set.boards.push(nb); set.active = nb.id; }));
     else if (act === 'rename') askName('שינוי שם', b.name, name => edit(x => { x.name = name; }));
     else if (act === 'drop') { if (await ask(`למחוק את הלוח "${b.name}" ואת הגרפים שבו?`, { yes: 'מחיקה', danger: true })) edit((x, set) => { set.boards = set.boards.filter(y => y.id !== x.id); set.active = set.boards[0].id; }); }
-    if (['back', 'forth', 'size'].includes(act)) root.querySelector(`[data-w="${CSS.escape(id)}"] [data-bd="${act}"]:not(:disabled)`)?.focus();
-  });
+  }
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.ch-hit')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
-  root.addEventListener('change', e => { if (e.target.matches('[data-bd-pick]')) edit((_, s) => { s.active = e.target.value; }); });
+  root.addEventListener('change', e => { if (e.target.matches('[data-bd-range]')) edit(b => { b.range = e.target.value; }); if (e.target.matches('[data-bd-pick]')) edit((_, s) => { s.active = e.target.value; }); });
   let wide = 0, timer = 0;
   new ResizeObserver(([x]) => { const w = Math.round(x.contentRect.width); if (!w || Math.abs(w - wide) < 8) return; wide = w; clearTimeout(timer); timer = setTimeout(() => { if (D && root.querySelector('.board')) draw(); }, 120); }).observe(root);
-  return { render, range: () => now(all()).range, setRange: key => edit(b => { b.range = key; }) };
+  return { render, records, arrange: openArrange, range: () => now(all()).range, setRange: key => edit(b => { b.range = key; }) };
 }

@@ -1,4 +1,5 @@
-// ChartData: from ANAV-OLD 97-chart-data.js, the logic unchanged.
+// ChartData: from ANAV-OLD 97-chart-data.js. Added here: a point for every record over time, categories with an order of
+// their own (field.order; field.only leaves out records without a value), small groups joined into one, and reference lines.
 
 
 // Chart data layer: typed datasets built from the portfolio, aggregation rules, chart-type rules and drill-down.
@@ -24,12 +25,12 @@ export const ChartData=(()=>{
     ds.trades={label:'עסקאות',key:'trades',fields:{
         endDate:{label:'תאריך סגירה',type:'date'},startDate:{label:'תאריך פתיחה',type:'date'},
         symbol:{label:'נייר',type:'cat'},market:{label:'שוק',type:'cat'},sector:{label:'סקטור',type:'cat'},kind:{label:'סוג נכס',type:'cat'},
-        status:{label:'מצב',type:'cat'},result:{label:'תוצאה',type:'cat'},tag:{label:'תגית',type:'cat'},
+        status:{label:'מצב',type:'cat'},result:{label:'תוצאה',type:'cat'},tag:{label:'תגית',type:'cat'},style:{label:'סוג עסקה',type:'cat'},
         netUSD:{label:'נטו ($)',type:'num',unit:'USD'},netILS:{label:'נטו (₪)',type:'num',unit:'ILS'},
         feesUSD:{label:'עמלות ($)',type:'num',unit:'USD'},returnPct:{label:'תשואה לעסקה',type:'num',unit:'pct'},days:{label:'ימי החזקה',type:'num',unit:'days'}},
       rows:calc.trades.map(t=>{const i=ins(t.symbol),tags=t.plan?.tags||[];return {id:t.id,endDate:t.endDate,startDate:t.startDate,symbol:t.symbol,market:E.MARKETS[t.market].label,
         sector:i.sector||'לא מוגדר',kind:KIND[i.kind]||(t.market==='CRYPTO'?'קריפטו':'לא מוגדר'),status:t.status==='open'?'פתוחה':'סגורה',
-        result:t.status!=='closed'?'פתוחה':t.net>0?'רווח':t.net<0?'הפסד':'איזון',tag:tags[0]||'ללא תגית',tags,
+        result:t.status!=='closed'?'פתוחה':t.net>0?'רווח':t.net<0?'הפסד':'איזון',tag:tags[0]||'ללא תגית',tags,style:t.plan?.style||'לא הוגדר',
         netUSD:t.status==='closed'&&t.currency==='USD'?t.net:null,netILS:t.status==='closed'&&t.currency==='ILS'?t.net:null,
         feesUSD:t.currency==='USD'?t.fees:null,returnPct:t.returnPct,days:t.days};})};
     ds.actions={label:'פעולות',key:'actions',fields:{
@@ -51,8 +52,9 @@ export const ChartData=(()=>{
         unrealizedUSD:h.currency==='USD'?h.unrealized:null,unrealizedPct:h.unrealizedPct};})};
     ds.daily={label:'שווי יומי מחושב',key:'daily',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי התיק (₪)',type:'num',unit:'ILS',level:true},
-        daily:{label:'שינוי יומי',type:'num',unit:'pct'},flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'}},
-      rows:(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,flow:r.flow||null}))};
+        daily:{label:'שינוי יומי',type:'num',unit:'pct'},flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'},
+        net:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},cash:{label:'מזומן (₪)',type:'num',unit:'ILS',level:true},invested:{label:'מושקע בניירות (₪)',type:'num',unit:'ILS',level:true}},
+      rows:(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,flow:r.flow||null,net:r.net??null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
     ds.broker={label:'שווי לפי הברוקר',key:'broker',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי החשבון (₪)',type:'num',unit:'ILS',level:true},
         netDeposits:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},profit:{label:'רווח / הפסד (₪)',type:'num',unit:'ILS',level:true},
@@ -70,6 +72,8 @@ export const ChartData=(()=>{
     if(g==='quarter')return d.slice(0,4)+'-Q'+(Math.floor((+d.slice(5,7)-1)/3)+1);
     const dt=new Date(d+'T00:00:00Z'),wd=(dt.getUTCDay()+6)%7;dt.setUTCDate(dt.getUTCDate()-wd);return dt.toISOString().slice(0,10);
   }
+  // Colours are told apart up to eight; more groups than that are joined, the smallest ones first.
+  const MAX_GROUPS=8,REST='כל השאר';
   // ---------- validation and suggestions ----------
   const TYPES={line:'קו',area:'שטח',bar:'עמודות',stacked:'עמודות מוערמות',donut:'טבעת',scatter:'פיזור',heatmap:'מפת חום',kpi:'כרטיס מדד',table:'טבלה מסכמת'};
   function check(cfg,ds){
@@ -84,12 +88,12 @@ export const ChartData=(()=>{
     if(units.includes('ILS')&&units.includes('USD'))errors.push('אין לערבב שקלים ודולרים באותו גרף');
     const types=[];
     const allow=(t,ok,reason)=>{if(ok)types.push(t);else why[t]=reason;};
-    allow('line',xf?.type==='date'&&ms.length>=1,'קו מתאים לציר זמן');
-    allow('area',xf?.type==='date'&&ms.length===1&&units.length===1,'שטח מתאים למדד אחד על ציר זמן');
+    allow('line',(xf?.type==='date'||!!xf?.order)&&ms.length>=1,'קו מתאים לציר זמן');
+    allow('area',(xf?.type==='date'||!!xf?.order)&&ms.length===1&&units.length===1,'שטח מתאים למדד אחד על ציר זמן');
     allow('bar',!!xf&&ms.length>=1,'צריך ציר קטגוריה או זמן');
     allow('stacked',!!xf&&!!gf&&ms.length===1&&!ms.some(m=>d.fields[m.field]?.unit==='pct'||d.fields[m.field]?.level||m.agg==='avg'),'מוערמות דורשות פיצול לקבוצות ומדד שאפשר לחבר');
     allow('donut',xf?.type==='cat'&&!gf&&ms.length===1&&!ms.some(m=>d.fields[m.field]?.unit==='pct'||m.agg==='avg'||m.agg==='cum'),'טבעת מתאימה לחלוקה של סכום אחד לפי קטגוריה');
-    allow('scatter',!xf&&ms.length===2&&ms.every(m=>m.agg!=='count'),'פיזור דורש שני מדדים, בלי ציר X (כל רשומה היא נקודה)');
+    allow('scatter',(xf?xf.type==='date'&&!gf&&ms.length===1:ms.length===2)&&ms.every(m=>m.agg!=='count'),'פיזור דורש שני מדדים בלי ציר, או מדד אחד לפי תאריך (כל רשומה היא נקודה)');
     allow('heatmap',!!xf&&!!gf&&ms.length===1,'מפת חום דורשת ציר ופיצול לקבוצות');
     allow('kpi',ms.length===1&&!xf,'כרטיס מדד מציג מספר אחד, בלי ציר');
     allow('table',ms.length>=1,'');
@@ -128,28 +132,49 @@ export const ChartData=(()=>{
     const ms=cfg.metrics.map(m=>({...m,f:m.agg==='count'?{label:'מספר רשומות',unit:'count'}:d.fields[m.field]}));
     const units=[...new Set(ms.map(m=>m.f.unit))];
     if(cfg.type==='scatter'){
-      const pts=rows.filter(r=>Number.isFinite(r[ms[0].field])&&Number.isFinite(r[ms[1].field])).map(r=>({x:r[ms[0].field],y:r[ms[1].field],ids:[r.id],label:r.symbol||r.date||''}));
+      const name=r=>r.symbol||r.label||r.date||'';
+      if(xf)return {kind:'scatter',time:true,xMetric:{f:{label:xf.label,unit:'date'}},yMetric:ms[0],points:rows.filter(r=>r[cfg.x]&&Number.isFinite(r[ms[0].field])).map(r=>({x:Date.parse(r[cfg.x]+'T00:00:00Z'),y:r[ms[0].field],ids:[r.id],label:name(r)})),count:rows.length};
+      const pts=rows.filter(r=>Number.isFinite(r[ms[0].field])&&Number.isFinite(r[ms[1].field])).map(r=>({x:r[ms[0].field],y:r[ms[1].field],ids:[r.id],label:name(r)}));
       return {kind:'scatter',xMetric:ms[0],yMetric:ms[1],points:pts,count:rows.length};
     }
     if(!xf){
       return {kind:'single',series:ms.map(m=>({name:(AGGS[m.agg]||'')+' '+m.f.label,unit:m.f.unit,points:[{x:'',y:agg(m.agg,rows.map(r=>m.agg==='count'?1:r[m.field])),ids:rows.map(r=>r.id)}]})),count:rows.length};
     }
+    for(const k of [cfg.x,cfg.group])if(k&&d.fields[k].only)rows=rows.filter(r=>r[k]!==null&&r[k]!==undefined);
     const keyOf=r=>xf.type==='date'?bucket(r[cfg.x],cfg.grain||'month'):String(r[cfg.x]??'—');
-    const groups=cfg.group?[...new Set(rows.map(r=>String(r[cfg.group]??'—')))]:[null];
-    const xs=[...new Set(rows.map(keyOf))].filter(x=>x!==null);
-    if(xf.type!=='date'&&ms.length){const tot=x=>agg(ms[0].agg==='count'?'count':'sum',rows.filter(r=>keyOf(r)===x).map(r=>ms[0].agg==='count'?1:r[ms[0].field]))||0;xs.sort((a,b)=>tot(b)-tot(a));}
+    let groups=cfg.group?[...new Set(rows.map(r=>String(r[cfg.group]??'—')))]:[null];
+    const gf=cfg.group?d.fields[cfg.group]:null,groupOf=r=>String(r[cfg.group]??'—');
+    let joined=new Set();
+    if(gf?.order)groups=gf.order.filter(g=>groups.includes(g));
+    else if(gf){
+      const size=Object.fromEntries(groups.map(g=>[g,0]));
+      for(const r of rows)size[groupOf(r)]+=ms[0].agg==='count'?1:Math.abs(r[ms[0].field]||0);
+      groups.sort((a,b)=>size[b]-size[a]);
+      if(groups.length>MAX_GROUPS&&cfg.type!=='heatmap'&&cfg.type!=='table'){joined=new Set(groups.slice(MAX_GROUPS-1));groups=[...groups.slice(0,MAX_GROUPS-1),REST];}
+    }
+    const xs=xf.order?(rows.length?xf.order.slice():[]):[...new Set(rows.map(keyOf))].filter(x=>x!==null);
+    if(xf.type!=='date'&&!xf.order&&ms.length){const tot=x=>agg(ms[0].agg==='count'?'count':'sum',rows.filter(r=>keyOf(r)===x).map(r=>ms[0].agg==='count'?1:r[ms[0].field]))||0;xs.sort((a,b)=>tot(b)-tot(a));}
     const series=[];
     for(const m of ms)for(const g of groups){
       const pts=[];let run=0;
       for(const x of xs){
-        const rs=rows.filter(r=>keyOf(r)===x&&(g===null||String(r[cfg.group]??'—')===g));
+        const rs=rows.filter(r=>keyOf(r)===x&&(g===null||(g===REST&&joined.size?joined.has(groupOf(r)):groupOf(r)===g)));
         let y=rs.length?agg(m.agg==='cum'?'sum':m.agg,rs.map(r=>m.agg==='count'?1:r[m.field])):null;
         if(m.agg==='cum'){run+=y||0;y=run;}
         pts.push({x,y,ids:rs.map(r=>r.id)});
       }
-      series.push({name:(g!==null?g+' · ':'')+(ms.length>1||g===null?(AGGS[m.agg]+' '+m.f.label):''),group:g,metric:m.field,agg:m.agg,unit:m.f.unit,axis:units.indexOf(m.f.unit),points:pts});
+      // A running sum over the days of a month ends with its last record: the days after it have not come yet.
+      if(m.agg==='cum'&&xf.order){let i=pts.length-1;while(i>=0&&!pts[i].ids.length)pts[i--].y=null;}
+      series.push({name:[g,ms.length>1||g===null?AGGS[m.agg]+' '+m.f.label:null].filter(t=>t!==null).join(' · '),group:g,metric:m.field,agg:m.agg,unit:m.f.unit,axis:units.indexOf(m.f.unit),points:pts});
     }
-    return {kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
+    // Lines to compare with: the average of the places on the axis, and a limit the dataset has for this very sum.
+    const refs=[];
+    if(cfg.refs&&ms.length===1&&ms[0].agg!=='cum'&&(groups.length===1||cfg.type==='stacked')){
+      const tot=xs.map((x,i)=>{const v=series.map(s=>s.points[i].y).filter(Number.isFinite);return v.length?v.reduce((a,y)=>a+y,0):null;}).filter(v=>v!==null);
+      if(tot.length>1)refs.push({label:'ממוצע',value:tot.reduce((a,v)=>a+v,0)/tot.length});
+      if(ms[0].agg==='sum'&&!(cfg.filters||[]).some(f=>f?.value))for(const l of d.limits||[])if(l.x===cfg.x&&l.grain===(cfg.grain||'month')&&l.field===ms[0].field)refs.push({label:l.label,value:l.value});
+    }
+    return {refs,plain:!!ms[0].f.plain,ordered:!!xf.order,kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
   }
   return {build,check,suggest,compute,aggsFor,bucket,UNIT,AGGS,TYPES,GRAINS};
 })();

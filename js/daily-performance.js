@@ -38,7 +38,7 @@ export const DailyPerformance=(()=>{
     const dates=[...set].sort();
     if(!dates.length)return empty;
     // Flows are accumulated since the last complete day, so a gap is bridged in one step instead of being dropped.
-    const qty={},cash={USD:0,ILS:0};let k=0,prev=null,twr=null,pending=0,broken=false;const rows=[],missing={};
+    const qty={},cash={USD:0,ILS:0};let k=0,prev=null,twr=null,pending=0,broken=false;const rows=[],missing={};let net=0;
     for(const d of dates){
       let flow=0;
       const rateBar=lastOnOrBefore(fx,d,FX_CARRY_DAYS),rate=rateBar?rateBar[4]:null;
@@ -67,7 +67,9 @@ export const DailyPerformance=(()=>{
       let daily=null,since=null;
       if(ok&&prev&&prev.value&&!broken){daily=((value-pending)/prev.value-1)*100;since=prev.date;}
       if(daily!==null)twr=((twr===null?1:1+twr/100)*(1+daily/100)-1)*100;
-      const row={date:d,value:ok?value:null,flow:Number.isFinite(flow)?flow:null,daily,since,missing:miss};
+      // net: all that was put in less what was taken out, up to this day; cash: the money that is not in papers.
+      net=Number.isFinite(flow)&&net!==null?net+flow:null;
+      const row={date:d,value:ok?value:null,net,cash:cash.USD===0?Math.round(cash.ILS):rate?Math.round(cash.ILS+cash.USD*rate):null,flow:Number.isFinite(flow)?flow:null,daily,since,missing:miss};
       rows.push(row);
       if(ok){prev=row;pending=0;broken=false;}
     }

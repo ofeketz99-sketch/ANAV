@@ -6,6 +6,23 @@ import { niceTicks } from './trade-chart.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
+// A sum of the account in dollars, when the account is in shekels. usdRate: shekels for a dollar, also for a paper in shekels.
+let usdRate = 0;
+export const setUsdRate = rate => { usdRate = Number(rate) > 0 ? Number(rate) : 0; };
+const dollars = (p, v) => { const rate = p.cur === 'USD' ? p.fx : usdRate; return p.accountCur === 'ILS' && rate > 0 && Number.isFinite(v) ? '$' + (v / rate).toLocaleString('en-US', { maximumFractionDigits: Math.abs(v / rate) < 100 ? 2 : 0 }) : ''; };
+const sums = (p, v) => [dollars(p, v), amount(p, v)].filter(Boolean).join(' · ');
+
+/** Beside each slider: what it stands for in money, and in the units it is not set in. { field: text } */
+export function positionHints(p) {
+  if (!(p.entry > 0)) return {};
+  const price = v => positionPrice(v, p.sign), far = v => positionPrice(Math.abs(v - p.entry), p.sign);
+  return {
+    account: dollars(p, p.account), risk: sums(p, p.budget), riskAmt: [positionPct(p.riskPct), dollars(p, p.budget)].filter(Boolean).join(' · '),
+    stop: `${price(p.stop)} · −${far(p.stop)}`, stopPrice: `−${positionPct(p.stopPct)} · −${far(p.stop)}`,
+    rr: `${price(p.target)} · +${far(p.target)}`, tpPct: `${price(p.target)} · +${far(p.target)}`, tpPrice: `+${positionPct(p.targetPct)} · +${far(p.target)}`,
+    maxPos: sums(p, p.capValue), maxPosAmt: [positionPct(p.capPct), dollars(p, p.capValue)].filter(Boolean).join(' · '),
+  };
+}
 
 // The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
 const past = new Map(), SHOWN = 45;
@@ -30,9 +47,9 @@ export function computePosition(s, cur) {
   return {
     kpis: [
       ['יחידות לקנייה', positionUnits(p.qty, ''), { risk: 'לפי הסכום בסיכון', cap: 'נעצר בתקרת הפוזיציה', fees: 'העמלות גדולות מהסיכון', input: 'חסרים נתונים' }[p.limit]],
-      ['שווי הפוזיציה', p.valueIls, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.share))} מהתיק`],
-      ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות`],
-      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${ltr(positionR(p.ratio))} אחרי עמלות`],
+      ['שווי הפוזיציה', p.valueIls, none ? 'אין כמות לקנייה' : `${dollars(p, p.valueIls) ? ltr(dollars(p, p.valueIls)) + ' · ' : ''}${ltr(positionPct(p.share))} מהתיק`],
+      ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${dollars(p, p.loss) ? ltr(dollars(p, p.loss)) + ' · ' : ''}${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות`],
+      ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${dollars(p, p.gain) ? ltr(dollars(p, p.gain)) + ' · ' : ''}${ltr(positionR(p.ratio))} אחרי עמלות`],
       ['נקודת איזון', price(p.breakeven), 'מחיר שמכסה את העמלות'],
     ],
     series: null,
@@ -51,8 +68,8 @@ export function computePosition(s, cur) {
 const REASON = {
   input: () => 'צריך מחיר כניסה ומרחק לסטופ גדולים מאפס.',
   fees: p => `העמלות (${amount(p, p.fees)}) גדולות מהסכום בסיכון (${amount(p, p.budget)}), ולכן אין כמות לקנייה.`,
-  cap: p => `הכמות נעצרה בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${amount(p, p.capValue)}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
-  risk: p => `אם הסטופ נפגע: הפסד של ${amount(p, p.loss)}, ${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות. לא כולל פער מחירים בפתיחה.`,
+  cap: p => `הכמות נעצרה בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${ltr(sums(p, p.capValue))}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
+  risk: p => `אם הסטופ נפגע: הפסד של ${ltr(sums(p, p.loss))}, ${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות. לא כולל פער מחירים בפתיחה.`,
 };
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
@@ -67,7 +84,12 @@ export function priceRange(p) {
   return still || [Math.max(0, Math.max(low, p.stop - band * 1.1) - band * 0.14), Math.min(high, top + band * 1.1) + band * 0.14];
 }
 // A dragged line's price as the value it sets, in the way the stop or the target is set now: [field, value].
+/** How far the entry's line may go: a stop or a target that is set as a price stays where it is, and the entry stays between them. */
+export function entryLimits(s, p, lo, hi, gap) {
+  return [positionModeOf(s, 'stop') === 'price' ? p.stop + gap : lo + gap, positionModeOf(s, 'target') === 'price' ? p.target - gap : hi - gap];
+}
 export function lineValue(s, p, kind, price) {
+  if (kind === 'entry') return ['entry', Number(price.toFixed(p.entry >= 1 ? 2 : 6))];
   const mode = positionModeOf(s, kind), id = positionModes[kind].modes.find(m => m[0] === mode)[1];
   const r = (v, d) => Number(v.toFixed(d)), exact = p.entry >= 1 ? 2 : 6;
   return [id, { stop: r(100 * (1 - price / p.entry), 1), stopPrice: r(price, exact), rr: r((price - p.entry) / p.perUnit, 1), tpPct: r(100 * (price / p.entry - 1), 1), tpPrice: r(price, exact) }[id]];
@@ -102,8 +124,8 @@ function priceChart(p) {
       ${bars.length ? pastCandles(bars, raw) : ''}
       <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${steps.map((v, i) => `<i class="pos-step" style="top:${px(y(v))}"><b>${i + 1}R</b></i>`).join('')}
-      ${kinds.map((k, i) => `<i class="pos-line is-${k}"${k === 'entry' ? '' : ` data-line="${k}"`} style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}</b></i>`).join('')}
-      ${text('target', up, sum('+', p.gain), `+${positionPct(p.targetPct)} · ${positionR(p.rr)}`)}${text('stop', down, sum('−', p.loss), `−${positionPct(p.stopPct)}`)}
+      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}</b></i>`).join('')}
+      ${text('target', up, sum('+', p.gain), `${p.qty > 0 && dollars(p, p.gain) ? '+' + dollars(p, p.gain) + ' · ' : ''}+${positionPct(p.targetPct)} · ${positionR(p.rr)}`)}${text('stop', down, sum('−', p.loss), `${p.qty > 0 && dollars(p, p.loss) ? '−' + dollars(p, p.loss) + ' · ' : ''}−${positionPct(p.stopPct)}`)}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }
@@ -113,18 +135,18 @@ function positionPanel(p) {
   const reason = none && p.limit !== 'fees' ? 'התקציב קטן ממחיר של יחידה אחת. אפשר להקטין את המרחק לסטופ, להגדיל את הסיכון או לאפשר שברי מניות.' : REASON[p.limit](p);
   const g = positionGuides(p), said = x => x.band?.[3] || { good: 'נוח', ok: 'סביר', warn: 'גבוה' }[x.tone];
   const guides = [
-    ['סיכון לעסקה', positionPct(g.risk.value), g.risk, 'עד 1% שמרני, עד 2% מקובל'],
+    ['סיכון לעסקה', positionPct(g.risk.value), g.risk, 'עד 1% שמרני, עד 2% מקובל', none ? p.budget : p.loss],
     ['רווח מול סיכון', g.ratio.value === null ? '–' : positionR(g.ratio.value), g.ratio, 'אחרי עמלות. 2R ומעלה טוב'],
     ['הצלחות לאיזון', g.winNeeded.value === null ? '–' : positionPct(g.winNeeded.value), g.winNeeded, 'כמה מהעסקאות צריכות להצליח כדי לא להפסיד'],
-    ['ירידה אחרי 10 הפסדים', positionPct(g.streak.value), g.streak, 'הפסדים ברצף. עד 10% נסבל'],
-    ['חלק מהתיק', positionPct(g.share.value), g.share, 'עד 20% מפוזר'],
+    ['ירידה אחרי 10 הפסדים', positionPct(g.streak.value), g.streak, 'הפסדים ברצף. עד 10% נסבל', p.account * g.streak.value / 100],
+    ['חלק מהתיק', positionPct(g.share.value), g.share, 'עד 20% מפוזר', p.valueIls],
   ];
   return `<div class="pos-panel">
     <p class="pos-reason" data-limit="${none ? 'fees' : p.limit}">${reason}</p>
     ${priceChart(p)}
-    <div class="pos-share"><span>הפוזיציה מתוך התיק${p.capPct < 100 ? `, תקרה ${ltr(positionPct(p.capPct))}` : ''}</span><strong>${ltr(positionPct(p.share))}</strong>
+    <div class="pos-share"><span>הפוזיציה מתוך התיק${p.capPct < 100 ? `, תקרה ${ltr(positionPct(p.capPct))}` : ''}</span><strong>${ltr(`${sums(p, p.valueIls)} · ${positionPct(p.share)}`)}</strong>
       <div class="pos-bar" role="img" aria-label="${esc(`${positionPct(p.share)} מהתיק, תקרה ${positionPct(p.capPct)}`)}"><i style="width:${Math.min(100, p.share).toFixed(2)}%"></i>${p.capPct < 100 ? `<b style="inset-inline-start:${p.capPct}%"></b>` : ''}</div></div>
-    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl>
+    <dl class="pos-guides">${guides.map(([label, v, x, rule, money]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}${money > 0 ? `<small>${ltr(dollars(p, money) || amount(p, money))}</small>` : ''}</dd></div>`).join('')}</dl>
   </div>`;
 }
 

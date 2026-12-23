@@ -17,12 +17,14 @@ import { dayChange } from './position-live.js';
 import { createHistory } from './history.js';
 import { createAnalysis } from './analysis-view.js';
 import { createBoards } from './boards-view.js';
+import { valueCard } from './value-chart.js';
+import { styleOptions, chosenStyle } from './trade-style.js';
+import { icon } from './icons.js';
 import { PeriodFilter } from './period.js';
 import { ChartData } from './chart-data.js';
 import { openSheet } from './sheet.js';
 import { openImport, fold, count, fileName } from './import-window.js';
 import { groupRows, rowView } from './import-rows.js';
-import { timeChart } from './charts.js';
 
 const $ = id => document.getElementById(id);
 const fmtNum = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
@@ -84,12 +86,19 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   const setUi = patch => { setStore({ ...getStore(), investUi: { ...ui(), ...patch } }); persist(); };
   const period = v => PeriodFilter.parse(v === 'boards' ? boards.range() : ui().periods?.[v], E.todayIso());
   const history = createHistory({ state: portfolio, trades: () => computeNow().trades, days: () => ui().customDays || 63, changed: historyCame });
-  const analysis = createAnalysis({ portfolio, compute: computeNow, ui, setUi, period, history, money: m => total(m), setPortfolio: next => { save({ ...raw(), ...next }); render(); } });
+  const analysis = createAnalysis({ portfolio, compute: computeNow, ui, setUi, period, history, money: m => total(m), setStyle, setPortfolio: next => { save({ ...raw(), ...next }); render(); } });
   const boards = createBoards({
     get: () => getStore().dashboards, set: d => { setStore({ ...getStore(), dashboards: d }); persist(); },
-    period: key => PeriodFilter.parse(key, E.todayIso()), openTrade: id => analysis.openTrade(id), hasData: () => portfolio().transactions.length > 0,
+    period: key => PeriodFilter.parse(key, E.todayIso()), open: { trades: { says: 'לחיצה על עסקה פותחת את הניתוח שלה.', go: r => analysis.openTrade(r.id) } }, hasData: () => portfolio().transactions.length > 0,
     datasets: () => ChartData.build({ pf: portfolio(), calc: computeNow(), daily: history.daily(), E }),
   });
+  // The kind of a trade is written on the buy that opened it, beside the rest of its plan.
+  function setStyle(tradeId, style) {
+    const t = computeNow().trades.find(x => x.id === tradeId), pf = portfolio(), first = t?.txIds.find(id => pf.transactions.find(x => x.id === id)?.type === 'buy');
+    if (!first) return;
+    save({ ...raw(), transactions: pf.transactions.map(x => { if (x.id !== first) return x; const { tradePlan, ...rest } = x, plan = E.normalizePlan({ ...tradePlan, style }); return plan ? { ...rest, tradePlan: plan } : rest; }) });
+    render();
+  }
   // Prices of the past arrive one paper at a time; the open screen follows without losing what is typed.
   let drawSoon = 0;
   function historyCame() { clearTimeout(drawSoon); drawSoon = setTimeout(() => { onHistory(); if (!typing() && ['analysis', 'performance', 'boards'].includes(view) && !$('portfolioView').hidden) render(); analysis.redraw(); }, history.status.running ? 350 : 0); }
@@ -219,8 +228,10 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const next = { ...raw(), transactions: [...(raw().transactions || []), tx] };
     const nextState = E.normalize(next);
     applyInstrument(nextState, tx);
+    const style = tx.type === 'buy' ? $('txForm').elements.style.value : '';
     // A typed instrument's market and currency are saved with the portfolio, so the engine can read them back.
     save({ ...raw(), ...nextState });
+    if (style) setStyle(computeNow().trades.find(t => t.txIds.includes(tx.id))?.id, style);
     $('txForm').reset();
     $('txErrors').textContent = '';
     $('txForm').elements.date.value = E.todayIso();
@@ -290,7 +301,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       : per.all ? 'אין עדיין רישומי שווי.' : 'אין רישומי שווי בתקופה הזו.';
     const plot = $('perfChart');
     plot.hidden = p.rows.length < 2;
-    if (!plot.hidden) plot.innerHTML = timeChart({ rows: p.rows, lines: [{ key: 'value', label: 'שווי החשבון', color: 'var(--accent)' }, { key: 'netDeposits', label: 'הפקדות נטו', color: '#ea580c', dash: true }], width: plot.clientWidth, height: 260, money, label: 'שווי החשבון לאורך זמן' });
+    if (!plot.hidden) {
+      // The broker's record has no cash of its own: it is taken from the days computed from the log.
+      const days = history.daily().rows.filter(x => x.cash !== null), cashOn = d => { const x = days.findLast(y => y.date <= d); return x && Date.parse(d) - Date.parse(x.date) <= 7 * 864e5 ? x.cash : null; };
+      valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height: 260 });
+    }
     $('perfBody').innerHTML = p.rows.slice().reverse().map(row => `<tr>
       <td>${row.date}</td><td class="num">${money(row.value)}</td><td class="num">${money(row.netDeposits)}</td>
       <td class="num">${money(row.profit)}</td><td class="num">${pct(row.daily)}</td>
@@ -363,7 +378,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const from = h => PositionQuote.describe(quotes[h.symbol], MarketData.kindOf(h.symbol, h.market), now, MarketData.SOURCES, MarketData.isStale);
     const today = h => { const d = dayChange(quotes[h.symbol]); return d === null ? DASH : `<span dir="ltr" class="${d > 0.005 ? 'is-gain' : d < -0.005 ? 'is-loss' : ''}">${signed(d)}</span>`; };
     const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}">
-      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b></button>${h.name ? `<small class="cell-note">${esc(h.name)}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
+      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${h.name || portfolio().instruments[h.symbol]?.sector ? `<small class="cell-note">${[h.name, portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
       <td class="num">${h.valueIls === null ? 'חסר מחיר' : total(h.valueIls)}</td>
@@ -374,10 +389,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
 
   function renderTrades(r) {
     const money = (v, cur) => (v === null || v === undefined ? DASH : cur === 'USD' ? usd(v) : ils(v));
+    const all = computeNow().trades;
     $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
-      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
+      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td><select class="style-pick" data-style="${esc(t.id)}" aria-label="סוג העסקה ב־${esc(t.symbol)}">${styleOptions(all, t.plan?.style, 'בחירה')}</select></td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
       <td class="num">${t.days}</td><td class="num">${money(t.net, t.currency)}</td><td class="num">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
-      || '<tr><td colspan="8" class="note">עדיין אין עסקאות. כל קנייה ומכירה שתרשום כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
+      || '<tr><td colspan="9" class="note">עדיין אין עסקאות. כל קנייה ומכירה שתרשום כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 
   const fmt4 = v => Number(Number(v).toFixed(4));
@@ -463,6 +479,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('txType').value = type || 'buy';
     $('txForm').elements.date.value = $('txForm').elements.date.value || E.todayIso();
     $('txErrors').textContent = '';
+    $('txForm').elements.style.innerHTML = styleOptions(computeNow().trades);
     syncFormFields();
     offerPrices();
     $('txPanel').hidden = false;
@@ -473,6 +490,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const trade = type === 'buy' || type === 'sell';
     const f = $('txForm').elements;
     $('txTrade').hidden = !trade;
+    f.style.parentElement.hidden = type !== 'buy';
     $('txCash').hidden = trade;
     f.cashSymbol.parentElement.hidden = type !== 'dividend' && type !== 'fee';
     f.rate.parentElement.hidden = type !== 'fx';
@@ -627,6 +645,8 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     attachTicker(f.symbol, { data: papers, bad: wrong, pick: p => { chosen = p; $('txErrors').textContent = ''; const m = p.market || portfolio().instruments[p.symbol]?.market; if (m) f.market.value = m; offerPrices(); } });
     attachTicker(f.cashSymbol, { data: papers, bad: wrong, pick: () => { $('txErrors').textContent = ''; } });
     $('txSave').addEventListener('click', saveTx);
+    f.style.addEventListener('change', () => chosenStyle(f.style, '', () => {}));
+    $('tradesBody').addEventListener('change', e => { const id = e.target.dataset.style; if (id) chosenStyle(e.target, computeNow().trades.find(t => t.id === id)?.plan?.style || '', s => setStyle(id, s)); });
     $('txForm').elements.date.value = E.todayIso();
     syncFormFields();
     $('holdingsBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });

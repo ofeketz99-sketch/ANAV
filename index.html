@@ -73,6 +73,7 @@
       <div class="grid-2">
         <section class="card">
           <h2>נתונים</h2>
+          <div id="positionSaved" class="pos-saved" hidden></div>
           <div id="positionSetup" class="pos-setup" hidden></div>
           <div id="paperHead" class="paper-head" data-fold hidden></div>
           <form id="calcForm" class="sliders" autocomplete="off"></form>
@@ -82,6 +83,7 @@
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
             <span id="positionActions" class="form-actions" hidden>
               <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
+              <button type="button" id="positionSave" class="btn-ghost"><i data-icon="bookmark"></i> שמירת הפוזיציה</button>
               <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם בלוג רק אחרי שמירה">נכנסתי, לרשום בלוג</button>
             </span>
           </div>
@@ -159,26 +161,32 @@
 
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
-            <button type="button" class="btn-ghost" id="budPick">ייבוא דפי חיוב</button>
-            <button type="button" class="btn-ghost" data-open-files="charges"><i data-icon="file-spreadsheet"></i> קבצים</button>
+            <button type="button" class="btn-ghost" id="budMore" aria-haspopup="true" aria-expanded="false">פעולות <i data-icon="chevron-down"></i></button>
             <input type="file" id="budFile" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
-            <button type="button" class="btn-ghost" id="budExcel">ייצוא ל־Excel</button>
-            <button type="button" class="btn-ghost" id="budBackup">גיבוי התקציב</button>
-            <button type="button" class="btn-ghost" id="budRestore">שחזור התקציב</button>
             <input type="file" id="budRestoreFile" accept=".json,.anav" hidden />
-            <button type="button" class="btn-ghost" id="budFolder" hidden></button>
-            <button type="button" class="btn-ghost" id="budFolderStop" hidden>הפסקת השמירה לקובץ</button>
+          </div>
+          <div class="more-menu" id="budMenu" popover aria-label="פעולות בתקציב">
+            <button type="button" id="budPick"><i data-icon="upload"></i> ייבוא דפי חיוב</button>
+            <button type="button" data-open-files="charges"><i data-icon="file-spreadsheet"></i> הקבצים שיובאו</button>
+            <button type="button" id="budArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
+            <hr />
+            <button type="button" id="budExcel"><i data-icon="file-spreadsheet"></i> ייצוא ל־Excel</button>
+            <button type="button" id="budBackup"><i data-icon="download"></i> גיבוי התקציב</button>
+            <button type="button" id="budRestore"><i data-icon="rotate-ccw"></i> שחזור התקציב</button>
+            <button type="button" id="budFolder" hidden></button>
+            <button type="button" id="budFolderStop" hidden>הפסקת השמירה לקובץ</button>
           </div>
           <p class="note live-line" id="budFolderNote"></p>
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
         </section>
 
-        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p></div>
+        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p><button type="button" class="btn-primary" id="budFirst">ייבוא דפי חיוב</button></div>
 
         <div id="budMain" hidden>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
+            <button type="button" role="tab" data-tab="charts" aria-selected="false">גרפים</button>
             <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
             <button type="button" role="tab" data-tab="fixed" aria-selected="false">קבועים ותשלומים</button>
             <button type="button" role="tab" data-tab="months" aria-selected="false">חודשים</button>
@@ -196,7 +204,8 @@
             </div>
             <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
             <section class="card" id="budGoals" hidden></section>
-            <div class="card table-wrap">
+            <div class="board" id="budMonthCharts"></div>
+            <div class="card table-wrap" id="budMonthTable">
               <table class="table">
                 <thead><tr><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="card">כרטיס</th><th data-key="amt">סכום</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="need">צורך</th><th data-key="type">שוטף או חד״פ</th></tr></thead>
                 <tbody id="budBody"></tbody>
@@ -223,6 +232,8 @@
             </div>
             <div class="import-actions more-row"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד 300</button></div>
           </div>
+
+          <div id="budChartsPanel" class="port-stack" hidden></div>
 
           <div id="budInsightsPanel" hidden>
             <div id="budInsights"></div>
@@ -252,26 +263,27 @@
           </div>
 
           <div id="budMonthsPanel" hidden>
-            <section class="card table-wrap"><table class="table" id="budMonthsTable"></table></section>
+            <div class="board" id="budMonthsCharts"></div>
+            <section class="card table-wrap" id="budMonthsCard"><table class="table" id="budMonthsTable"></table></section>
             <section class="card" id="budCmp"></section>
           </div>
 
           <div id="budFixedPanel" hidden>
-            <section class="card table-wrap">
+            <section class="card table-wrap" id="budStandingCard">
               <h2>הוראות קבע ומינויים</h2>
               <table class="table">
                 <thead><tr><th>בית עסק</th><th>סכום אחרון</th><th>שינוי</th><th>הופיע</th></tr></thead>
                 <tbody id="budStanding"></tbody>
               </table>
             </section>
-            <section class="card table-wrap">
+            <section class="card table-wrap" id="budRepeatsCard">
               <h2>חוזרים כל חודש, בלי הוראת קבע</h2>
               <table class="table">
                 <thead><tr><th>בית עסק</th><th>חיוב אחרון</th><th>ממוצע</th><th>שינוי</th><th>חודשים</th></tr></thead>
                 <tbody id="budRepeats"></tbody>
               </table>
             </section>
-            <section class="card table-wrap">
+            <section class="card table-wrap" id="budInstCard">
               <h2 id="budInstTitle">עסקאות בתשלומים</h2>
               <table class="table">
                 <thead><tr><th>בית עסק</th><th>סכום לחודש</th><th>נותרו</th><th>הערכה ליתרה</th></tr></thead>
@@ -288,6 +300,7 @@
           <h1 id="portfolioTitle">לוג השקעות</h1>
           <p class="sub" id="portfolioSub"></p>
           <label class="period" id="portPeriod" hidden>תקופה<select id="periodPick"></select></label>
+          <button type="button" class="btn-ghost head-tool" id="portArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
         </div>
         <nav class="area-tabs" id="portTabs" role="tablist" aria-label="תצוגות ההשקעות">
           <button type="button" role="tab" data-port-tab="log" aria-selected="true">לוג השקעות</button>
@@ -300,7 +313,7 @@
 
         <div class="port-panel" data-port-panel="log">
           <section class="kpis" id="logKpis" aria-label="סיכום העסקאות"></section>
-          <section class="card">
+          <section class="card" id="logCard">
             <div class="card-head">
               <div class="seg" role="group" aria-label="מה להציג">
                 <button type="button" data-log-mode="trades" aria-pressed="true">עסקאות</button>
@@ -308,19 +321,19 @@
               </div>
               <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
-            <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
+            <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
             <div class="table-wrap reveal" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
           </section>
         </div>
 
         <div class="port-panel" data-port-panel="holdings" hidden>
           <section class="kpis" id="portKpis" aria-label="סיכום התיק"></section>
-          <section class="card">
-            <div class="card-head"><h2>אחזקות</h2><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
+          <section class="card" id="holdCard">
+            <div class="card-head"><h2>אחזקות</h2><button type="button" class="btn-ghost" data-papers><i data-icon="pencil"></i> הגדרות ניירות</button><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
             <p class="note live-line" id="priceStatus" role="status"></p>
             <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>היום</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
           </section>
-          <section class="card">
+          <section class="card" id="riskCard">
             <h2>סיכון פתוח</h2>
             <p class="sub">כמה כל אחזקה תפסיד אם יגיע הסטופ שלה עכשיו, כולל עמלת המכירה. אחזקה בלי סטופ מופיעה בנפרד ולא נספרת כאפס.</p>
             <p class="note live-line" id="riskSummary"></p>
@@ -348,7 +361,7 @@
 
         <div class="port-panel" data-port-panel="cash" hidden>
           <section class="kpis" id="cashKpis" aria-label="סיכום המזומן"></section>
-          <section class="card">
+          <section class="card" id="cashCard">
             <div class="card-head"><h2>תנועות כספיות</h2>
               <div class="quick-add">
                 <button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button>
@@ -404,6 +417,7 @@
           <summary><span>ניהול תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul data-area="budgets">
             <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
+            <li><a class="tree-item" href="#budgets/charts" data-view="budgets" data-sub="charts"><i class="ico" data-icon="trending-up"></i>גרפים</a></li>
             <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
             <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>קבועים ותשלומים</a></li>
             <li><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="arrow-up-down"></i>חודשים</a></li>
@@ -435,6 +449,7 @@
             <label>שוק<select name="market"><option value="US">ארה״ב</option><option value="TASE">ת״א</option><option value="CRYPTO">קריפטו</option></select></label>
             <label>כמות<input name="qty" type="number" min="0" step="any" inputmode="decimal" /></label>
             <label>מחיר ליחידה<input name="price" type="number" min="0" step="any" inputmode="decimal" /><button type="button" class="offer" id="txPriceOffer" hidden></button></label>
+            <label>סוג עסקה (אופציונלי)<select name="style"></select></label>
             <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
             <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
             <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /><button type="button" class="offer" id="txFxOffer" hidden></button></label>
@@ -508,6 +523,7 @@
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
           <div class="motion-pick"><label for="transitionPick">מעבר בין דפים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <div class="mix" id="transitionMix" hidden></div>
           <div class="backdrop-pick"><span id="backdropLabel">רקע</span><div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div></div>
           <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
           </div>

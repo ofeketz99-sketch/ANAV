@@ -2,16 +2,26 @@
 // The new page is always applied at once; what leaves the screen is a picture of the old one, so a quick click never
 // meets a half-switched page. With reduced motion, or in a hidden tab, things simply switch.
 
+import { readMix, pickKind } from './transition-mix.js';
+
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const motionOff = () => reduced.matches || document.hidden;
 
-// ── The chosen transition: random by default ──
-export const KINDS = { random: 'אקראי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', sequence: 'אחד אחד', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
-const KIND_KEY = 'anav.transition';
+// ── The chosen transition: random by default. mix: the user's own rotation (transition-mix.js) ──
+export const KINDS = { random: 'אקראי', mix: 'הרוטציה שלי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', sequence: 'אחד אחד', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
+const KIND_KEY = 'anav.transition', MIX_KEY = 'anav.transition.mix';
+// What a rotation is made of. Switching with no transition can be a part of it, but only when asked for.
+export const MIXED = Object.keys(KINDS).filter(k => k !== 'random' && k !== 'mix');
 export function getKind() {
   try { const k = localStorage.getItem(KIND_KEY); return Object.hasOwn(KINDS, k) ? k : 'random'; } catch (_) { return 'random'; }
 }
 export function setKind(k) { try { localStorage.setItem(KIND_KEY, k); } catch (_) { /* no storage */ } }
+export function getMix() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(MIX_KEY) || 'null'); } catch (_) { /* unreadable: all alike */ }
+  return readMix(raw, MIXED, MIXED.filter(k => k !== 'none'));
+}
+export function setMix(mix) { try { localStorage.setItem(MIX_KEY, JSON.stringify(mix)); } catch (_) { /* no storage */ } }
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const shuffle = list => {
@@ -23,9 +33,10 @@ const shuffle = list => {
 let bag = [], lastKind = '';
 function nextKind() {
   const chosen = getKind();
+  if (chosen === 'mix') return pickKind(getMix(), Math.random());
   if (chosen !== 'random') return chosen;
   if (!bag.length) {
-    bag = shuffle(Object.keys(KINDS).filter(k => k !== 'random' && k !== 'none'));
+    bag = shuffle(Object.keys(KINDS).filter(k => MIXED.includes(k) && k !== 'none'));
     if (bag.at(-1) === lastKind) bag.reverse();
   }
   return (lastKind = bag.pop());
@@ -219,9 +230,9 @@ function finish() {
 reduced.addEventListener('change', finish);
 
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
- * `replay`: the same page again, to show what the chosen transition looks like. */
-export function pageTransition(root, apply, { first = false, replay = false } = {}) {
-  const kind = first ? 'sequence' : nextKind();
+ * `replay`: the same page again, to show what the chosen transition looks like. `as`: this transition, whatever is chosen. */
+export function pageTransition(root, apply, { first = false, replay = false, as = '' } = {}) {
+  const kind = as || (first ? 'sequence' : nextKind());
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
   if (motionOff() || kind === 'none') { finish(); apply(); toTop(); return; }
 
@@ -330,7 +341,7 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
 // It never leaves its place, so it cannot touch its neighbours. Never a chart, a form's fields or a table ──
 const TILT = [ // selector, how deep the pressed edge sinks (px), how near the eye is (px): a low, wide item needs a near one to show
   ['.main .kpi:not(:has(input))', 16, 700],
-  ['.tree-item', 15, 260],
+  ['.tree-item:not(.float-panel *, .sheet *)', 15, 260],   // the menu only: in the settings and in windows nothing moves
   ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled)', 5, 300],
 ];
 export const TILTS = { all: 'בכל מקום', content: 'רק בתוכן, לא בתפריט', off: 'כבויה' };
@@ -383,9 +394,6 @@ export function initTilt() {
   document.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch' || motionOff()) return;
     mouse = { x: e.clientX, y: e.clientY };
-    // A soft light in the card under the pointer (CSS, --lx and --ly).
-    const card = e.target.closest?.('.main .card');
-    if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--lx', Math.round(mouse.x - r.left) + 'px'); card.style.setProperty('--ly', Math.round(mouse.y - r.top) + 'px'); }
     wake();
   }, { passive: true });
   document.addEventListener('scroll', () => { if (mouse) wake(); }, { passive: true, capture: true });

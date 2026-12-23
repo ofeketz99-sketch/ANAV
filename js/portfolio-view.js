@@ -1,6 +1,7 @@
 // The investments area, in the old site's six screens (ANAV-OLD 98-investments.js): log, holdings, performance, cash,
 // trade analysis and boards. The entry form is a dialog, opened from the log and cash screens, as in the old site.
 // All numbers come from the engine (portfolio-engine.js). This file only reads the form, shows results and saves.
+import { fitTo } from './fill.js';
 import { ask, tell } from './ask.js';
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
@@ -306,7 +307,9 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     if (!plot.hidden) {
       // The broker's record has no cash of its own: it is taken from the days computed from the log.
       const days = history.daily().rows.filter(x => x.cash !== null), cashOn = d => { const x = days.findLast(y => y.date <= d); return x && Date.parse(d) - Date.parse(x.date) <= 7 * 864e5 ? x.cash : null; };
-      valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height: innerWidth > 1050 ? Math.max(190, Math.min(440, innerHeight - (innerHeight > 1000 ? 696 : 586))) : 260 });
+      const put = height => valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height });
+      // The table stands beside the chart in a wide window, so there the chart goes down to the window's end; otherwise it leaves room for it.
+      if (innerWidth >= 1500) { put(300); put(fitTo(plot, 300, 260, 700) - 22); } else put(innerWidth > 1050 ? Math.max(190, Math.min(440, innerHeight - 586)) : 260);
     }
     $('perfBody').innerHTML = p.rows.slice().reverse().map(row => `<tr>
       <td>${row.date}</td><td class="num">${money(row.value)}</td><td class="num">${money(row.netDeposits)}</td>

@@ -1,6 +1,7 @@
 // The growth of a trading account (צמיחת תיק): how many trades to a goal, or where a number of trades leads. The numbers come
 // from growth-math.js; this draws them. Its state is one part of the site's file, in the old site's shape:
 // { version, p, open, layers, mc, table, favs: [{ name, p }] }.
+import { fitTo } from './fill.js';
 import { GrowthMath as G } from './growth-math.js';
 import { createSliderField } from './slider-field.js';
 import { icon } from './icons.js';
@@ -125,7 +126,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   // ── The chart: a line for each way, on one axis of trades (or time) ──
   function niceStep(range, n) { const raw = range / Math.max(1, n), mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag; }
   function chartSvg(P, mc, pas, W) {
-    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : innerWidth < 1200 ? 320 : Math.max(240, Math.min(400, innerHeight - (innerHeight > 1000 ? 660 : 625))), L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 30;
+    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : innerWidth < 1200 ? 320 : plotTall, L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 30;
     const w = Math.max(180, W - L - R), h = height - T - B;
     let max = x.target;
     for (const s of P.list) for (const r of s.path.rows) max = Math.max(max, r.close);
@@ -193,7 +194,14 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       + (solve ? kpi('יתרה ביעד', a === null ? '–' : ltr(usd(comp.net)), a === null ? 'היעד לא מושג' : 'אחרי מס ועלויות') : kpi('רווח נטו', ltr(usd(main.net - main.paidIn)), 'מעל הכסף שהושקע'))
       + kpi('עמלות ומס בדרך', spent > 0 ? ltr(usd(spent)) : '–', spent > 0 ? `עמלות ${ltr(usd(end.costs))}, מס ${ltr(usd(end.taxes))}` : 'לא הוגדרו עמלות או מס');
   }
+  let plotTall = 300;
+  // Drawn, and once more when the chart can take a height that ends the screen with the window.
   function drawResults() {
+    drawAll();
+    const out = $('#growthOut'), tall = innerWidth < 1200 || st.table ? plotTall : fitTo(out?.lastElementChild, plotTall, 230, 480);
+    if (Math.abs(tall - plotTall) > 2) { plotTall = tall; drawAll(); }
+  }
+  function drawAll() {
     const out = $('#growthOut');
     if (!out) return;
     const x = st.p, Q = G.quality(x), s = G.sizing(x), P = lastPlan = G.plan(x);
@@ -239,9 +247,9 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       <p class="growth-note">כל עסקה כאן שווה לממוצע שלה, והסימולציה מגרילה זכיות והפסדים. לא כולל פערי מחירים, מינוף ושינויי שער. אינו ייעוץ השקעות.</p>`;
   }
   function drawSaved() {
-    $('#growthSaved').innerHTML = `<div class="card-head"><h2>תרחישים שמורים</h2><button type="button" class="btn-ghost" data-act="fav-add">${icon('bookmark')} שמירת התרחיש</button></div>` + (st.favs.length
+    $('#growthSaved').innerHTML = `<div class="card-head"><h2>תרחישים שמורים${st.favs.length ? '' : ' <small class="sub">עוד אין</small>'}</h2><button type="button" class="btn-ghost" data-act="fav-add">${icon('bookmark')} שמירת התרחיש</button></div>` + (st.favs.length
       ? `<ul class="growth-favs">${st.favs.map((f, i) => `<li><button type="button" class="subtle" data-act="fav-load" data-i="${i}">${esc(f.name)}</button><button type="button" class="icon-btn" data-act="fav-del" data-i="${i}" aria-label="מחיקת ${esc(f.name)}" title="מחיקה">${icon('trash-2')}</button></li>`).join('')}</ul>`
-      : '<p class="growth-note">עוד אין תרחישים שמורים.</p>');
+      : '');
   }
   // One drawing a frame while a slider is dragged.
   const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(drawResults); };

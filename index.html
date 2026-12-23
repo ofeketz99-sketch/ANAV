@@ -94,7 +94,7 @@
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
-            <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i> נכנסתי, לרשום בלוג</button>
+            <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
             <summary><span>חיבור למסכים אחרים</span><small id="linksCount"></small><i data-icon="chevron-down" class="chev"></i></summary>
@@ -166,6 +166,7 @@
           <h1 id="budgetsTitle">החודש</h1>
           <p class="sub">ייבוא דפי חיוב של כרטיס האשראי, וסיווג כל חיוב. </p>
           <label class="period" id="budCardPick" hidden>כרטיס<select id="budCard"></select></label>
+          <div class="seg part-switch" id="budTrendParts" role="group" aria-label="מה להציג" hidden><button type="button" data-bud-part="months" aria-pressed="true">סיכום</button><button type="button" data-bud-part="charts" aria-pressed="false">הגרפים שלי</button></div>
         </div>
 
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
@@ -200,7 +201,6 @@
             <button type="button" role="tab" data-desk data-tab="months" aria-selected="false">מגמות</button>
             <button type="button" role="tab" data-desk data-tab="labels" aria-selected="false">כרטיסים וקטגוריות</button>
           </nav>
-          <div class="seg part-switch" id="budTrendParts" role="group" aria-label="מה להציג" hidden><button type="button" data-bud-part="months" aria-pressed="true">סיכום</button><button type="button" data-bud-part="charts" aria-pressed="false">הגרפים שלי</button></div>
 
           <div id="budMonthPanel">
             <div class="import-actions">
@@ -247,7 +247,7 @@
             <div class="port-stack" id="budLabMore"></div>
             <section class="card table-wrap" id="budCardsCard" hidden><table class="table" id="budCardsTable"></table></section>
             <section class="card" id="budLabCats">
-              <div class="import-actions"><label>תקרת הוצאות לחודש (₪) <input type="number" min="0" step="100" inputmode="numeric" class="target-in" id="budHigh" data-limit="high" /></label><label>הוצאה קטנה עד (₪) <input type="number" min="0" step="10" inputmode="numeric" class="target-in" id="budSmall" data-limit="small" /></label></div>
+              <div class="import-actions"><label title="סכום שלא רוצים לעבור בחודש. מופיע כקו בגרפים ובדף הבית. ריק: בלי תקרה">תקרת הוצאות לחודש (₪) <input type="number" min="0" placeholder="לא הוגדרה" step="100" inputmode="numeric" class="target-in" id="budHigh" data-limit="high" /></label><label>הוצאה קטנה עד (₪) <input type="number" min="0" step="10" inputmode="numeric" class="target-in" id="budSmall" data-limit="small" /></label></div>
               <div class="import-actions">
                 <input type="text" id="budNewCat" maxlength="40" placeholder="קטגוריה חדשה" aria-label="קטגוריה חדשה" />
                 <button type="button" class="btn-ghost" id="budNewCatBtn">הוספה</button>
@@ -369,7 +369,7 @@
             <p class="note" id="snapError" role="alert"></p>
             <p class="note live-line" id="perfSummary"></p>
             <div id="perfChart" hidden></div>
-            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>הפקדות נטו (<span data-shown-sign>₪</span>)</th><th>רווח (<span data-shown-sign>₪</span>)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
+            <div class="table-wrap" data-fill><table class="table"><thead><tr><th>תאריך</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>הפקדות נטו (<span data-shown-sign>₪</span>)</th><th>רווח (<span data-shown-sign>₪</span>)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
           </section>
         </div>
 

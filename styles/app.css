@@ -472,16 +472,17 @@ input[type="range"]:disabled { cursor: not-allowed; }
 /* ── Openings and closings ──────────────────────────────────────── */
 :root { interpolate-size: allow-keywords; }
 html { overflow-x: clip; scrollbar-gutter: stable; }
-.tree details::details-content { height: 0; opacity: 0; overflow: clip; transition: height .2s cubic-bezier(.22, 1, .36, 1), opacity .15s ease, content-visibility .2s allow-discrete; }
-.tree details[open]::details-content { height: auto; opacity: 1; }
-.tree .chev { transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); }
+/* Every part that folds, wherever it is: its height and its text together, the same way in and out. */
+details::details-content { height: 0; opacity: 0; overflow: clip; overflow-clip-margin: 6px; transition: height .3s cubic-bezier(.22, 1, .36, 1), opacity .22s ease, content-visibility .3s allow-discrete; }
+details[open]::details-content { height: auto; opacity: 1; }
+:is(.tree, .growth-layer) .chev { transition: transform .3s cubic-bezier(.22, 1, .36, 1); } .fold > summary > .chev, .acct .chev { transition: rotate .3s cubic-bezier(.22, 1, .36, 1); }
 
 /* Panels grow out of the button that opens them, and go back into it. */
-.float-panel { opacity: 1; scale: 1; translate: 0; transform-origin: 40px -20px; transition: opacity .18s ease, scale .28s cubic-bezier(.3, 1.3, .5, 1), translate .28s cubic-bezier(.22, 1, .36, 1), display .28s allow-discrete, box-shadow .15s ease; }
+.float-panel { opacity: 1; scale: 1; translate: 0; transform-origin: 40px -20px; transition: opacity .18s ease, scale .28s cubic-bezier(.22, 1, .36, 1), translate .28s cubic-bezier(.22, 1, .36, 1), display .28s allow-discrete, box-shadow .15s ease; }
 .float-panel[hidden] { opacity: 0; scale: .7; translate: 0 -10px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .15s; }
 @starting-style { .float-panel:not([hidden]) { opacity: 0; scale: .7; translate: 0 -10px; } }
 /* Windows in the middle of the page rise into place while the page behind them dims, and sink back a little faster. */
-#txPanel, #allocPanel, .ask, .palette, .sheet, .range-pop, .acct-pop { opacity: 1; scale: 1; translate: 0; transform-origin: 50% 30%; transition: opacity .24s ease, scale .36s cubic-bezier(.2, 1.25, .4, 1), translate .36s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease, display .36s allow-discrete, overlay .36s allow-discrete; }
+#txPanel, #allocPanel, .ask, .palette, .sheet, .range-pop, .acct-pop { opacity: 1; scale: 1; translate: 0; transform-origin: 50% 30%; transition: opacity .24s ease, scale .36s cubic-bezier(.22, 1, .36, 1), translate .36s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease, display .36s allow-discrete, overlay .36s allow-discrete; }
 #txPanel[hidden], #allocPanel[hidden], :is(.ask, .palette, .sheet):not([open]), .range-pop:not(:popover-open), .acct-pop:not(:popover-open) { opacity: 0; scale: .95; translate: 0 16px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .18s; }
 #txPanel[hidden], #allocPanel[hidden] { box-shadow: var(--shadow-hover), 0 0 0 100vmax rgba(15, 23, 42, 0); }
 .range-pop, .acct-pop { transform-origin: 50% 0; } .acct-pop.is-over { transform-origin: 50% 100%; }
@@ -496,9 +497,14 @@ html { overflow-x: clip; scrollbar-gutter: stable; }
 .ask p { margin: 0 0 16px; font-size: 15px; font-weight: 500; line-height: 1.5; }
 .btn-primary.is-danger { background-color: var(--loss); border-color: var(--loss); }
 /* Parts that open inside the page push the rest down smoothly, and fold back. */
-[data-fold] { height: auto; overflow: clip; overflow-clip-margin: 30px; transition: height .2s cubic-bezier(.22, 1, .36, 1), opacity .15s ease, padding-block .2s ease, display .2s allow-discrete; }
+[data-fold] { height: auto; overflow: clip; overflow-clip-margin: 30px; transition: height .3s cubic-bezier(.22, 1, .36, 1), opacity .22s ease, padding-block .3s cubic-bezier(.22, 1, .36, 1), display .3s allow-discrete; }
 [data-fold][hidden] { height: 0; opacity: 0; padding-block: 0; overflow-clip-margin: 0; }
 @starting-style { [data-fold]:not([hidden]) { height: 0; opacity: 0; padding-block: 0; } }
+/* Lists of actions drop from their button; the details of a chart only fade. */
+.more-menu { opacity: 1; scale: 1; translate: 0; transform-origin: 50% 0; transition: opacity .2s ease, scale .26s cubic-bezier(.22, 1, .36, 1), translate .26s cubic-bezier(.22, 1, .36, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
+.more-menu:not(:popover-open) { opacity: 0; scale: .97; translate: 0 -6px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .16s; }
+.ch-tip { transition: opacity .14s ease, display .14s allow-discrete; } .ch-tip[hidden] { display: none; opacity: 0; }
+@starting-style { .more-menu:popover-open { opacity: 0; scale: .97; translate: 0 -6px; } .ch-tip:not([hidden]) { opacity: 0; } }
 .reveal { transition: opacity .18s ease, translate .2s cubic-bezier(.22, 1, .36, 1); }
 @starting-style { .reveal { opacity: 0; translate: -24px 0; } }
 
@@ -621,7 +627,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   /* The whole screen is as tall as the window: three columns, and each is filled to its end. The short cards go under the short
      ones: under the inputs the saved scenarios, or the planned changes (and then the scenarios are under the chart, and in the
      budget under its table). A window that is too short scrolls. */
-  #calcView { grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: calc(100dvh - 96px); }
+  #calcView { grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: calc(100dvh - 97px); }
   #calcView > .page-head { grid-row: 1; } #calcView > .kpis { grid-row: 2; }
   #calcView > .grid-2 { display: contents; }
   #calcView > .grid-2 > * { min-width: 0; }
@@ -632,7 +638,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #calcView[data-plan="planned"] > .grid-2 > :last-child, #calcView[data-plan="budget"] > #schedule { grid-row-end: span 2; }
   #calcView[data-plan="planned"] > #scenarios { grid-area: 5 / 5 / auto / span 5; }
   #calcView[data-plan="budget"] > #scenarios { grid-area: 5 / 10 / auto / span 3; }
-  #schedule .table { height: min(100%, var(--rows, 1) * 46px); }
+  #schedule .table { height: min(100%, var(--rows, 1) * 76px); }
   #scenarios { display: flex; flex-direction: column; }
   #scenarios > .table-wrap { overflow: auto; scrollbar-width: thin; }
   [data-plan="plain"] > #scenarios > .table-wrap { flex: 1; contain: size; min-height: 88px; }
@@ -641,6 +647,37 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .port-panel[data-port-panel="holdings"]:not([hidden]) { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); align-items: start; }
   .port-panel[data-port-panel="holdings"] > .kpis { grid-column: 1 / -1; }
 }
+/* A calculator over years, in a window tall enough: the inputs and under them the table, a wide chart, and under it the cards
+   that are mostly short. So no column is left half empty, whether a loan is of five years or of thirty. */
+@media screen and (min-width: 1500px) and (min-height: 950px) {
+  #calcView:not(.is-trade) { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+  #calcView:not(.is-trade) > .grid-2 > :last-child { grid-area: 3 / 5 / span 2 / span 8 !important; }
+  #calcView:not(.is-trade) > #schedule { grid-area: 4 / 1 / span 2 / span 4 !important; }
+  #calcView:not(.is-trade) > #scenarios { grid-area: 5 / 5 / auto / span 8 !important; }
+  #calcView:not(.is-trade) > :is(#planned, #yearly) { grid-area: 5 / 5 / auto / span 4 !important; max-height: 330px; overflow: auto; scrollbar-width: thin; }
+  #calcView:not(.is-trade) > :is(#planned, #yearly):not([hidden]) ~ #scenarios { grid-area: 5 / 9 / auto / span 4 !important; }
+  #calcView:not(.is-trade) > #scenarios > .table-wrap { flex: none; contain: none; min-height: 0; max-height: 170px; }
+  #calcView:not(.is-trade) #schedule > .table-wrap { min-height: 150px; }
+}
+/* The four tables under the months in one row, as long as the cards stand in their usual order. */
+@media screen and (min-width: 1700px) {
+  #budMonthsPanel.is-usual { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  #budMonthsPanel.is-usual > :is(#budFindings, #budMonthsCharts) { grid-column: span 6; } #budMonthsPanel.is-usual > :is(#budCmp, #budShops) { grid-column: span 4; } #budMonthsPanel.is-usual > :is(#budSizes, #budDays) { grid-column: span 2; }
+  #budMonthsPanel.is-usual > .card { padding-inline: 16px; }
+  /* The shorter tables of the row stretch to its end. */
+  #budMonthsPanel.is-usual > :is(#budShops, #budSizes, #budDays) { display: flex; flex-direction: column; } #budMonthsPanel.is-usual > :is(#budShops, #budSizes, #budDays) > .table { flex: 1; display: table; height: 1px; }
+}
+/* No full month yet: nothing to conclude, and tables of zeros are not shown. */
+#budMonthsPanel.is-early > :is(#budShops, #budSizes, #budDays) { display: none; }
+#budMonthsPanel.is-early > * { grid-column: 1 / -1 !important; }
+/* The broker's records beside their chart. */
+@media screen and (min-width: 1500px) {
+  #perfBroker:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(500px, 2fr); grid-auto-rows: auto; align-content: start; gap: 0 24px; }
+  #perfBroker > * { grid-column: 1; } #perfBroker > .table-wrap { grid-area: 1 / 2 / span 12; height: 0; min-height: max(100%, 420px); max-height: none; overflow: auto; } #perfBroker thead th { position: sticky; top: 0; background: var(--surface); }
+  .growth-side { gap: 12px; } .growth-side > .card { padding-block: 14px; } #homeView .table td { padding-block: 7px; }
+  #growthOut > .growth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media screen and (min-width: 1700px) { #growthOut > .growth-cards { grid-template-columns: 1fr 1.15fr 1.15fr 1fr; gap: 12px; } #growthOut > .growth-cards > .card { padding-inline: 14px; } }
 /* The bars spread over their card instead of gathering at its top. */
 .chart > .bars { min-height: 100%; align-content: space-evenly; }
 .card > .chart:has(> .bars) { display: grid; }
@@ -653,7 +690,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media screen and (min-width: 1051px) {
   #budgetsView { grid-template-columns: minmax(0, 1fr) auto; }
   #budgetsView > * { grid-column: 1 / -1; }
-  #budgetsView > .page-head { grid-column: 1; }
+  #budgetsView > .page-head { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; } #budgetsView > .page-head > :is(.eyebrow, .sub) { flex-basis: 100%; margin: 0; } #budgetsView > .page-head > :is(.period, .part-switch) { margin: 0; }
   #budImportCard { grid-column: 2; align-self: end; max-width: 620px; }
   #budImportCard { padding: 0; border-color: transparent; background: none; box-shadow: none; }
 }
@@ -676,7 +713,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* The account: one line that says it, and a small window over the page to change it. */
 .acct { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: start; color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .acct:is(:hover, [aria-expanded="true"]) { border-color: var(--line-strong); color: var(--ink); } .acct:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
-.acct svg { width: 16px; height: 16px; color: var(--ink-3); } .acct .chev { margin-inline-start: auto; transition: rotate .2s ease; } .acct[aria-expanded="true"] .chev { rotate: 180deg; }
+.acct svg { width: 16px; height: 16px; color: var(--ink-3); } .acct .chev { margin-inline-start: auto; } .acct[aria-expanded="true"] .chev { rotate: 180deg; }
 .acct-pop { position: absolute; inset: auto; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-hover); outline: 0; overflow: visible; }
 .acct-pop > .note:empty { display: none; }
 .acct-tools { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; margin-top: 10px; } .acct-tools > span { display: flex; gap: 8px; margin-inline-start: auto; } .acct-tools [hidden] { display: none; }
@@ -697,10 +734,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .data-tools, .data-tools > span, #positionSaved { display: flex; gap: 8px; }
 .data-tools [hidden] { display: none; }
 .data-tools .icon-btn { width: 34px; height: 34px; } .data-tools .icon-btn svg { width: 17px; height: 17px; }
-#linksBox:not([open]) { display: none; }
-#positionLog { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-#positionLog[hidden] { display: none; }
-#positionLog svg { width: 17px; height: 17px; }
+#linksBox { transition: display .3s allow-discrete; } #linksBox:not([open]) { display: none; }
+/* On to the log: a row like the account's above it, with the menu's own mark of an open screen. */
+.log-entry { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 10px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 700; text-align: start; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+.log-entry[hidden], #formNote:empty { display: none; }
+.log-entry:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); } .log-entry:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.log-entry svg { width: 17px; height: 17px; } .log-entry .chev { display: inline-grid; margin-inline-start: auto; transition: translate .2s cubic-bezier(.22, 1, .36, 1); } .log-entry:hover .chev { translate: -3px 0; }
 @media print { .data-tools { display: none; } }
 #posSymbol::placeholder { text-transform: none; font-weight: 500; }
 .pos-frac { width: 38px; height: 38px; font-size: 17px; font-weight: 700; }
@@ -759,6 +798,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .growth-dl > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .growth-dl dt { color: var(--ink-2); }
 .growth-dl dd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pos-foot { display: grid; align-content: center; gap: 4px; min-height: 46px; }
 .pos-guides { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; }
 .pos-guides > div { display: flex; align-items: baseline; gap: 8px; }
 .pos-guides dt { color: var(--ink-3); font-size: 13px; }
@@ -779,10 +819,10 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .growth-derived { margin: 10px 0; padding: 10px 12px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--a500) 6%, transparent); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 .growth-note { margin: 6px 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
 .growth-layer { border-top: 1px solid var(--line); }
-.growth-layer summary { display: flex; align-items: center; gap: 8px; padding: 11px 2px; list-style: none; cursor: pointer; font-size: 14px; font-weight: 700; transition: color .12s ease; }
+.growth-layer summary { display: flex; align-items: center; gap: 8px; padding: 8px 2px; list-style: none; cursor: pointer; font-size: 14px; font-weight: 700; transition: color .12s ease; }
 .growth-layer summary:hover { color: var(--accent); }
 .growth-layer summary small { margin-inline-start: auto; color: var(--ink-3); font-weight: 500; }
-.growth-layer .chev { display: inline-grid; transition: transform .15s ease; }
+.growth-layer .chev { display: inline-grid; }
 .growth-layer .chev svg { width: 16px; height: 16px; }
 .growth-layer[open] .chev { transform: rotate(180deg); }
 .growth-layer .sliders { padding-bottom: 12px; }
@@ -821,7 +861,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .growth-table { max-height: 460px; overflow: auto; }
 .growth-table th { position: sticky; top: 0; background: var(--surface); }
 .growth-table .is-hit { background: var(--gain-bg); font-weight: 700; }
-.growth-favs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.growth-favs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .growth-favs li { display: flex; gap: 6px; }
 .growth-favs .subtle { flex: 1; padding: 7px 10px; text-align: start; }
 @media print { .growth-side .form-actions, .growth-tools, #growthSaved { display: none; } }
@@ -917,7 +957,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary:hover { background: var(--hover); }
 .fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
-.fold > summary > .chev { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ink-3); rotate: 90deg; transition: rotate .15s ease; }
+.fold > summary > .chev { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ink-3); rotate: 90deg; }
 .fold[open] > summary > .chev { rotate: 0deg; }
 .fold-head { flex: 1; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .fold small, .imp-file small, .imp-paper small, .file-rows small, .imp-list small { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
@@ -983,6 +1023,7 @@ small .file-name { font-weight: 400; }
 .import-actions label { flex-direction: row; align-items: center; gap: 8px; }
 .import-actions input[type="checkbox"] { margin: 0; }
 #budAllSearch { flex: 0 1 260px; min-width: 0; }
+@media screen and (min-width: 1051px) { #budMonthsPanel .table td { padding-block: 6px; } #budLabCats > .import-actions { display: inline-flex; margin-inline-end: 28px; } }
 #budFindings ul:has(> .note:only-child) { padding: 0; list-style: none; text-align: center; }
 #budFindings li.note:only-child { color: var(--ink-3); font-size: 13px; }
 #budCmp:empty { display: none; }
@@ -1042,6 +1083,7 @@ small .file-name { font-weight: 400; }
 .ch-legend i { width: 12px; height: 12px; border-radius: 3px; }
 .ch-legend :is(.is-dashes, .is-dots) { width: 22px; height: 0; border-top: 2px dashed var(--ink-2); border-radius: 0; }
 .ch-legend .is-dots { border-top-style: dotted; }
+.ch-legend.is-refs span { color: var(--ink-3); }
 .ch-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .span-text { color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .ch-legend :is(.is-up, .is-down) { width: 0; height: 0; border: 6px solid transparent; border-radius: 0; }
@@ -1059,8 +1101,9 @@ small .file-name { font-weight: 400; }
 .ch-ring button:focus-visible { outline: 2px solid var(--accent); }
 .ch-ring button i { flex: 0 0 11px; height: 11px; border-radius: 3px; }
 .ch-ring button b { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.widget:has(> .widget-body > .ch-ring) { display: flex; flex-direction: column; } .widget-body:has(> .ch-ring) { flex: 1; display: grid; align-items: center; }
 .ch-table { max-height: 320px; overflow: auto; }
-.ch-heat :is(td, th) { white-space: nowrap; }
+.ch-heat :is(td, th) { padding-block: 6px; white-space: nowrap; }
 .ch-tip { position: fixed; z-index: 90; display: grid; gap: 3px; min-width: 110px; max-width: 300px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow-hover); font-size: 12.5px; pointer-events: none; }
 .ch-tip > b { color: var(--ink); }
 .ch-tip span { display: flex; justify-content: space-between; gap: 16px; }
@@ -1110,13 +1153,13 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 .explain summary { width: max-content; cursor: pointer; font-weight: 600; }
 .explain ul { margin: 8px 0 0; padding-inline-start: 18px; line-height: 1.6; }
 
-.board-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.board-bar .period { margin-top: 0; }
 .board-bar h2 { margin: 0; }
 .board-bar select { min-height: 0; padding-block: 7px; font-size: 14px; }
-.board-tools { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.board-tools { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
 .board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
-.widget { grid-column: span 3; min-width: 0; }
-.widget.is-s { grid-column: span 2; }
+.widget { grid-column: span var(--span, 3); min-width: 0; }
 .widget.is-l { grid-column: 1 / -1; }
 .widget > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
 .widget h2 { margin: 0; }
@@ -1124,6 +1167,14 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 .widget-tools .icon-btn { width: 28px; height: 28px; }
 .widget-tools .icon-btn svg { width: 14px; height: 14px; }
 .widget-tools .icon-btn:disabled { opacity: .35; }
+/* The small marks at the end of a charge's row: the site's own square buttons, filled while they are on. */
+.bud-tools { white-space: nowrap; }
+.bud-tools button { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 4px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease, scale .15s ease; }
+.bud-tools button:hover { border-color: var(--line-strong); color: var(--accent); } .bud-tools button:active { scale: .92; }
+.bud-tools button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.bud-tools button:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+/* Notes that only tell a number: not in the colour of an error. */
+#budAllTotal, #allocCount, #allocPanel p.note, #notesPanel p.note { color: var(--ink-3); }
 .builder { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 22px; align-items: start; }
 .builder-form { display: grid; gap: 16px; }
 .builder-form select { width: 100%; font-size: 14px; }
@@ -1133,7 +1184,6 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 .builder .btn-ghost.is-wide { justify-self: start; }
 .type-pick { display: grid; gap: 6px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .inv-chip:disabled { opacity: .4; cursor: default; }
-@media (min-width: 1700px) { .widget:not(.is-l) { grid-column: span 2; } }
 @media (max-width: 760px) { .board { grid-template-columns: minmax(0, 1fr); } .board > .widget { grid-column: 1; } .builder { grid-template-columns: minmax(0, 1fr); } .builder-view { position: static; } }
 @media print { .board-tools, .hist-line button, .period { display: none; } .widget { break-inside: avoid; } }
 
@@ -1422,12 +1472,13 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .tr-progress { padding-block: 8px; }
 }
 /* Shorter windows, as on most laptops: the same screens, closer together. */
-@media screen and (min-width: 1051px) and (max-height: 1000px) {
+@media screen and (min-width: 1051px) and (max-height: 1100px) {
   .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin-bottom: 12px; } .page-head > .eyebrow { display: none; } .page-head > .sub { margin: 0; } .page-head > h1 { font-size: 22px; line-height: 1.35; }
+  #budgetsView > .page-head > .sub { flex-basis: auto; }
   .kpi { padding-block: 8px; gap: 1px; } .kpi-value { font-size: 20px; }
   #calcView, #growthView { gap: 12px; } #calcView > .grid-2 { gap: 12px; }
   #calcView > .grid-2 > .card { padding: 13px 16px; } #calcView > .grid-2 h2 { margin-bottom: 8px; }
-  #calcView .grid-2 .form-actions { margin-top: 8px; } #formNote:empty { display: none; }
+  #calcView .grid-2 .form-actions { margin-top: 8px; }
   .slider-track { height: clamp(30px, 4.5vh, 46px); } .sliders { gap: 4px; }
   .data-head { margin-bottom: 8px; } .is-position .slider-track { height: clamp(38px, 5vh, 46px); } #linksBox { margin-top: 6px; } #linksBox > summary { padding-block: 6px; }
   .pos-panel { gap: 10px; }

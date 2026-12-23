@@ -1,6 +1,7 @@
 // Two screens of the investments that read daily prices: the analysis of trades (what happened while a paper was held and
 // after it was sold), and the value of the portfolio day by day, computed from the log. The numbers come from
 // trade-analysis.js and daily-performance.js; this file shows them, and keeps a trade's plan and a paper's details.
+import { fitTo } from './fill.js';
 import { ask } from './ask.js';
 import { openSheet } from './sheet.js';
 import { icon } from './icons.js';
@@ -183,7 +184,9 @@ export function createAnalysis(ctx) {
       <section class="card"><div class="card-head"><h2>שווי התיק יום אחר יום</h2></div>${status(names.length ? `חסר מחיר בחלק מהימים: ${esc(names.slice(0, 6).join(', '))}` : r.days ? 'כל הימים מחושבים' : 'מחירי העבר עוד לא נטענו', miss.papers.length || miss.fx, 'hist-load')}<div class="perf-chart"></div>
       <details class="explain"><summary>איך זה מחושב</summary><ul><li>שווי של יום: כמות כפול מחיר הסגירה, בתוספת המזומן, ומה שבדולרים לפי שער הדולר של אותו יום.</li><li>הפקדות ומשיכות לא נספרות כרווח או כהפסד.</li><li>מחיר חסר מושלם ממחיר קודם עד ${DailyPerformance.CARRY_DAYS} ימים אחורה. מעבר לזה היום לא מחושב.</li></ul></details></section>`;
     const plot = box.querySelector('.perf-chart');
-    valueCard(plot, { rows: view, ui: ctx.ui().valueShow, set: show => { ctx.setUi({ valueShow: show }); renderComputed(box); }, marks, markLabel: 'רישום ברוקר', height: 280, money: ctx.money, more: x => (x.daily === null ? [] : [['שינוי יומי', (x.daily >= 0 ? '+' : '−') + one.format(Math.abs(x.daily)) + '%']]) });
+    const put = height => valueCard(plot, { rows: view, ui: ctx.ui().valueShow, set: show => { ctx.setUi({ valueShow: show }); renderComputed(box); }, marks, markLabel: 'רישום ברוקר', height, money: ctx.money, more: x => (x.daily === null ? [] : [['שינוי יומי', (x.daily >= 0 ? '+' : '−') + one.format(Math.abs(x.daily)) + '%']]) });
+    put(280);
+    if (innerWidth > 1050) put(fitTo(box.lastElementChild, 280, 240, 700));
   }
 
   function bind(root) {

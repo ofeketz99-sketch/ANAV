@@ -6,7 +6,7 @@
 // Menus, tabs, links, rows of tables and deleting stay quiet. No text is resized, so it never goes soft.
 import { motionOff } from './motion.js';
 
-const DENT = '.btn-ghost:not(.table *), .inv-chip, .icon-btn.sq', RING = '.topbar .icon-btn, .swatches button, #backdropPick button';
+const DENT = '.btn-ghost:not(.table *), .log-entry, .inv-chip, .icon-btn.sq', RING = '.topbar .icon-btn, .swatches button, #backdropPick button';
 export const PRESSES = { on: 'פעילים', off: 'כבויים' };
 let mode = 'on', spot = null; // spot: where the last press was, for the sparks
 export function setPress(v) {

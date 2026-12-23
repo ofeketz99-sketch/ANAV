@@ -493,7 +493,9 @@ export const BudgetEngine=(()=>{
     }
 
     // ---------- stored state ----------
-    const SETTINGS={small:100,low:3000,high:4000,top:40};
+    // own: 1 once the user wrote a ceiling. Until then `high` is only our starting number, and no screen may show it as theirs.
+    const SETTINGS={small:100,low:3000,high:4000,top:40,own:0};
+    const ceiling=set=>set?.high>0&&(set.own===1||set.high!==4000)?set.high:0;
     const str=(v,n)=>String(v??'').slice(0,n),isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
     function normLabel(v,C){
       const c=v&&typeof v==='object'?C.get(v.cat):null;if(!c)return null;
@@ -600,5 +602,5 @@ export const BudgetEngine=(()=>{
       const clean2=mapTags(out,t=>{const n=normTags(t,D)||{};return Object.keys(n).length===Object.keys(t).length?t:n;}).state;
       return mapLabels(clean2,catalog(clean2).fit);
     }
-    return {addDim,editDim,removeDim,addDimValue,renameDimValue,removeDimValue,setTag,tagByShop,dimUsage,DIMS,setTarget,targetReport,MONTHS,TYPES,NEEDS,TREE,SETTINGS,FOOD,GROCERY,isMonth,isDate,monthName,shift,cents,clean,shop,freshTree,catalog,suggest,ready,build,mergeRows,addStatement,setManual,learnedOf,relabel,setLabel,addCat,editCat,moveCat,removeCat,addSub,renameSub,removeSub,setShop,setWord,dropWord,wordHits,usage,mine,summary,recurring,repeats,installments,gaps,coverage,cardList,cardLabel,byCard,onlyCard,nameCard,normalize,normLabel,countRows,countCats,merge};
+    return {addDim,editDim,removeDim,addDimValue,renameDimValue,removeDimValue,setTag,tagByShop,dimUsage,DIMS,setTarget,targetReport,MONTHS,TYPES,NEEDS,TREE,SETTINGS,ceiling,FOOD,GROCERY,isMonth,isDate,monthName,shift,cents,clean,shop,freshTree,catalog,suggest,ready,build,mergeRows,addStatement,setManual,learnedOf,relabel,setLabel,addCat,editCat,moveCat,removeCat,addSub,renameSub,removeSub,setShop,setWord,dropWord,wordHits,usage,mine,summary,recurring,repeats,installments,gaps,coverage,cardList,cardLabel,byCard,onlyCard,nameCard,normalize,normLabel,countRows,countCats,merge};
   })();

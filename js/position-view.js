@@ -71,8 +71,22 @@ const REASON = {
 };
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
-// As tall as the window leaves it beside the rest of the screen, so that the plan is seen whole.
-export const chartHeight = () => { const w = globalThis.innerWidth; return w >= 1500 ? Math.round(Math.max(380, Math.min(860, innerHeight - (innerHeight > 1000 ? 400 : 350)))) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338; };
+// In a wide window it ends exactly where the window ends: measured from its own place on the page (fitChart), not guessed.
+const under = () => (innerHeight > 1100 ? 104 : 96); // what is under it: the line of notes, the card's edge and the page's (wider in a tall window)
+let tall = 0;
+/** Measures again. True when the height changed and the chart has to be drawn anew. */
+export function fitChart() {
+  const was = chartHeight();
+  if (still) return false;
+  tall = 0;
+  if (globalThis.innerWidth >= 1500) {
+    let top = 0;
+    for (let e = document.getElementById('chart'); e; e = e.offsetParent) top += e.offsetTop;
+    if (top > 0) tall = Math.round(Math.max(380, innerHeight - top - under()));
+  }
+  return chartHeight() !== was;
+}
+export const chartHeight = () => { const w = globalThis.innerWidth; return tall || (w >= 1500 ? Math.round(Math.max(380, innerHeight - 350)) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338); };
 // The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
 // On a phone the sums stay in the cards only, for the candles' sake.
 const DAY = 4;
@@ -82,12 +96,15 @@ function lineSums(p, narrow) {
 }
 export function chartRoom(p) {
   const width = globalThis.document?.getElementById?.('chart')?.clientWidth || 460, sums = lineSums(p, width < 400);
-  const axis = Math.round(24 + 7.6 * Math.max(...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
-  const zone = Math.round(86 + 7.4 * Math.max(sums.target.length, sums.stop.length));
+  // Room for a few digits more than there are, so that a sum that grows by one does not move the candles.
+  const axis = Math.round(24 + 7.6 * Math.max(7, ...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
+  const zone = Math.round(86 + 7.4 * (sums.target || sums.stop ? Math.max(7, sums.target.length, sums.stop.length) : 0));
+  if (held) return { axis: Math.max(held.axis, axis), zone: Math.max(held.zone, zone), sums, days: held.days };
   return { axis, zone, sums, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
 }
-let still = null; // while a line is dragged the price scale stands still
-export const holdPrices = range => { still = range; };
+// While a line is dragged the chart stands still: the same scale of prices, the same days and the same height. Only the line moves.
+let still = null, held = null;
+export const holdChart = (range, room = held) => { still = range; held = range && room; };
 export function priceRange(p) {
   const top = Math.max(p.target, p.entry), band = top - p.stop;
   // The candles may widen the scale, but the plan always keeps a good part of the height.
@@ -131,7 +148,7 @@ function priceChart(p) {
   const { axis, zone, sums: with$ } = chartRoom(p), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
   const ticks = niceTicks(lo, hi, 4);
   return `<div class="pos-chart${bars.length ? ' has-past' : ''}" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
-      ${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}
+      <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? pastCandles(bars, raw) : ''}
       <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}${with$[k] && ` <span>${with$[k]}</span>`}</b></i>`).join('')}
@@ -155,8 +172,8 @@ function positionPanel(p) {
   ];
   return `<div class="pos-panel">
     ${priceChart(p)}
-    ${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}">${reason}</p>` : ''}
-    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl>
+    <div class="pos-foot">${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}">${reason}</p>` : ''}
+    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl></div>
   </div>`;
 }
 

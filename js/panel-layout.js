@@ -21,6 +21,7 @@ export function wholeRows(key, { order, off }) {
 export function applyLayouts(saved) {
   for (const key of Object.keys(SCREENS)) {
     const { order, off } = layoutOf(saved?.[key], idsOf(key)), whole = wholeRows(key, { order, off });
+    document.getElementById(idsOf(key)[0]).parentElement.classList.toggle('is-usual', !off.length && order.join() === idsOf(key).join());
     order.forEach((id, i) => { const el = document.getElementById(id); el.style.order = i + 1; el.classList.toggle('is-put-away', off.includes(id)); el.classList.toggle('is-whole', whole.has(id)); });
   }
 }

@@ -9,7 +9,12 @@ export function fillHeight(top, under, tall) {
   return Math.round(rest >= LEAST ? rest : Math.max(LEAST, tall - BAR - 2 * EDGE));
 }
 // The place on the page by layout alone: while one screen changes to another its boxes are moved and scaled.
-const topOf = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
+export const topOf = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
+/** The height a chart should have so that `last`, the lowest thing on its screen, ends where the window ends. was: its height now. */
+export function fitTo(last, was, least, most) {
+  if (!last?.offsetHeight) return was;
+  return Math.round(Math.max(least, Math.min(most, was + innerHeight - EDGE - topOf(last) - last.offsetHeight)));
+}
 export function initFill(main) {
   let frame = 0;
   function fit() {
@@ -22,7 +27,8 @@ export function initFill(main) {
     }
   }
   const soon = () => { frame ||= requestAnimationFrame(fit); };
-  const watch = new ResizeObserver(soon);
+  // At once, before the screen is painted: a frame later the page would first show a scroll bar and then lose it.
+  const watch = new ResizeObserver(fit);
   for (const view of main.children) watch.observe(view);
   addEventListener('resize', soon);
 }

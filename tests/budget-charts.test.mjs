@@ -33,7 +33,7 @@ test('periods, and an instalment bought long ago has no day of its own', () => {
 test('the average and the ceiling are named above the chart, not over it, and the period is written out', () => {
   const S = { ...s, settings: { ...s.settings, high: 900 } }, cfg = { dataset: 'charges', x: 'month', grain: 'month', metrics: [{ field: 'amount', agg: 'sum' }], type: 'bar', refs: true };
   const [before, after] = drawResult(C.compute(cfg, budgetDatasets(S), {}), cfg, 500).split('<svg');
-  assert.match(before, /ממוצע[\s\S]*תקרה/);
+  assert.match(before, /ממוצע[\s\S]*התקרה שהגדרת לחודש[\s\S]*4 מתוך 4/);
   assert.doesNotMatch(after, /ממוצע|תקרה/);
   assert.equal(periodText(Object.keys(months)), 'ינואר 26 עד אפריל 26 · 4 חודשים');
   assert.equal(periodText(Object.keys(months), 'm3'), 'פברואר 26 עד אפריל 26 · 3 חודשים');

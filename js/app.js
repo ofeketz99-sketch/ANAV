@@ -8,7 +8,7 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, paintRange, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, MIXED, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
+import { KINDS, MIXED, motionOff, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
 import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
@@ -24,7 +24,8 @@ import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
 import { createGrowthView } from './growth-view.js';
@@ -227,6 +228,7 @@ function buildForm(key) {
   $('paperBox').hidden = $('accountBox').hidden = !isPos;
   if (!isPos) accountPop.close();
   // How the cards share a wide window (app.css): with planned changes, the budget, or the inputs with the saved ones under them.
+  $('calcView').classList.toggle('is-trade', isPos);
   $('calcView').dataset.plan = saving ? 'planned' : key === 'budget' ? 'budget' : 'plain';
   if (key !== 'position') $('positionSaved').hidden = true;
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
@@ -238,7 +240,7 @@ function syncForm(smooth) {
   if (current === 'position') {
     syncPosition();
     const said = id => { const f = fieldsNow('position').find(x => x[0] === id); return f ? `<bdi dir="ltr">${withUnit(values.position[id], unitNow('position', f))}</bdi>` : ''; };
-    $('accountSum').innerHTML = `תיק ${said('account')} · תקרה ${said('maxPos') || said('maxPosAmt')} · עמלה ${said('fee')}`;
+    $('accountSum').innerHTML = `תיק ${said('account')} · עד ${said('maxPos') || said('maxPosAmt')} בפוזיציה · עמלה ${said('fee')}`;
   }
   const plan = planOf(store, current), pinned = pinnedOf(store, current), linked = linksOf(store, current);
   for (const f of fieldsNow(current)) {
@@ -394,11 +396,11 @@ function render({ smooth = false, soon = false } = {}) {
   $('pageTitle').textContent = c.title;
   $('pageSub').textContent = c.subtitle;
   renderNotes();
-  renderScenarios();
+  if (!soon || current !== 'position') renderScenarios();
   renderPlanned();
   renderYearly();
   $('compareNote').innerHTML = '';
-  const res = computeOf(current, s, eventsOf(current));
+  let res = computeOf(current, s, eventsOf(current));
   if (!res) {
     $('formNote').textContent = 'בדוק את הנתונים: הערכים חייבים להיות חיוביים ומתאימים לטווח.';
     $('kpis').innerHTML = '';
@@ -408,6 +410,7 @@ function render({ smooth = false, soon = false } = {}) {
   }
   $('formNote').textContent = '';
   drawKpis(res.kpis);
+  if (current === 'position' && fitChart()) res = computeOf(current, s);
   const rival = comparedOf(current), other = rival && computeOf(current, rival.values, inputsOf(current, rival));
   if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
   $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
@@ -426,7 +429,7 @@ function render({ smooth = false, soon = false } = {}) {
     // A calculator without a time series (the budget): a bar chart of its parts and a two-column table.
     const parts = res.table.map(([, , label, val]) => [label, val]);
     // Budget: bars by default, the flow ribbon when switched on (store.budgetFlowMode, the old saved field).
-    if (res.chart) $('chart').innerHTML = res.chart;
+    if (res.chart) morph($('chart'), res.chart);
     else if (current === 'budget' && store.budgetFlowMode === true) $('chart').innerHTML = budgetFlowChart(parts, values.budget.income, money);
     else drawBars(parts);
     $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1].replace('₪', signOf(curOf(current)))}</th></tr>`;
@@ -795,14 +798,15 @@ for (const box of ['calcForm', 'accountSliders']) {
   $(box).addEventListener('click', e => { const b = e.target.closest('[data-pos-mode]'); if (b) setMode(b.dataset.posMode, b.dataset.val); });
 }
 // The entry, the stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
-let line = null;
+let line = null, settling = 0;
 $('chart').addEventListener('pointerdown', e => {
   const kind = e.target.closest('[data-line]')?.dataset.line;
   if (!kind || e.button) return;
   e.preventDefault();
   const p = positionIn(values.position, curOf('position')), range = priceRange(p);
   line = { kind, range, from: e.clientY, price: p[kind], id: '' };
-  holdPrices(range);
+  cancelAnimationFrame(settling);
+  holdChart(range, chartRoom(p));
   $('chart').setPointerCapture(e.pointerId);
   $('chart').classList.add('is-pulling');
 });
@@ -816,11 +820,26 @@ $('chart').addEventListener('pointermove', e => {
 });
 function dropLine() {
   if (!line) return;
+  const from = line.range;
   line = null;
-  holdPrices(null);
   $('chart').classList.remove('is-pulling');
   endStep();
-  if (current === 'position') render();
+  settle(from);
+}
+// The line was let go: the scale of prices glides to the one that suits the new plan.
+function settle(from) {
+  const open = () => current === 'position' && !$('calcView').hidden, end = () => { holdChart(null); if (open()) render(); };
+  holdChart(null);
+  const to = priceRange(positionIn(values.position, curOf('position'))), t0 = performance.now(), room = chartRoom(positionIn(values.position, curOf('position')));
+  if (motionOff() || !open()) { end(); return; }
+  const step = now => {
+    const t = Math.min(1, Math.max(0, (now - t0) / 260)), k = 1 - (1 - t) ** 3;
+    if (t === 1 || !open()) { end(); return; }
+    holdChart(from.map((v, i) => v + (to[i] - v) * k), room);
+    morph($('chart'), computeOf('position').chart);
+    settling = requestAnimationFrame(step);
+  };
+  settling = requestAnimationFrame(step);
 }
 $('chart').addEventListener('pointerup', dropLine);
 $('chart').addEventListener('pointercancel', dropLine);

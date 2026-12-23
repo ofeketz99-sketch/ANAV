@@ -172,7 +172,7 @@ export const ChartData=(()=>{
     if(cfg.refs&&ms.length===1&&ms[0].agg!=='cum'&&(groups.length===1||cfg.type==='stacked')){
       const tot=xs.map((x,i)=>{const v=series.map(s=>s.points[i].y).filter(Number.isFinite);return v.length?v.reduce((a,y)=>a+y,0):null;}).filter(v=>v!==null);
       if(tot.length>1)refs.push({label:'ממוצע',value:tot.reduce((a,v)=>a+v,0)/tot.length});
-      if(ms[0].agg==='sum'&&!(cfg.filters||[]).some(f=>f?.value))for(const l of d.limits||[])if(l.x===cfg.x&&l.grain===(cfg.grain||'month')&&l.field===ms[0].field)refs.push({label:l.label,value:l.value});
+      if(ms[0].agg==='sum'&&!(cfg.filters||[]).some(f=>f?.value))for(const l of d.limits||[])if(l.x===cfg.x&&l.grain===(cfg.grain||'month')&&l.field===ms[0].field)refs.push({label:l.label,value:l.value,note:`${tot.filter(v=>v>l.value).length} מתוך ${tot.length} חודשים מעליה`});
     }
     return {refs,plain:!!ms[0].f.plain,ordered:!!xf.order,kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
   }

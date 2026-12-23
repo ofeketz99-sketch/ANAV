@@ -106,7 +106,7 @@ export const HomeData=(()=>{
     return {key,whole:full,asOf:cut,total:now.total,count:s.n,level:s.level,luxPct:s.total>0?(s.need['מותרות']||0)/s.total*100:null,base,n,
       change:base>0?(now.total/base-1)*100:null,diff:base===null?null:Math.round(now.total-base),
       forecast:!full&&n>=2&&base>0?Math.round(now.total*fullAvg/base):null,
-      changes:top,catForecast,months,high,left,perDay:days&&left>0?left/days:null,days,streak,next:nextCharge(state,today),due:commitments(state,key,today)};
+      changes:top,catForecast,months,high,capped:B.ceiling(set)>0,left,perDay:days&&left>0?left/days:null,days,streak,next:nextCharge(state,today),due:commitments(state,key,today)};
   }
   // The nearest charge to come that is written in a file: what the bank will take, so shares do not count here.
   function nextCharge(state,today){

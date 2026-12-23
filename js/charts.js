@@ -55,7 +55,7 @@ const hline = (x1, x2, y, zero) => `<line x1="${x1}" x2="${x2}" y1="${y.toFixed(
 const none = t => `<p class="ch-none">${t}</p>`;
 const hebrew = s => /^[^A-Za-z\u0590-\u05FF]*[\u0590-\u05FF]/.test(s);
 /** The lines a chart is compared with, above it: each with its own dashes and its value. */
-const refLegend = (refs, unit) => (refs.length ? `<ul class="ch-legend is-refs">${refs.map((f, i) => `<li><i class="${i % 2 ? 'is-dots' : 'is-dashes'}"></i>${esc(f.label)} <b><bdi>${full(f.value, unit)}</bdi></b></li>`).join('')}</ul>` : '');
+const refLegend = (refs, unit) => (refs.length ? `<ul class="ch-legend is-refs">${refs.map((f, i) => `<li><i class="${i % 2 ? 'is-dots' : 'is-dashes'}"></i>${esc(f.label)} <b><bdi>${full(f.value, unit)}</bdi></b>${f.note ? `<span>${esc(f.note)}</span>` : ''}</li>`).join('')}</ul>` : '');
 export const legendHtml = items => `<ul class="ch-legend">${items.map(([c, t]) => `<li><i style="background:${c}"></i>${esc(t)}</li>`).join('')}</ul>`;
 // A bar with a rounded end, flat where it stands on the axis.
 function bar(x, y0, y1, w, fill, round = true) {
@@ -75,7 +75,7 @@ export function drawResult(r, cfg, width, height = 240) {
   if (cfg.type === 'heatmap') return heat(r);
   const s = r.series[0], positive = s.points.filter(p => p.y > 0).length;
   // Many categories are read as a sorted list of bars with their names, not as thin slices or crowded columns.
-  if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10 && !r.ordered))) return rows(r, cfg, w);
+  if (r.kind === 'cat' && r.series.length === 1 && ((cfg.type === 'donut' && positive > COLORS.length) || (cfg.type === 'bar' && r.xs.length > 10 && !r.ordered))) return rows(r, cfg, w, height);
   if (cfg.type === 'donut') return ring(r, cfg);
   // Two units never share one scale: each gets a plot of its own over the same dates.
   const units = r.units, plots = units.map((u, i) => axes({ ...r, series: r.series.filter(x => x.axis === i) }, cfg, w, units.length > 1 ? Math.round(height * .72) : height, r.series.findIndex(x => x.axis === i), units.length > 1));
@@ -96,15 +96,15 @@ function axes(r, cfg, W, H, from, named) {
   const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
   const single = r.series.length === 1 && !r.series[0].group, col = j => colorAt(from + j + (cfg.color || 0));
   let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
-  const room = r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
+  const room = r.grain === 'month' && r.kind !== 'cat' ? 34 : r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
   xs.forEach((x, i) => { if ((n - 1 - i) % every === 0) { const t = xLabel(x, r.grain); g += text(Math.min(W - 26, X(i)), H - 6, t.length > 14 ? t.slice(0, 13) + '…' : t, { anchor: X(i) + 28 > W && every === 1 && slot > 80 ? 'end' : 'middle' }); } });
-  const per = stacked ? 1 : r.series.length, bw = Math.max(1.5, Math.min(28, slot * .72 / per));
+  const per = stacked ? 1 : r.series.length, bw = Math.max(1.5, Math.min(per > 1 ? 28 : 52, slot * (per > 1 ? .72 : .6) / per));
   if (!bars) r.series.forEach((s, j) => {
     let d = '', pen = false; const pts = s.points.map((p, i) => [i, p.y]).filter(([, y]) => Number.isFinite(y));
     s.points.forEach((p, i) => { if (!Number.isFinite(p.y)) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.y).toFixed(1)}`; pen = true; });
     if (cfg.type === 'area' && pts.length > 1) g += `<path d="M${pts.map(([i, y]) => `${X(i).toFixed(1)} ${Y(y).toFixed(1)}`).join('L')}L${X(pts.at(-1)[0]).toFixed(1)} ${base.toFixed(1)}L${X(pts[0][0]).toFixed(1)} ${base.toFixed(1)}Z" fill="${col(j)}" fill-opacity=".12"/>`;
     g += `<path d="${d}" fill="none" stroke="${col(j)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    if (n <= 40) g += pts.map(([i, y]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${n === 1 ? 4 : 3}" fill="${col(j)}" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
+    if (n <= 16) g += pts.map(([i, y]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${n === 1 ? 4 : 3}" fill="${col(j)}" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
   });
   // One target for each place on the axis: its details name every series there.
   xs.forEach((x, i) => {
@@ -123,31 +123,37 @@ function axes(r, cfg, W, H, from, named) {
   // Drawn over the marks. What they are and how much is written in the legend, so that nothing covers the bars.
   refs.forEach((f, i) => {
     const y = Y(f.value);
-    g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/></g>`;;
+    g += `<g pointer-events="none"><line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="${i % 2 ? '2 3' : '6 4'}"/></g>`;
   });
   const head = named ? `<p class="ch-plot-name">${esc(r.series[0].name)}</p>` : '';
   const legend = cfg.legend === false || r.series.length < 2 ? '' : legendHtml(r.series.map((s, j) => [col(j), s.name || s.group]));
   return head + refLegend(refs, unit) + svg(W, H, g, cfg.title) + legend;
 }
 
-// Sorted bars with their names beside them; the first and the last ten of a long list.
-function rows(r, cfg, W) {
+// Sorted bars with their names beside them, as many as the height holds. A longer list ends with a line that joins the rest;
+// where some are below zero (a loss, a refund) the lowest are kept as well, since they are as telling as the highest.
+function rows(r, cfg, W, height) {
   const s = r.series[0], all = s.points.map((p, i) => ({ p, x: String(p.x ?? r.xs[i]), y: p.y })).filter(o => Number.isFinite(o.y) && (cfg.type !== 'donut' || o.y > 0)).sort((a, b) => b.y - a.y);
   if (!all.length) return none('אין נתונים בטווח.');
-  const list = all.length > 20 ? [...all.slice(0, 10), null, ...all.slice(-10)] : all, RH = 24, H = list.length * RH + 4;
+  const fits = Math.max(6, Math.floor((height - 4) / 22)), cut = all.length > fits, low = cut ? Math.min(all.filter(o => o.y < 0).length, Math.floor(fits / 3)) : 0;
+  const rest = cut ? all.slice(fits - 1 - low, all.length - low) : [], list = cut ? [...all.slice(0, fits - 1 - low), null, ...(low ? all.slice(-low) : [])] : all;
+  const RH = Math.max(22, Math.min(34, (height - 4) / list.length)), H = Math.max(height, list.length * RH + 4), pad = Math.min(5, RH * .2);
   const name = Math.min(160, Math.round(W * .32)), lo = Math.min(0, ...all.map(o => o.y)), hi = Math.max(0, ...all.map(o => o.y)) || 1;
   const right = W - name - (lo < 0 ? 54 : 6), left = 58, X = v => right - (v - lo) / (hi - lo) * (right - left), total = cfg.type === 'donut' ? all.reduce((a, o) => a + o.y, 0) : 0;
   let g = `<line x1="${X(0).toFixed(1)}" x2="${X(0).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line-strong)"/>`;
   list.forEach((o, i) => {
     const y = 2 + i * RH;
-    if (!o) { g += text((left + right) / 2, y + 15, '⋯'); return; }
+    if (!o) { g += text(W - 2, y + RH / 2 + 4, `ועוד ${rest.length}, ביחד ${total ? nf1.format(rest.reduce((a, x) => a + x.y, 0) / total * 100) + '%' : full(rest.reduce((a, x) => a + x.y, 0), s.unit)}`, { anchor: 'start', size: 12, extra: ' direction="rtl"' }); return; }
     const a = X(0), b = X(o.y), v = total ? nf1.format(o.y / total * 100) + '%' : short(o.y, s.unit), he = hebrew(o.x);
-    g += `<g class="ch-hit"${ids(o.p)}${tip(o.x, [[s.name, full(o.y, s.unit)], total ? ['חלק', v] : null])}><rect class="ch-ghost" x="0" y="${y}" width="${W}" height="${RH}" fill="transparent"/><rect class="ch-mark" x="${Math.min(a, b).toFixed(1)}" y="${y + 5}" width="${Math.max(1, Math.abs(a - b)).toFixed(1)}" height="${RH - 10}" rx="3" fill="${o.y < 0 ? DOWN : colorAt(cfg.color || 0)}"/>`
-      + text(o.y < 0 ? b + 5 : b - 5, y + 16, v, { anchor: o.y < 0 ? 'start' : 'end', ink: '--ink-2' })
-      + text(W - 2, y + 16, o.x.length > 24 ? o.x.slice(0, 23) + '…' : o.x, { anchor: he ? 'start' : 'end', size: 12, ink: '--ink', extra: ` direction="${he ? 'rtl' : 'ltr'}"` }) + '</g>';
+    g += `<g class="ch-hit"${ids(o.p)}${tip(o.x, [[s.name, full(o.y, s.unit)], total ? ['חלק', v] : null])}><rect class="ch-ghost" x="0" y="${y.toFixed(1)}" width="${W}" height="${RH.toFixed(1)}" fill="transparent"/><rect class="ch-mark" x="${Math.min(a, b).toFixed(1)}" y="${(y + pad).toFixed(1)}" width="${Math.max(1, Math.abs(a - b)).toFixed(1)}" height="${(RH - 2 * pad).toFixed(1)}" rx="3" fill="${o.y < 0 ? DOWN : colorAt(cfg.color || 0)}"/>`
+      + text(o.y < 0 ? b + 5 : b - 5, y + RH / 2 + 4, v, { anchor: o.y < 0 ? 'start' : 'end', ink: '--ink-2' })
+      + text(W - 2, y + RH / 2 + 4, name_(o.x), { anchor: he ? 'start' : 'end', size: 12, ink: '--ink', extra: ` direction="${he ? 'rtl' : 'ltr'}"` }) + '</g>';
   });
   return svg(W, H, g, cfg.title);
 }
+
+// A name cut by the card company can end in an open bracket.
+const name_ = t => { const s = t.replace(/[\s(]+$/, ''); return s.length > 24 ? s.slice(0, 23) + '…' : s; };
 
 function ring(r, cfg) {
   const s = r.series[0], pts = s.points.filter(p => p.y > 0), total = pts.reduce((a, p) => a + p.y, 0);
@@ -164,23 +170,34 @@ function ring(r, cfg) {
   return `<div class="ch-ring">${svg(160, 160, g + text(80, 85, short(total, s.unit), { size: 15, ink: '--ink', extra: ' font-weight="800"' }), cfg.title)}<ul>${items.map(x => `<li><button type="button"${ids(x.p)}><i style="background:${x.fill}"></i><bdi>${esc(x.p.x)}</bdi><b>${nf1.format(x.part * 100)}%</b></button></li>`).join('')}</ul></div>`;
 }
 
-// Days for the foot of a chart over time, first and last included.
+// Days for the foot of a chart over time: the first of each month where there are enough, otherwise first and last included.
 function timeTicks(lo, hi, n) {
-  const day = 864e5;
+  const day = 864e5, firsts = [];
+  for (let d = new Date(lo), k = d.getUTCDate() === 1 ? 0 : 1; ; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1); if (t > hi) break; firsts.push(t); }
+  if (firsts.length > 3) { const every = Math.ceil(firsts.length / n); return { lo, hi, ticks: firsts.filter((_, i) => i % every === 0) }; }
   if (!(hi > lo)) { lo -= day; hi += day; }
   const k = Math.min(n, Math.round((hi - lo) / day) + 1);
   return { lo, hi, ticks: Array.from({ length: k }, (_, i) => lo + Math.round((hi - lo) / day * i / (k - 1)) * day) };
 }
+// Many small sums and a few huge ones would all lie on one line, so there small sums get more of the height (a log on both sides
+// of zero, straight near it). Its ticks are round sums, far enough apart.
+function squeezed(values) {
+  const abs = values.map(Math.abs).filter(v => v > 0).sort((a, b) => a - b), mid = abs[Math.floor(abs.length / 2)], top = abs.at(-1);
+  if (abs.length < 12 || top < mid * 12) return null;
+  const f = v => Math.sign(v) * Math.log1p(Math.abs(v) / mid), lo = Math.min(0, ...values), hi = Math.max(0, ...values), pad = (f(hi) - f(lo)) * .05, ticks = [0];
+  for (let p = 10 ** Math.floor(Math.log10(mid)); p <= top; p *= 10) for (const v of [p, 2 * p, 5 * p]) for (const s of [v, -v]) if (s >= lo && s <= hi && ticks.every(t => Math.abs(f(t) - f(s)) > (f(hi) - f(lo)) * .13)) ticks.push(s);
+  return { f, lo: f(lo) - (lo < 0 ? pad : 0), hi: f(hi) + pad, ticks };
+}
 function scatter(r, W, H, cfg) {
-  const P = r.points, L = 56, R = 12, T = 12, B = 40;
+  const P = r.points, L = 56, R = 24, T = 12, B = 40;
   if (!P?.length) return none('אין נקודות להציג.');
   const ux = r.xMetric.f.unit, uy = r.yMetric.f.unit, whole = u => u === 'days' || u === 'count', X0 = P.map(p => p.x), Y0 = P.map(p => p.y);
   const tx = r.time ? timeTicks(Math.min(...X0), Math.max(...X0), Math.max(2, Math.floor((W - L - R) / 92))) : niceTicks(Math.min(...X0), Math.max(...X0), 5, whole(ux)), ty = niceTicks(Math.min(0, ...Y0), Math.max(0, ...Y0), 4, whole(uy));
-  const X = v => L + (v - tx.lo) / (tx.hi - tx.lo) * (W - L - R), Y = v => T + (1 - (v - ty.lo) / (ty.hi - ty.lo)) * (H - T - B);
+  const X = v => L + (v - tx.lo) / (tx.hi - tx.lo) * (W - L - R), sq = r.yMetric.f.plain ? squeezed(Y0) : null, Y = sq ? v => T + (1 - (sq.f(v) - sq.lo) / (sq.hi - sq.lo)) * (H - T - B) : v => T + (1 - (v - ty.lo) / (ty.hi - ty.lo)) * (H - T - B);
   const iso = v => new Date(v).toISOString().slice(0, 10), ink = p => (r.yMetric.f.plain ? colorAt(cfg.color || 0) : p.y >= 0 ? UP : DOWN);
-  let g = ty.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(Math.min(W - 25, X(v)), H - B + 16, r.time ? dayLabel(iso(v)) : short(v, ux))).join('');
+  let g = (sq || ty).ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(Math.min(W - 25, X(v)), H - B + 16, r.time ? dayLabel(iso(v)) : short(v, ux))).join('');
   for (const p of P) { const c = `cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}"`; g += `<g class="ch-hit"${ids(p)}${tip(p.label || '', [[r.xMetric.f.label, r.time ? dayLabel(iso(p.x)) : full(p.x, ux)], [r.yMetric.f.label, full(p.y, uy)]])}><circle ${c} r="11" fill="transparent"/><circle class="ch-mark" ${c} r="4.5" fill="${ink(p)}"${P.length > 150 ? ' fill-opacity=".7"' : ''} stroke="var(--surface)" stroke-width="1.5"/></g>`; }
-  g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="var(--ink-2)">${esc(r.yMetric.f.label)}</text>`;
+  g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="var(--ink-2)">${esc(r.yMetric.f.label + (sq ? ' (סולם לוגריתמי)' : ''))}</text>`;
   return svg(W, H, g, `${r.xMetric.f.label}, ${r.yMetric.f.label}`);
 }
 

@@ -41,7 +41,7 @@ export function budgetDatasets(s, { shown = { cur: 'ILS', rate: 1 }, range = 'al
     catRows.push({ id: 'k' + catRows.length, label: c.name, month: k + '-01', cat: c.name, total: in_(v), target: target === null ? null : in_(target), diff: target === null ? null : in_(v - target), goal: target === null ? 'בלי יעד' : 'עם יעד' });
   }
   return {
-    charges: { label: 'חיובים', key: 'charges', rows, limits: whole && s.settings?.high > 0 ? [{ x: 'month', grain: 'month', field: 'amount', label: 'תקרה', value: in_(s.settings.high * 100) }] : [], fields: {
+    charges: { label: 'חיובים', key: 'charges', rows, limits: whole && B.ceiling(s.settings) ? [{ x: 'month', grain: 'month', field: 'amount', label: 'התקרה שהגדרת לחודש', value: in_(s.settings.high * 100) }] : [], fields: {
       date: { label: 'תאריך הקנייה', type: 'date' }, name: { label: 'בית עסק', type: 'cat' }, amount: money('סכום'), cat: { label: 'קטגוריה', type: 'cat' }, sub: { label: 'תת קטגוריה', type: 'cat' }, card: { label: 'כרטיס', type: 'cat' }, need: { label: 'צורך או מותרות', type: 'cat' }, type: { label: 'שוטף או חד״פ', type: 'cat' },
       month: { label: 'חודש', type: 'date', grain: 'month' }, standing: { label: 'הוראת קבע או רכישה', type: 'cat' }, weekday: { label: 'יום בשבוע', type: 'cat', order: DAYS, only: true }, dom: { label: 'יום בחודש', type: 'cat', order: DOM, only: true },
       recent: { label: 'שלושת החודשים האחרונים', type: 'cat', order: near.map(k => B.monthName(k)).reverse(), only: true }, ...Object.fromEntries((s.dims || []).map(d => ['tag:' + d.id, { label: d.name, type: 'cat' }])) } },
@@ -61,13 +61,12 @@ export function budgetBoard(goals = false) {
   let n = 0; // fixed ids, as in the investments' ready board
   const w = (cfg, size = 'm') => ({ id: 'ready-' + (++n), size, cfg });
   return { id: 'b-budget', name: 'גרפים', range: 'all', widgets: [
-    w({ title: 'הוצאה לפי חודש', ...byMonth, type: 'bar', refs: true }), w(SPLIT),
+    w({ title: 'הוצאה לפי חודש', ...byMonth, type: 'bar', refs: true }), w(SPLIT), w(PACE),
     w(STACK, 'l'),
-    w(PACE), w({ title: 'צורך מול מותרות', ...byMonth, group: 'need', type: 'line' }),
+    w({ title: 'צורך מול מותרות', ...byMonth, group: 'need', type: 'line' }), w({ title: 'הוצאה לפי יום בשבוע', dataset: 'charges', x: 'weekday', metrics: sum, type: 'bar' }), w({ title: 'הוצאה לפי שבוע', dataset: 'charges', x: 'date', grain: 'week', metrics: sum, type: 'area' }),
     w({ title: 'כל חיוב לפי תאריך וסכום', dataset: 'charges', x: 'date', metrics: sum, type: 'scatter' }, 'l'),
     w({ title: 'בתי עסק: כמה פעמים וכמה בכל פעם', dataset: 'shops', metrics: [{ field: 'n', agg: 'sum' }, { field: 'avg', agg: 'avg' }], type: 'scatter' }), w({ title: 'בתי העסק הגדולים', dataset: 'shops', x: 'name', metrics: [{ field: 'total', agg: 'sum' }], type: 'bar' }),
     ...(goals ? [w({ title: 'ממוצע לחודש מול היעד', dataset: 'cats', x: 'cat', metrics: [{ field: 'total', agg: 'avg' }, { field: 'target', agg: 'avg' }], filters: [{ field: 'goal', value: 'עם יעד' }], type: 'bar' }, 'l')] : []),
-    w({ title: 'הוצאה לפי יום בשבוע', dataset: 'charges', x: 'weekday', metrics: sum, type: 'bar' }), w({ title: 'הוצאה לפי שבוע', dataset: 'charges', x: 'date', grain: 'week', metrics: sum, type: 'area' }),
     w({ title: 'קטגוריה מול חודש', ...byMonth, group: 'cat', type: 'heatmap' }, 'l'),
   ] };
 }

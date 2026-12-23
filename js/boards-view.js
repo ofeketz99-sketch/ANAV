@@ -37,9 +37,27 @@ export function readBoards(raw, ready = defaultBoard) {
   for (const b of boards) b.off = (Array.isArray(b.off) ? b.off : []).filter(id => b.widgets.some(w => w.id === id));
   return { version: 1, active: boards.some(b => b.id === raw?.active) ? raw.active : boards[0].id, boards };
 }
+/** How many of the board's six columns each chart takes, in the order it has, so that no row is left with a hole: the small and
+ * the half charts between two full ones are shared out over as few rows as hold them, and each row is stretched to its end.
+ * perRow: how many half charts stand side by side. Returns [{ span, row }]. */
+export function packBoard(sizes, perRow = 2) {
+  const out = [], runs = [];
+  let row = 0;
+  sizes.forEach((s, i) => { if (s === 'l') runs.push([i]); else if (runs.length && sizes[runs.at(-1)[0]] !== 'l') runs.at(-1).push(i); else runs.push([i]); });
+  for (const run of runs) {
+    if (sizes[run[0]] === 'l') { out[run[0]] = { span: 6, row: row++ }; continue; }
+    const need = i => (sizes[i] === 's' ? 2 : 6 / perRow), rows = [[]];
+    let used = 0;
+    for (const i of run) { if (used + need(i) > 6) { rows.push([]); used = 0; } rows.at(-1).push(i); used += need(i); }
+    // The last row is not left thin: it takes from the one before it while that evens them out.
+    if (rows.length > 1) while (rows.at(-2).length - rows.at(-1).length > 1) rows.at(-1).unshift(rows.at(-2).pop());
+    for (const r of rows) { const free = 6 % r.length; r.forEach((i, k) => { out[i] = { span: Math.floor(6 / r.length) + (k < free ? 1 : 0), row }; }); row++; }
+  }
+  return out;
+}
 /** The name of a chart that was given none. */
 export function autoTitle(cfg, D) {
-  const d = D[cfg.dataset], m = cfg.metrics[0], what = m.agg === 'count' ? 'מספר ' + d.label : `${C.AGGS[m.agg]} ${d.fields[m.field].label}`;
+  const d = D[cfg.dataset], m = cfg.metrics[0], what = m.agg === 'count' ? 'מספר ' + d.label : C.AGGS[m.agg] === d.fields[m.field].label ? C.AGGS[m.agg] : `${C.AGGS[m.agg]} ${d.fields[m.field].label}`;
   return what + (cfg.x ? ' לפי ' + d.fields[cfg.x].label : '');
 }
 
@@ -66,11 +84,23 @@ export function createBoards(ctx) {
       ${shown.length ? `<div class="board">${shown.map(w => `<section class="card widget is-${w.size}" data-w="${esc(w.id)}"><header><h2>${esc(w.cfg.title || 'גרף')}</h2><span class="widget-tools">${tool('edit', 'עריכת הגרף', 'pencil')}${tool('save', 'הורדה כתמונה', 'download')}</span></header><div class="widget-body"></div></section>`).join('')}</div>` : '<section class="card empty-card"><h2>הלוח ריק</h2><p class="sub">אפשר להוסיף גרף ראשון בכפתור "גרף חדש".</p></section>'}`;
     draw(b);
   }
-  // Each chart is drawn at the real width of its card, so its text keeps its size.
+  // Each chart is drawn at the real width of its card, so its text keeps its size, and as tall as its row.
   function draw(b = now(all())) {
-    for (const w of b.widgets) {
-      const el = root.querySelector(`[data-w="${CSS.escape(w.id)}"] .widget-body`);
-      if (el) el.innerHTML = drawResult(C.compute(w.cfg, D, range(b)), w.cfg, el.clientWidth);
+    const list = b.widgets.map(w => ({ w, el: root.querySelector(`[data-w="${CSS.escape(w.id)}"] .widget-body`) })).filter(x => x.el);
+    const place = packBoard(list.map(x => x.w.size), innerWidth >= 1700 ? 3 : 2);
+    list.forEach((x, i) => { x.el.parentElement.style.setProperty('--span', place[i].span); x.row = place[i].row; x.r = C.compute(x.w.cfg, D, range(b)); });
+    fillRows(list);
+  }
+  const OWN = ['heatmap', 'table', 'kpi']; // as tall as what is in them
+  function fillRows(list) {
+    const base = Math.round(Math.max(230, Math.min(330, innerHeight * .27))), put = (x, h) => { x.el.innerHTML = drawResult(x.r, x.w.cfg, x.el.clientWidth, h); };
+    for (const x of list) { x.own = OWN.includes(x.w.cfg.type); put(x, base); }
+    // The words above and under a drawing take from its height, so that all the cards of a row end together.
+    for (const x of list) { x.tall = x.el.scrollHeight; x.svg = x.own ? 0 : x.el.querySelector(':scope > .ch-svg')?.clientHeight || 0; }
+    for (const x of list) {
+      if (!x.svg || x.el.querySelectorAll(':scope > .ch-svg').length > 1) continue;
+      const mates = innerWidth > 760 ? list.filter(y => y.row === x.row) : [x], h = Math.max(base, Math.min(520, Math.max(...mates.filter(y => y.own || !y.svg).map(y => y.tall), 0))) + 24 - (x.tall - x.svg);
+      if (Math.abs(h - x.svg) > 1) put(x, h);
     }
   }
 
@@ -126,15 +156,15 @@ export function createBoards(ctx) {
           <label class="check"><input type="checkbox" data-ch="legend"${draft.legend !== false ? ' checked' : ''} /> מקרא</label><label class="check"><input type="checkbox" data-ch="labels"${draft.labels ? ' checked' : ''} /> ערכים על הגרף</label><label class="check"><input type="checkbox" data-ch="refs"${draft.refs ? ' checked' : ''} /> קו ממוצע${d.limits?.length ? ' ותקרה' : ''}</label></div></div>
         <div class="builder-view"><h3>${esc(draft.title || (chk.errors.length ? 'תצוגה מקדימה' : autoTitle(draft, D)))}</h3><div class="preview"></div><p class="note" role="alert">${esc(chk.errors[0] || '')}</p><div class="form-actions"><button type="button" class="btn-primary" data-ch="done"${chk.errors.length ? ' disabled' : ''}>${w ? 'שמירת הגרף' : 'הוספה ללוח'}</button></div></div>`;
       const box = body.querySelector('.preview');
-      box.innerHTML = drawResult(C.compute(draft, D, range(now(all()))), draft, box.clientWidth);
+      box.innerHTML = drawResult(C.compute(draft, D, range(now(all()))), draft, box.clientWidth, innerWidth > 760 ? 380 : undefined);
       if (focus) body.querySelector(`[data-ch="${focus}"]${at !== undefined ? `[data-i="${at}"]` : ''}`)?.focus();
     }
-    const first = f => ({ field: f[0], agg: C.aggsFor(f[1])[0] });
+    const metricOf = f => ({ field: f[0], agg: C.aggsFor(f[1])[0] });
     body.addEventListener('change', e => {
       const el = e.target, k = el.dataset.ch, i = Number(el.dataset.i), d = D[draft.dataset];
       if (!k) return;
-      if (k === 'dataset') { const next = D[el.value]; Object.assign(draft, { dataset: el.value, x: Object.entries(next.fields).find(([, f]) => f.type === 'date')?.[0] || cats(next)[0]?.[0] || '', group: '', filters: [], metrics: [first(nums(next)[0])] }); }
-      else if (k === 'field') draft.metrics[i] = el.value === '__count' ? { agg: 'count' } : first([el.value, d.fields[el.value]]);
+      if (k === 'dataset') { const next = D[el.value]; Object.assign(draft, { dataset: el.value, x: Object.entries(next.fields).find(([, f]) => f.type === 'date')?.[0] || cats(next)[0]?.[0] || '', group: '', filters: [], metrics: [metricOf(nums(next)[0])] }); }
+      else if (k === 'field') draft.metrics[i] = el.value === '__count' ? { agg: 'count' } : metricOf([el.value, d.fields[el.value]]);
       else if (k === 'agg') draft.metrics[i].agg = el.value;
       else if (k === 'filter') draft.filters = el.value ? [{ field: el.value, value: '' }] : [];
       else if (k === 'value') draft.filters[0].value = el.value;
@@ -148,7 +178,7 @@ export function createBoards(ctx) {
       if (!b) return;
       if (b.dataset.type) { draft.type = b.dataset.type; drawBuilder(); return; }
       const k = b.dataset.ch;
-      if (k === 'more') { const list = nums(D[draft.dataset]), next = list.find(([n]) => n !== draft.metrics[0].field) || list[0]; draft.metrics.push(first(next)); drawBuilder(); }
+      if (k === 'more') { const list = nums(D[draft.dataset]), next = list.find(([n]) => n !== draft.metrics[0].field) || list[0]; draft.metrics.push(metricOf(next)); drawBuilder(); }
       if (k === 'less') { draft.metrics.pop(); drawBuilder(); }
       if (k === 'done') {
         const { size, ...cfg } = draft;

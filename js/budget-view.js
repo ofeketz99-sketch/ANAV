@@ -266,7 +266,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     renderSummary(s, rows);
     renderGoals(s, cur);
     // One chart of this month alone, and one of it beside the two before it.
-    strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown }).charges, pace: chartData({ last: cur }).charges }, 190);
+    strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown }).charges, pace: chartData({ last: cur }).charges }, 240);
     tagHeads(s, 'budBody');
     renderRows(s, sorts.budBody ? sortCharges(rows, sorts.budBody, B.catalog(s), s.dims) : rows);
   }
@@ -387,7 +387,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     if (!keys.includes(ui.cmpB) || ui.cmpB === ui.cmpA) { const i = keys.indexOf(ui.cmpA); ui.cmpB = keys[i > 0 ? i - 1 : 1]; }
     const c = X.compare(s, ui.cmpA, ui.cmpB, { card });
     const pick = (id, v) => `<select id="${id}" aria-label="${id === "budCmpA" ? "חודש ראשון" : "חודש להשוואה"}">${keys.slice().reverse().map(k => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(B.monthName(k))}</option>`).join("")}</select>`;
-    const chg = (d, p) => d ? `${d > 0 ? "+" : "−"}${ils(Math.abs(d))}${p === null ? "" : " · " + fmt0.format(Math.abs(Math.round(p))) + "%"}` : "–";
+    const chg = (d, p) => d ? `${d > 0 ? "+" : "−"}${ils(Math.abs(d))}${p === null || Math.abs(p) > 999 ? "" : " · " + fmt0.format(Math.abs(Math.round(p))) + "%"}` : "–";
     $("budCmp").innerHTML = `<div class="import-actions"><span>השוואה</span>${pick("budCmpA", ui.cmpA)}<span>מול</span>${pick("budCmpB", ui.cmpB)}</div>
       <table class="table"><thead><tr><th>קטגוריה</th><th>${esc(B.monthName(ui.cmpA))}</th><th>${esc(B.monthName(ui.cmpB))}</th><th>הפרש</th></tr></thead><tbody>
       ${c.rows.map(r => `<tr><td><b>${esc(name(r.id))}</b></td><td class="num">${r.a ? ils(r.a) : "–"}</td><td class="num">${r.b ? ils(r.b) : "–"}</td><td class="num">${chg(r.diff, r.pct)}</td></tr>`).join("")}
@@ -449,7 +449,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
           <button type="button" class="btn-ghost" data-act="cat-del" data-id="${esc(c.id)}">מחיקה</button>
         </td>
       </tr>`).join("") || `<tr><td colspan="5" class="note">אין קטגוריות.</td></tr>`;
-    $("budHigh").value = s.settings.high; $("budSmall").value = s.settings.small;
+    $("budHigh").value = B.ceiling(s.settings) || ""; $("budSmall").value = s.settings.small;
   }
   function applyLabel(res) {
     if (res.error) { $("budLabelsMsg").textContent = res.error; return; }
@@ -465,6 +465,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
       if (v !== '' && !(n >= 0 && n <= 1e7)) { $('budLabelsMsg').textContent = 'יעד לא תקין'; return; }
       return applyLabel(B.setTarget(s, el.dataset.catTarget, Math.round(n * 100)));
     }
+    if (el.dataset.limit === 'high') { const n = Number(el.value), own = n > 0 && n <= 1e7; applyLabel({ state: { ...s, settings: { ...s.settings, high: own ? n : B.SETTINGS.high, own: own ? 1 : 0 } } }); return; }
     if (el.dataset.limit) { const n = Number(el.value); if (el.value !== '' && n >= 0 && n <= 1e7) applyLabel({ state: { ...s, settings: { ...s.settings, [el.dataset.limit]: n } } }); else render(); return; }
     if (el.dataset.catName) return applyLabel(B.editCat(s, el.dataset.catName, { name: el.value }));
     if (el.dataset.catNeed) return applyLabel(B.editCat(s, el.dataset.catNeed, { need: el.value }));
@@ -519,6 +520,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   function renderInsights(s) {
     const a = X.analyze(s, { card }, {});
     const F = X.findings(a);
+    $('budMonthsPanel').classList.toggle('is-early', !F.length && !a.shops.length);
     $('budFindings').innerHTML = `<h2>מסקנות</h2><ul>${F.map(f => `<li>${sentence(f)}</li>`).join("") || `<li class="note">עוד אין מספיק חודשים מלאים למסקנות.</li>`}</ul>`;
     $('budShops').innerHTML = `<h2>בתי העסק הגדולים</h2><table class="table"><thead><tr><th>בית עסק</th><th>סה״כ</th><th>חיובים</th><th>חודשים</th><th>ממוצע</th></tr></thead><tbody>${a.shops.slice(0, 10).map(x => `<tr><td>${esc(x.name)}</td><td class="num">${ils(x.total)}</td><td class="num">${x.n}</td><td class="num">${x.months}</td><td class="num">${ils(x.avg)}</td></tr>`).join("") || `<tr><td colspan="5" class="note">אין נתונים.</td></tr>`}</tbody></table>`;
     $('budSizes').innerHTML = `<h2>לפי גודל חיוב</h2><table class="table"><thead><tr><th>גודל</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.sizes.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table>`;

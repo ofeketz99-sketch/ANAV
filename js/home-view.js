@@ -1,5 +1,6 @@
 // The home screen, opened from the logo: the investments, the charges and what needs handling, in one look. The figures come
 // from home-data.js; every card leads to the screen that holds its details. Everything here is in shekels.
+import { fitTo } from './fill.js';
 import { HomeData as H } from './home-data.js';
 import { PeriodFilter } from './period.js';
 import { PortfolioEngine as E } from './portfolio-engine.js';
@@ -47,7 +48,7 @@ export function createHome(ctx) {
   function budgetCard({ bud: b }) {
     if (!b) return card('', 'חיובים', '#budgets/month', '', none('עדיין לא יובא דף חיוב.', 'import', 'ייבוא דפי חיוב'));
     return card('', 'חיובים, ' + esc(B.monthName(b.key)), '#budgets/month', b.whole ? '' : `<span class="sub">חלקי${b.asOf ? ', נכון ל־' + dayLabel(b.asOf) : ''}</span>`, `<p class="home-big"><b>${ils(b.total)}</b>${b.change === null ? '' : `<span class="${colour(b.change, -1)}">${one.format(Math.abs(b.change))}% ${b.change < 0 ? 'פחות' : 'יותר'} מהממוצע</span>`}</p>`
-      + facts([b.base !== null && `${b.whole ? 'ממוצע' : 'ממוצע עד אותו יום'} <b>${ils(b.base)}</b>`, b.forecast && `צפי לסוף החודש <b>${ils(b.forecast)}</b>`, b.left >= 0 ? `עד התקרה נשאר <b>${ils(b.left)}</b>${b.perDay ? `, ${ils(b.perDay)} ליום` : ''}` : `מעל התקרה ב־<b>${ils(-b.left)}</b>`, b.next && `החיוב הבא ב־${dayLabel(b.next.date)} <b>${ils(b.next.sum)}</b>${b.next.final ? '' : ' (לא סופי)'}`, b.luxPct !== null && `מותרות <b>${one.format(b.luxPct)}%</b>`, b.streak > 1 && `<b>${b.streak}</b> חודשים ברצף מתחת לתקרה`]));
+      + facts([b.base !== null && `${b.whole ? 'ממוצע' : 'ממוצע עד אותו יום'} <b>${ils(b.base)}</b>`, b.forecast && `צפי לסוף החודש <b>${ils(b.forecast)}</b>`, b.capped && (b.left >= 0 ? `עד התקרה נשאר <b>${ils(b.left)}</b>${b.perDay ? `, ${ils(b.perDay)} ליום` : ''}` : `מעל התקרה ב־<b>${ils(-b.left)}</b>`), b.next && `החיוב הבא ב־${dayLabel(b.next.date)} <b>${ils(b.next.sum)}</b>${b.next.final ? '' : ' (לא סופי)'}`, b.luxPct !== null && `מותרות <b>${one.format(b.luxPct)}%</b>`, b.capped && b.streak > 1 && `<b>${b.streak}</b> חודשים ברצף מתחת לתקרה`]));
   }
   function todoCard({ todo }) {
     const due = ctx.backupDue(), list = [...todo.map((t, i) => [t.text, t.action, `data-todo="${i}"`, t.bad]), ...(due ? [[due + '. הנתונים נשמרים רק בדפדפן הזה.', 'הורדת גיבוי', 'data-backup']] : [])];
@@ -89,7 +90,14 @@ export function createHome(ctx) {
     loadIndex(i);
   }
   function draw() {
-    const { bud: b, inv: i } = data, tall = innerWidth > 1050 ? Math.max(170, Math.min(300, innerHeight - 700)) : 220; // more of the page in a low window
+    if (innerWidth <= 1050) { plots(220); return; }
+    // A first drawing, and then the height that ends the page with the window.
+    plots(230);
+    const tall = fitTo([...root.children].reduce((a, x) => (!a || x.offsetTop + x.offsetHeight > a.offsetTop + a.offsetHeight ? x : a), null), 230, 160, 420);
+    if (tall !== 230) plots(tall);
+  }
+  function plots(tall) {
+    const { bud: b, inv: i } = data;
     for (const el of root.querySelectorAll('[data-plot]')) {
       const width = el.clientWidth;
       if (el.dataset.plot === 'value') { const rows = i.series.map((r, k, all) => ({ ...r, net: r.dep, flow: k && r.dep !== null && all[k - 1].dep !== null ? r.dep - all[k - 1].dep : 0 })); el.innerHTML = valueStory(rows, ils) + valuePlot({ rows, show: { flows: true, cash: true }, width, height: tall, money: ils }); }

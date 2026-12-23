@@ -54,7 +54,7 @@ export function computePosition(s, cur) {
     kpis: [
       ['יחידות לקנייה', positionUnits(p.qty, ''), { risk: 'לפי הסכום בסיכון', cap: 'נעצר בתקרת הפוזיציה', fees: 'העמלות גדולות מהסיכון', input: 'חסרים נתונים' }[p.limit]],
       ['שווי הפוזיציה', p.valueIls, none ? 'אין כמות לקנייה' : `${dollars(p, p.valueIls) ? ltr(dollars(p, p.valueIls)) + ' · ' : ''}${ltr(positionPct(p.share))} מהתיק`],
-      ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${dollars(p, p.loss) ? ltr(dollars(p, p.loss)) + ' · ' : ''}${ltr(positionPct(p.lossPct))} מהתיק, כולל עמלות`],
+      ['הפסד בסטופ', p.loss, none ? 'אין כמות לקנייה' : `${dollars(p, p.loss) ? ltr(dollars(p, p.loss)) + ' · ' : ''}${ltr(positionPct(p.lossPct))} מהתיק, עם עמלות`],
       ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${dollars(p, p.gain) ? ltr(dollars(p, p.gain)) + ' · ' : ''}${ltr(positionR(p.ratio))} אחרי עמלות`],
       ['נקודת איזון', price(p.breakeven), 'מחיר שמכסה את העמלות'],
     ],
@@ -74,7 +74,7 @@ export function computePosition(s, cur) {
 const REASON = {
   input: () => 'צריך מחיר כניסה ומרחק לסטופ גדולים מאפס.',
   fees: p => `העמלות (${amount(p, p.fees)}) גדולות מהסכום בסיכון (${amount(p, p.budget)}), ולכן אין כמות לקנייה.`,
-  cap: p => `הכמות נעצרה בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${ltr(sums(p, p.capValue))}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
+  cap: p => `נעצר בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${ltr(sums(p, p.capValue))}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
   risk: () => '',
 };
 
@@ -168,25 +168,20 @@ function priceChart(p) {
     </div>`;
 }
 function positionPanel(p) {
-  if (p.limit === 'input') return `<p class="pos-empty">${REASON.input()}</p>`;
+  if (p.limit === 'input') return `<p class="pos-empty" style="min-height:${chartHeight() + 66}px">${REASON.input()}</p>`;
   const none = !(p.qty > 0);
   const reason = none && p.limit !== 'fees' ? 'התקציב קטן ממחיר של יחידה אחת. אפשר להקטין את המרחק לסטופ, להגדיל את הסיכון או לאפשר שברי מניות.' : REASON[p.limit](p);
   const g = positionGuides(p), said = x => x.band?.[3] || { good: 'נוח', ok: 'סביר', warn: 'גבוה' }[x.tone];
-  // The cards above already say the risk, the ratio and the share, so here they appear only as a warning.
+  // Always the same three, and only what the cards above, the chart and the tables do not say already.
   const guides = [
     ['הצלחות לאיזון', g.winNeeded.value === null ? '–' : positionPct(g.winNeeded.value), g.winNeeded, 'כמה מהעסקאות צריכות להצליח כדי לא להפסיד'],
-    ['ירידה אחרי 10 הפסדים', positionPct(g.streak.value), g.streak, 'הפסדים ברצף. עד 10% נסבל'],
-    ...[
-      ['סיכון לעסקה', positionPct(g.risk.value), g.risk, 'עד 1% שמרני, עד 2% מקובל'],
-      ['רווח מול סיכון', g.ratio.value === null ? '–' : positionR(g.ratio.value), g.ratio, 'אחרי עמלות. 2R ומעלה טוב'],
-      ['חלק מהתיק', positionPct(g.share.value), g.share, 'עד 20% מפוזר'],
-    ].filter(x => x[2].tone === 'warn'),
+    ['ירידה אחרי 10 הפסדים', positionPct(g.streak.value), g.streak, 'כמה התיק יורד אחרי עשרה הפסדים ברצף. עד 10% נסבל'],
+    ['עמלות', amount(p, p.fees), null, 'קנייה ומכירה יחד'],
   ];
   return `<div class="pos-panel">
     ${priceChart(p)}
-    <div class="pos-foot">${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}">${reason}</p>` : ''}
-    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div data-tone="${x.tone}" title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl>
-    <dl class="pos-guides pos-facts">${[['עמלות', amount(p, p.fees)], ['כמות לפי הסיכון', positionUnits(p.byRisk, '')], ['לפי התקרה', positionUnits(p.byCap, '')], ['סיכון שלא נוצל', amount(p, p.unused)]].map(([label, v]) => `<div><dt>${label}</dt><dd>${ltr(v)}</dd></div>`).join('')}</dl></div>
+    <div class="pos-foot">${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}" title="${esc(reason.replace(/<[^>]+>/g, ''))}">${reason}</p>` : ''}
+    <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div${x ? ` data-tone="${x.tone}"` : ''} title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${!x || x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl></div>
   </div>`;
 }
 

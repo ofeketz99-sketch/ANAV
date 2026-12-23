@@ -686,7 +686,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .risk-pick { min-width: 52px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; transition: border-color .15s ease, color .15s ease, scale .15s ease; }
 .risk-pick:hover { border-color: var(--accent); color: var(--accent); } .risk-pick:active { scale: .94; } .risk-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); cursor: default; }
 .risk-pick:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
-.pos-facts dd { font-size: 13.5px; font-weight: 600; }
 html:not(.lite) #positionTools { display: none; }
 @media screen and (min-width: 1200px) {
   #calcView.is-trade > #scenarios { grid-column: span 7; } #calcView.is-trade > #posRisks { grid-column: span 5; }
@@ -697,7 +696,13 @@ html:not(.lite) #positionTools { display: none; }
   #calcView.is-trade > .grid-2 > :last-child { grid-area: 3 / 5 / auto / span 8; }
   #calcView.is-trade > #scenarios { grid-area: 4 / 1 / auto / span 8; } #calcView.is-trade > #posRisks { grid-area: 4 / 9 / auto / span 4; }
   #calcView.is-trade > .grid-2 > :first-child { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; } #calcView.is-trade > .grid-2 > :first-child > * { margin: 0; }
-  .is-trade .pos-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 28px; } .is-trade .pos-reason { flex: 1 1 100%; }
+}
+/* Whatever the values, nothing on the screen moves: the reason has its place beside the chart's title, and the lines under the
+   chart have a height of their own. */
+@media screen and (min-width: 1200px) {
+  .pos-panel { position: relative; }
+  .pos-reason { position: absolute; bottom: calc(100% + 10px); inset-inline-end: 0; max-width: calc(100% - 150px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .is-trade .pos-foot { height: 48px; } .is-trade .kpi-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @media screen and (min-width: 1200px) and (max-height: 949.9px) { #posRisks td { padding-block: 2px; } #posRisks th { padding-block: 5px; } .risk-pick { padding-block: 3px; } .is-trade #scenarios > .sub { display: none; } }
 @media screen and (min-width: 1500px) { .is-trade #scenarioMessage { inset-inline-end: 176px; top: 20px; } }
@@ -823,8 +828,9 @@ html:not(.lite) #positionTools { display: none; }
 .growth-dl dt { color: var(--ink-2); }
 .growth-dl dd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pos-foot { display: grid; align-content: center; gap: 4px; min-height: 46px; }
-.pos-guides { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; }
-.pos-guides > div { display: flex; align-items: baseline; gap: 8px; }
+/* Three equal parts over the whole width of the card: the name, and under it the number and what it means. */
+.pos-guides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.pos-guides > div { display: grid; justify-items: center; align-content: start; gap: 1px; padding-inline: 6px; text-align: center; } .pos-guides > div + div { border-inline-start: 1px solid var(--line); }
 .pos-guides dt { color: var(--ink-3); font-size: 13px; }
 .pos-guides dd { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pos-guides dd span { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }

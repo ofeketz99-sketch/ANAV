@@ -153,3 +153,12 @@ test('the reports of a company, in New York time, with the older files when they
   assert.deepEqual((await (await get('events=320193&start=2010-01-01&end=2010-06-01')).json()).events.map(e => e.date), ['2010-03-03']); assert.equal(asked.length, 2);
   assert.equal((await get('events=abc&start=2010-01-01&end=2010-06-01')).status, 400);
 });
+test('conclusions compare only what has enough decisions, and say which way it went', () => {
+  const signs = n => Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]), one = (r, o = {}) => saved({ out: { kind: r > 0 ? 'target' : 'stop', r, at: 3 }, why: { signs: signs(5) }, ...o });
+  assert.deepEqual(T.conclusions([]), []); assert.deepEqual(T.conclusions([one(2)]), []);
+  const against = { why: { signs: signs(1) }, side: -1, tags: ['היפוך'] }, list = [one(2), one(2), one(-1, against), one(-1, against), ...['right', 'missed'].map(v => saved({ act: 'pass', why: { verdict: v, signs: [] } }))];
+  const by = Object.fromEntries(T.conclusions(list).map(c => [c.key, c]));
+  assert.deepEqual(Object.keys(by), ['act', 'edge', 'signs', 'sides', 'tags', 'missed']);
+  assert.equal(by.edge.tone, 'good'); near(by.edge.bars[1][1], 100 / 3); assert.deepEqual(by.signs.bars.map(b => b[1]), [2, -1]); assert.equal(by.signs.tone, 'good');
+  assert.match(by.tags.title, /מגמה.*היפוך/); assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
+});

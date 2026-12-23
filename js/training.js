@@ -200,6 +200,34 @@ export function stats(rounds) {
   };
 }
 
+// ── Conclusions ──
+const LEAST = 2;   // each side of a comparison needs this many decisions, or nothing is said about it
+const sided = r => (r.why?.signs?.length ? r.why.signs.filter(x => x[1]).length >= 4 : null);   // most signs were for the plan
+/** What a set of decisions shows: [{ key, tone: 'good' | 'bad' | 'info', title, text, unit: '%' | 'R' | 'n', bars: [[name, value, count]] }]. */
+export function conclusions(rounds) {
+  const s = stats(rounds), out = [], inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), rs = l => l.map(r => r.out.r);
+  const rate = act => { const l = rounds.filter(r => r.act === act).map(isRight).filter(x => x !== null); return { n: l.length, v: l.length ? 100 * l.filter(Boolean).length / l.length : null }; };
+  const e = rate('enter'), p = rate('pass');
+  if (e.n >= LEAST && p.n >= LEAST) {
+    const d = e.v - p.v;
+    out.push({ key: 'act', tone: 'info', unit: '%', title: Math.abs(d) < 10 ? 'הכניסות והוויתורים מדויקים באותה מידה' : d > 0 ? 'הכניסות מדויקות יותר מהוויתורים' : 'הוויתורים מדויקים יותר מהכניסות', text: 'כמה מההחלטות מכל סוג היו נכונות.', bars: [['כניסות', e.v, e.n], ['ויתורים', p.v, p.n]] });
+  }
+  if (s.avgWin !== null && s.avgLoss < 0) {
+    const need = 100 * -s.avgLoss / (s.avgWin - s.avgLoss), got = 100 * s.winRate, ok = got > need;
+    out.push({ key: 'edge', tone: ok ? 'good' : 'bad', unit: '%', title: ok ? 'הרווחים כיסו את ההפסדים' : 'הרווחים לא כיסו את ההפסדים', text: 'נדרש: חלק הכניסות שצריך להסתיים ברווח כדי לא להפסיד, לפי הרווח וההפסד הממוצעים.', bars: [['בפועל', got, inn.length], ['נדרש', need, null]] });
+  }
+  const compare = (key, a, b, title, text) => { if (a[1].length >= LEAST && b[1].length >= LEAST) { const x = mean(rs(a[1])), y = mean(rs(b[1])); out.push({ key, unit: 'R', text, bars: [[a[0], x, a[1].length], [b[0], y, b[1].length]], ...title(x, y) }); } };
+  compare('signs', ['רוב הסימנים בעד', inn.filter(r => sided(r) === true)], ['רוב הסימנים נגד', inn.filter(r => sided(r) === false)],
+    (x, y) => (x > y ? { tone: 'good', title: 'עם הסימנים שבגרף הלך טוב יותר' } : { tone: 'info', title: 'הסימנים שבגרף לא עזרו הפעם' }), 'תוצאה ממוצעת לכניסה, לפי ממוצעים, RSI, MACD ו־Stoch RSI ביום ההחלטה.');
+  compare('sides', ['לונג', inn.filter(r => r.side > 0)], ['שורט', inn.filter(r => r.side < 0)], (x, y) => ({ tone: 'info', title: Math.abs(x - y) < 0.1 ? 'לונג ושורט הצליחו באותה מידה' : x > y ? 'בלונג הלך טוב יותר' : 'בשורט הלך טוב יותר' }), 'תוצאה ממוצעת לכניסה בכל כיוון.');
+  const tags = s.tags.filter(t => t.n >= LEAST).sort((a, b) => b.avg - a.avg), best = tags[0], last = tags.at(-1);
+  if (tags.length > 1 && best.avg - last.avg >= 0.1) out.push({ key: 'tags', tone: 'info', unit: 'R', title: `הסיבה החזקה: ${best.tag}. החלשה: ${last.tag}`, text: 'תוצאה ממוצעת לכניסה לפי הסיבה שנבחרה.', bars: [best, last].map(t => [t.tag, t.avg, t.n]) });
+  const lost = s.pass.missed + s.pass.unclear;
+  if (lost) out.push({ key: 'missed', tone: s.pass.missed ? 'bad' : 'info', unit: 'n', title: lost === 1 ? 'ויתור אחד היה על מהלך טוב' : `${lost} ויתורים היו על מהלך טוב`, text: 'בכמה מהם רוב הסימנים בגרף כבר תמכו במהלך, ובכמה לא.', bars: [['היו סימנים', s.pass.missed, null], ['לא היו סימנים', s.pass.unclear, null]] });
+  if (s.badLuck + s.goodLuck) out.push({ key: 'luck', tone: 'info', unit: 'n', title: 'חלק מהתוצאות נקבעו ביום חריג', text: 'כניסות שהתוצאה שלהן הייתה מתהפכת בלי הימים החריגים.', bars: [['מזל טוב', s.goodLuck, null], ['מזל רע', s.badLuck, null]] });
+  return out;
+}
+
 // ── The saved part ──
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/, SYMBOL = /^[A-Z0-9.\-]{1,12}$/;

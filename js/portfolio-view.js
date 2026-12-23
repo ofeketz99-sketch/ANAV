@@ -40,7 +40,7 @@ export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis',
 export const PORT_PART = { cash: 'log', boards: 'performance' };
 const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות', boards: 'ביצועים וגרפים' };
 const VIEW_SUB = {
-  log: 'כל קנייה ומכירה הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.',
+  log: 'תיעוד קניה ומכירה כעסקה | תיעוד אחזקות | תנועת מזומן',
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
   performance: 'שווי החשבון לפי תאריך, והתשואה בלי הפקדות ומשיכות.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',

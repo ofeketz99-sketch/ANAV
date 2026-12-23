@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CALCS } from '../js/calculators.js';
-import { STEPS, scaleOf, toPos, fromPos, nudge, parseTyped } from '../js/slider-scale.js';
+import { STEPS, scaleOf, toPos, fromPos, nudge, parseTyped, stretch, fitScale } from '../js/slider-scale.js';
 
 test('every default stands on its slider, and its position reads back as the same value', () => {
   for (const [key, c] of Object.entries(CALCS)) for (const f of c.fields) {
@@ -37,4 +37,34 @@ test('typed text', () => {
   assert.equal(parseTyped('₪2,400,000'), 2400000);
   assert.equal(parseTyped('−1.5%'), -1.5);
   assert.ok(Number.isNaN(parseTyped('')) && Number.isNaN(parseTyped('abc')));
+});
+test('dragging past an end stretches the range, up to the limits of the field', () => {
+  const s = { lo: 0, hi: 100, step: 0.5 }, wide = stretch(s, 1100, 0, 1000);
+  assert.ok(Math.abs(wide.hi - 110) < 1e-9 && wide.lo === 0);
+  assert.equal(stretch(s, 500, 0, 1000), s);
+  assert.equal(stretch({ ...s, hi: 1000 }, 1200, 0, 1000).hi, 1000);
+  const low = stretch({ lo: 1000, hi: 1000000, step: 1, log: true }, -100, 100, 1e8);
+  assert.ok(low.lo < 1000 && low.lo >= 100);
+  assert.equal(fromPos(stretch({ lo: 0, hi: 97, step: 5 }, 1010, 0, 1000), STEPS) % 5, 0); // values stay round on an end that is not
+});
+test('at rest near an end the range is set around the value; in the middle it stays', () => {
+  const log = { lo: 1000, hi: 1000000, step: 1, log: true };
+  assert.equal(fitScale(log, 30000, 100, 1e8), log);
+  assert.deepEqual([fitScale(log, 900000, 100, 1e8).lo, fitScale(log, 900000, 100, 1e8).hi], [90000, 9000000]);
+  const fee = fitScale({ lo: 0, hi: 100, step: 0.1 }, 1.5, 0, 1000);
+  assert.deepEqual([fee.lo, fee.hi], [0, 4]);
+  const zero = { lo: 0, hi: 5000, step: 100 };
+  assert.equal(fitScale(zero, 0, 0, 20000), zero);
+});
+test('every fitted range holds its value and stays inside the field', () => {
+  for (const [key, c] of Object.entries(CALCS)) for (const f of c.fields) for (const t of [0, .001, .01, .1, .5, .9, 1]) {
+    const v = f[2] + (f[3] - f[2]) * t, r = fitScale(scaleOf(key, f), v, f[2], f[3]);
+    assert.ok(r.lo <= v + 1e-9 && r.hi >= v - 1e-9 && r.lo >= f[2] && r.hi <= f[3] && r.lo < r.hi, key + '.' + f[0] + ' ' + v + ' ' + JSON.stringify(r));
+    assert.equal(fitScale(r, v, f[2], f[3], true), r, 'settled');
+  }
+});
+test('a range set by hand only grows', () => {
+  const mine = { lo: 10, hi: 50, step: 1 };
+  assert.equal(fitScale(mine, 49, 0, 1000, true), mine);
+  assert.deepEqual([fitScale(mine, 72, 0, 1000, true).lo, fitScale(mine, 72, 0, 1000, true).hi], [10, 80]);
 });

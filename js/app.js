@@ -15,7 +15,7 @@ import { budgetFlowChart } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
-import { positionIn, positionSetup, modeSwitch, positionNote } from './position-view.js';
+import { positionIn, positionSetup, modeSwitch, positionNote, CHART_H, priceRange, holdPrices, lineValue } from './position-view.js';
 import { createGrowthView } from './growth-view.js';
 import { signOf, convert, currencyOf, CURRENCIES, SHEET_MONEY } from './money.js';
 import { applyLook, ordered } from './look.js';
@@ -133,6 +133,13 @@ let sliders = new Map(); // field → its slider, for the open calculator
 const customDefault = (key, id) => { const v = store.resetPoints?.[key]?.[id]; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
 const defaultOf = (key, f) => clamp(customDefault(key, f[0]) ?? f[5], f[2], f[3]);
 const patchTab = (part, key, value) => { store[part] = { ...store[part], [key]: value }; };
+// The ranges of sliders the user set by hand (a long press): store.sliderRanges[screen][field].
+const rangeOf = (key, id) => store.sliderRanges?.[key]?.[id];
+function keepRange(key, id, r) {
+  const { [id]: was, ...rest } = store.sliderRanges?.[key] || {};
+  patchTab('sliderRanges', key, r ? { ...rest, [id]: r } : rest);
+  persistSoon();
+}
 // The equity cannot be more than the price.
 const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equity' ? Math.min(f[3], Math.max(1, v.price)) : f[3]);
 
@@ -144,8 +151,8 @@ function buildForm(key) {
   form.replaceChildren(...fields.map(f => {
     const [id, label, min, max] = f, unit = unitNow(key, f);
     const s = createSliderField(
-      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', extra: key === 'position' ? modeSwitch(values.position, id, signOf(curOf(key))) : '' },
-      { change: (v, how) => changeValue(id, v, how), settle: endStep, keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
+      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', extra: key === 'position' ? modeSwitch(values.position, id, signOf(curOf(key))) : '', range: rangeOf(key, id) },
+      { change: (v, how) => changeValue(id, v, how), settle: endStep, range: r => keepRange(key, id, r), keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
     sliders.set(id, s);
     return s.el;
   }));
@@ -465,8 +472,8 @@ function loadScenario(id) {
 const planned = {};
 function buildPlannedSliders() {
   const years = Math.max(1, Math.ceil(values[current].years));
-  const make = (id, label, unit, min, max, hi, step, value) => createSliderField({ id, label, unit, min, max, scale: { lo: min, hi, step }, value },
-    { change: (v, how) => planned[id].set(how === 'type' ? Math.round(v) : v, { smooth: how === 'type' }) });
+  const make = (id, label, unit, min, max, hi, step, value) => createSliderField({ id, label, unit, min, max, scale: { lo: min, hi, step }, value, fixed: id !== 'plannedAmount' },
+    { change: (v, how) => planned[id].set(how === 'type' ? Math.round(v) : v, { smooth: how === 'type' || how === 'jump' }) });
   planned.plannedYear = make('plannedYear', 'שנה בחיסכון', 'שנה', 1, years, years, 1, 1);
   planned.plannedMonth = make('plannedMonth', 'חודש בשנה', 'חודש', 1, 12, 12, 1, 1);
   planned.plannedAmount = make('plannedAmount', 'סכום', signOf(curOf(current)), 0, 10000000, 50000, 250, 3000);
@@ -591,6 +598,36 @@ $('calcForm').addEventListener('click', e => {
   setPosition({ [g.key]: b.dataset.val, ...(v > 0 ? { [id]: clamp(v, f[2], f[3]) } : {}) });
   document.querySelector(`[data-pos-mode="${b.dataset.posMode}"][data-val="${b.dataset.val}"]`)?.focus();
 });
+// The stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
+let line = null;
+$('chart').addEventListener('pointerdown', e => {
+  const kind = e.target.closest('[data-line]')?.dataset.line;
+  if (!kind || e.button) return;
+  e.preventDefault();
+  const p = positionIn(values.position, curOf('position')), range = priceRange(p);
+  line = { kind, range, from: e.clientY, price: p[kind], id: '' };
+  holdPrices(range);
+  $('chart').setPointerCapture(e.pointerId);
+  $('chart').classList.add('is-pulling');
+});
+$('chart').addEventListener('pointermove', e => {
+  if (!line) return;
+  const { kind, range: [lo, hi], from, price } = line, p = positionIn(values.position, curOf('position')), gap = (hi - lo) / 100;
+  const to = price - (e.clientY - from) * (hi - lo) / CHART_H;
+  const [id, v] = lineValue(values.position, p, kind, kind === 'stop' ? clamp(to, Math.max(lo, p.entry / 100), p.entry - gap) : clamp(to, p.entry + gap, hi));
+  line.id = id;
+  if (v !== values.position[id]) changeValue(id, v, 'drag');
+});
+function dropLine() {
+  if (!line) return;
+  line = null;
+  holdPrices(null);
+  $('chart').classList.remove('is-pulling');
+  endStep();
+  if (current === 'position') render();
+}
+$('chart').addEventListener('pointerup', dropLine);
+$('chart').addEventListener('pointercancel', dropLine);
 $('positionFill').addEventListener('click', () => {
   const c = portfolioView.summary(), at = id => CALCS.position.fields.find(f => f[0] === id), patch = {};
   const account = convert(c.accountIls, 'ILS', curOf('position'), rates());
@@ -714,7 +751,7 @@ const budgetView = createBudgetView({ onImport: logImports, onHistory: () => upd
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
 portfolioView.bind({ onTab: v => go('#portfolio/' + v) });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
-const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
+const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const SHELL_KEY = 'anav.shell.v1';
 const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];

@@ -43,7 +43,7 @@ const FIELDS = {
 const LAYERS = ['risk', 'costs', 'flow'];
 const MULTS = [2, 3, 5];
 
-export function createGrowthView({ root, getState, setState, getCurrency = () => 'USD', getAccount = () => null }) {
+export function createGrowthView({ root, getState, setState, getCurrency = () => 'USD', getRange = () => null, setRange = () => {}, getAccount = () => null }) {
   let st = null, source, shape = '', sliders = new Map(), showRows = 240, tableSeries = 0, lastChart = null, lastPlan = null, frame = 0, box = 0;
   const $ = s => root.querySelector(s);
 
@@ -90,7 +90,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     sliders = new Map();
     for (const el of root.querySelectorAll('[data-slot]')) {
       const k = el.dataset.slot, [label, , scale, min, max] = FIELDS[k];
-      const s = createSliderField({ id: 'gr-' + k, label, unit: unitOf(k), min, max, scale, value: st.p[k], def: G.DEF[k] }, { change: (v, how) => change(k, v, how) });
+      const s = createSliderField({ id: 'gr-' + k, label, unit: unitOf(k), min, max, scale, value: st.p[k], def: G.DEF[k], range: getRange(k) }, { change: (v, how) => change(k, v, how), range: r => setRange(k, r) });
       sliders.set(k, s);
       el.replaceWith(s.el);
     }
@@ -102,7 +102,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     const mult = k === 'start' && MULTS.find(m => Math.abs(x.target - x.start * m) < 0.005);
     if (mult) patch.target = Math.min(1e10, v * mult);
     setP(patch);
-    for (const [id, s] of sliders) if (s.value !== st.p[id]) s.set(st.p[id], { smooth: how === 'type' || how === 'default' || id !== k });
+    for (const [id, s] of sliders) if (s.value !== st.p[id]) s.set(st.p[id], { smooth: how === 'type' || how === 'jump' || how === 'default' || id !== k });
     syncInputs();
     soon();
   }

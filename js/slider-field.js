@@ -1,7 +1,8 @@
 // One value as a field that is itself the slider: its name, small buttons (lock, keep as default, back to default) and
-// the value sit in the box, and the box fills, very lightly, up to a thin soft edge. Dragging anywhere moves the edge; a click on the
-// value types an exact one; a double click goes back to the default, which a small notch marks.
-import { STEPS, toPos, fromPos, nudge, clamp, parseTyped } from './slider-scale.js';
+// the value sit in the box, and the box fills, very lightly, up to a thin soft edge. Dragging anywhere moves the edge from where
+// it is, a click brings it there, and a click on the value types an exact one; a double click goes back to the default, which a small notch marks. The range follows the value: dragging past an
+// end goes on, and at rest near an end the range is set anew around the value. A long press (or a right click) sets it by hand.
+import { STEPS, toPos, fromPos, nudge, clamp, parseTyped, stretch, fitScale } from './slider-scale.js';
 import { motionOff } from './motion.js';
 import { icon } from './icons.js';
 
@@ -18,12 +19,17 @@ export function paintRange(el, value = Number(el.value)) {
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/></svg>';
 
 /**
- * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', extra?: HTML shown beside the name }
- * on: { change(value, 'drag' | 'key' | 'type' | 'default'), settle?, keep?(), lock?() }
+ * spec: { id, label, unit, min, max, scale, value, def?, lock?: '' | 'value' | 'goal', extra?: HTML shown beside the name,
+ *   range?: { lo, hi } the user set, fixed?: the range never changes }
+ * on: { change(value, 'drag' | 'key' | 'type' | 'jump' | 'default'), settle?, keep?(), lock?(), range?({ lo, hi } | null) }
  */
 export function createSliderField(spec, on) {
   const { id, label, unit } = spec;
   let { min, max, scale } = spec, value = spec.value, def = spec.def, shown = value, frame = 0, dragging = false, held = false;
+  const own = r => Number.isFinite(r?.lo) && Number.isFinite(r?.hi) && r.lo < r.hi && r.lo >= min && r.hi <= max && (!scale.log || r.lo > 0);
+  let base = scale, custom = !spec.fixed && own(spec.range), asked = null;
+  if (custom) scale = { ...scale, lo: spec.range.lo, hi: spec.range.hi };
+  if (!spec.fixed && (value !== def || value < scale.lo || value > scale.hi)) scale = fitScale(scale, value, min, max, custom);
   const el = document.createElement('div');
   el.className = 'slider-row';
   el.dataset.field = id;
@@ -39,7 +45,7 @@ export function createSliderField(spec, on) {
         <span class="slider-badge" aria-hidden="true"></span>
         <span class="slider-value" dir="ltr" title="לחיצה להקלדת ערך מדויק" data-unit="${unit === '%' || unit === 'R' ? 'after' : 'before'}"><span>${unit}</span><input type="text" id="number-${id}" name="${id}" inputmode="decimal" autocomplete="off" aria-label="${label}, הקלדת ערך מדויק (${unit})" />${icon('pencil')}</span>
       </div>
-    </div>`;
+    </div><span class="slider-ends" dir="ltr" aria-hidden="true"><b></b><b></b></span>`;
   const $ = s => el.querySelector(s);
   const range = $('input[type=range]'), box = $('input[type=text]'), mark = $('.default-mark');
   const lockBtn = $('.tool-lock'), keepBtn = $('.tool-keep'), backBtn = $('.tool-back');
@@ -105,6 +111,25 @@ export function createSliderField(spec, on) {
     };
     frame = requestAnimationFrame(step);
   }
+  // The range, once the slider rests. Its new ends show for a moment.
+  let endsTimer = 0;
+  function rest() {
+    if (spec.fixed) return;
+    const next = fitScale(scale, value, min, max, custom);
+    if (next === scale) return;
+    const moved = next.lo !== scale.lo || next.hi !== scale.hi;
+    useScale(next);
+    if (custom) on.range?.({ lo: next.lo, hi: next.hi });
+    if (moved || custom) showEnds();
+  }
+  function useScale(next) { scale = next; draw(value); drawRest(); }
+  function showEnds() {
+    const ends = el.querySelectorAll('.slider-ends b');
+    ends[0].textContent = withUnit(scale.lo, unit); ends[1].textContent = withUnit(scale.hi, unit);
+    el.classList.add('shows-ends');
+    clearTimeout(endsTimer);
+    endsTimer = setTimeout(() => el.classList.remove('shows-ends'), 1600);
+  }
   const commit = (v, how) => on.change(clamp(v, min, max), how);
 
   range.addEventListener('input', () => {
@@ -120,6 +145,7 @@ export function createSliderField(spec, on) {
     el.classList.remove('is-dragging');
     range.value = toPos(scale, value);
     on.settle?.();
+    rest();
   };
   range.addEventListener('change', release);
   range.addEventListener('blur', release);
@@ -132,65 +158,137 @@ export function createSliderField(spec, on) {
     let v = value;
     for (let i = 0; i < Math.abs(dir); i++) v = nudge(scale, v, Math.sign(dir), min, max);
     commit(v, 'key');
+    rest();
   });
   const back = () => { if (def !== undefined && !range.disabled) commit(def, 'default'); };
   range.addEventListener('dblclick', back);
   backBtn?.addEventListener('click', back);
   keepBtn?.addEventListener('click', () => on.keep());
   lockBtn?.addEventListener('click', () => on.lock());
-  // On the value: a click types, a drag slides (from where the edge is, without a jump).
-  let pull = null;
-  valueBox.addEventListener('pointerdown', e => {
-    if (box.disabled || document.activeElement === box || e.button) return;
-    e.preventDefault();
-    pull = { x: e.clientX, from: toPos(scale, value), moved: false };
-    valueBox.setPointerCapture(e.pointerId);
-  });
-  valueBox.addEventListener('pointermove', e => {
-    if (!pull || (!pull.moved && Math.abs(e.clientX - pull.x) < 4)) return;
-    pull.moved = true;
-    slideTo(pull.from + STEPS * (e.clientX - pull.x) / Math.max(1, track.clientWidth - EDGE));
-  });
-  const letGo = e => {
-    if (!pull) return;
-    const { moved } = pull;
-    pull = null;
-    if (moved) release(); else if (e.type === 'pointerup') box.focus();
+  // Anywhere on the box, a drag moves the edge from where it is, by as much as the pointer moved. A click brings the
+  // edge to that spot; on the value, it types.
+  function slideTo(pos) {
+    range.value = clamp(pos, 0, STEPS);
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const puller = x => {
+    let at = toPos(scale, value), last = x;
+    return to => {
+      // Past an end the range stretches, and nothing piles up: turning back moves the edge at once.
+      at += STEPS * (to - last) / Math.max(1, track.clientWidth - EDGE);
+      if (!spec.fixed) scale = stretch(scale, at, min, max);
+      at = clamp(at, 0, STEPS);
+      last = to;
+      slideTo(at);
+    };
   };
-  valueBox.addEventListener('pointerup', letGo);
-  valueBox.addEventListener('pointercancel', letGo);
+  const pointTo = x => {
+    const r = range.getBoundingClientRect(), pos = clamp(STEPS * (x - r.left - EDGE / 2) / Math.max(1, r.width - EDGE), 0, STEPS);
+    const v = def !== undefined && Math.abs(toPos(scale, def) - pos) < 6 ? def : fromPos(scale, pos);
+    if (v !== value) commit(v, 'jump');
+  };
+  // A long press, a right click or the menu key: the range, by hand.
+  let holding = 0;
+  function hold(stop) { clearTimeout(holding); if (!spec.fixed) holding = setTimeout(() => { stop(); openRange(); }, 500); }
+  if (!spec.fixed) track.addEventListener('contextmenu', e => {
+    if (range.disabled || document.activeElement === box) return;
+    e.preventDefault();
+    clearTimeout(holding); pull = null;
+    openRange();
+  });
+  function openRange() {
+    document.querySelector('.range-pop')?.close();
+    const pop = document.createElement('div'), show = v => String(Number(v.toFixed(4)));
+    pop.className = 'range-pop'; pop.popover = 'manual'; pop.tabIndex = -1;
+    pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'טווח הסליידר: ' + label);
+    pop.innerHTML = `<strong>טווח הסליידר</strong><div><label>מ־<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.lo)}"></label><label>עד<input type="text" inputmode="decimal" dir="ltr" value="${show(scale.hi)}"></label></div>
+      <p role="alert"></p><div><button type="button" class="btn-primary" data-do="save">שמירה</button><button type="button" class="btn-ghost" data-do="auto">אוטומטי</button></div>`;
+    document.body.append(pop);
+    pop.showPopover();
+    const at = el.getBoundingClientRect(), size = pop.getBoundingClientRect();
+    pop.style.left = clamp(at.left + (at.width - size.width) / 2, 8, Math.max(8, innerWidth - size.width - 8)) + 'px';
+    pop.style.top = (at.bottom + 6 + size.height > innerHeight ? Math.max(8, at.top - size.height - 6) : at.bottom + 6) + 'px';
+    const outside = e => { if (!pop.contains(e.target)) pop.close(); }, gone = () => pop.close();
+    pop.close = () => { pop.remove(); document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', gone); removeEventListener('hashchange', gone); };
+    document.addEventListener('pointerdown', outside, true); addEventListener('scroll', gone); addEventListener('hashchange', gone);
+    const save = () => {
+      const [lo, hi] = [...pop.querySelectorAll('input')].map(i => parseTyped(i.value)), next = { lo: clamp(lo, min, max), hi: clamp(hi, min, max) };
+      if (!own(next)) { pop.querySelector('p').textContent = `צריך שני מספרים, מהקטן לגדול, בין ${plain(min)} ל־${plain(max)}.`; return; }
+      custom = true;
+      useScale({ ...base, ...next });
+      on.range?.(next);
+      pop.close(); range.focus({ preventScroll: true }); showEnds();
+    };
+    pop.addEventListener('click', e => {
+      const what = e.target.closest('[data-do]')?.dataset.do;
+      if (what === 'save') save();
+      if (what !== 'auto') return;
+      custom = false;
+      useScale(fitScale(base, value, min, max));
+      on.range?.(null);
+      pop.close(); range.focus({ preventScroll: true }); showEnds();
+    });
+    pop.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); save(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pop.close(); range.focus({ preventScroll: true }); }
+    });
+    pop.focus({ preventScroll: true });
+  }
+  let pull = null;
+  function grab(target, tap) {
+    target.addEventListener('pointerdown', e => {
+      if (range.disabled || e.button) return;
+      if (target === range ? e.pointerType === 'touch' : document.activeElement === box) return; // touch on the box: below
+      e.preventDefault();
+      if (target === range) range.focus({ preventScroll: true });
+      pull = { x: e.clientX, move: null };
+      hold(() => { pull = null; });
+      target.setPointerCapture(e.pointerId);
+    });
+    target.addEventListener('pointermove', e => {
+      if (!pull || (!pull.move && Math.abs(e.clientX - pull.x) < 4)) return;
+      clearTimeout(holding);
+      pull.move ??= puller(e.clientX);
+      pull.move(e.clientX);
+    });
+    const letGo = e => {
+      clearTimeout(holding);
+      if (!pull) return;
+      const { move, x } = pull;
+      pull = null;
+      if (move) release(); else if (e.type === 'pointerup') tap(x);
+    };
+    target.addEventListener('pointerup', letGo);
+    target.addEventListener('pointercancel', letGo);
+  }
+  grab(range, pointTo);
+  grab(valueBox, () => box.focus());
   box.addEventListener('focus', () => { box.value = String(Number(value.toFixed(4))); box.select(); });
-  box.addEventListener('change', () => { const v = parseTyped(box.value); if (Number.isFinite(v)) commit(v, 'type'); });
+  box.addEventListener('change', () => { const v = parseTyped(box.value); if (Number.isFinite(v)) { commit(v, 'type'); cancelAnimationFrame(frame); draw(value); rest(); } });
   box.addEventListener('blur', () => draw(value));
   box.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); box.blur(); }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.value = String(value); box.blur(); }
   });
 
-  // Touch: a vertical swipe scrolls the page, a sideways one moves the thumb, a tap sets it, two taps go back to the default.
+  // Touch: a vertical swipe scrolls the page, a sideways one moves the edge from where it is, a tap brings it there, two taps go back to the default.
   let touch = null, lastTap = 0;
-  function slideTo(pos) {
-    range.value = clamp(pos, 0, STEPS);
-    range.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  const pointTo = x => {
-    const r = range.getBoundingClientRect();
-    slideTo(STEPS * (x - r.left - EDGE / 2) / Math.max(1, r.width - EDGE));
-  };
   track.addEventListener('touchstart', e => {
     if (range.disabled || e.touches.length !== 1 || e.target.closest('.slider-value, .slider-tools')) return;
     touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, mode: '' };
+    hold(() => { touch = null; });
     e.preventDefault();
   }, { passive: false });
   track.addEventListener('touchmove', e => {
     if (!touch) return;
     const { clientX: x, clientY: y } = e.touches[0], dx = x - touch.x, dy = y - touch.y;
-    if (!touch.mode && Math.hypot(dx, dy) > 8) { touch.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'slide' : 'scroll'; touch.last = y; }
-    if (touch.mode === 'slide') pointTo(x);
+    if (!touch.mode && Math.hypot(dx, dy) > 8) { clearTimeout(holding); touch.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'slide' : 'scroll'; touch.last = y; touch.move = puller(x); }
+    if (touch.mode === 'slide') touch.move(x);
     if (touch.mode === 'scroll') { scrollBy(0, touch.last - y); touch.last = y; }
     e.preventDefault();
   }, { passive: false });
   const touchEnd = e => {
+    clearTimeout(holding);
     if (!touch) return;
     if (!touch.mode && e.type === 'touchend') {
       const now = Date.now();
@@ -207,11 +305,20 @@ export function createSliderField(spec, on) {
     get value() { return value; },
     set(v, { smooth = false } = {}) {
       value = v;
+      // Set from elsewhere to a value the range does not reach (an undo, a scenario, a line dragged on the chart).
+      if (!dragging && !spec.fixed && (v < scale.lo || v > scale.hi)) scale = fitScale(scale, v, min, max, custom);
       if (smooth) glide(v); else if (Math.abs(v - shown) > 1e-9 || !frame) { cancelAnimationFrame(frame); draw(v); }
       drawRest();
     },
     // The slider's far end and the field's largest value (the equity follows the price, a year follows the period).
-    setMax(hi, top = hi) { if (scale.hi === hi && max === top) return; scale = { ...scale, hi }; max = top; draw(value); drawRest(); },
+    setMax(hi, top = hi) {
+      if (asked === hi + '|' + top || (!asked && base.hi === hi && max === top)) return;
+      asked = hi + '|' + top;
+      const plainRange = scale.lo === base.lo && scale.hi === base.hi;
+      base = { ...base, hi }; max = top;
+      scale = plainRange ? base : { ...scale, hi: Math.max(Math.min(scale.hi, top), scale.lo + scale.step) };
+      draw(value); drawRest();
+    },
     setDefault(v, custom) {
       def = v;
       drawRest();

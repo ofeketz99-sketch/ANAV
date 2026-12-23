@@ -84,8 +84,8 @@ test('the old site keys are taken once, and never over data that is already here
 
 test('a position keeps its choices that are not numbers when a file is restored', () => {
   const fields = { position: CALCS.position.fields };
-  const out = clampValues({ position: { account: 5e9, market: 'TASE', fractional: true, stopBy: 'price', symbol: 'ABC' } }, fields);
-  assert.equal(out.position.account, 1000000);
+  const out = clampValues({ position: { account: 5e12, market: 'TASE', fractional: true, stopBy: 'price', symbol: 'ABC' } }, fields);
+  assert.equal(out.position.account, 100000000);
   assert.deepEqual([out.position.market, out.position.fractional, out.position.stopBy, out.position.symbol], ['TASE', true, 'price', 'ABC']);
 });
 test('a whole-site file brings the growth screen too', () => {

@@ -86,3 +86,11 @@ test('v106: the metrics measure the plan against the rules of thumb',()=>{
  assert.equal(G.bandOf(G.sliderBands.position.risk,1)[3],'מקובל');   // a band includes its start
  assert.equal(G.bandOf(G.sliderBands.position.maxPos,100)[2],'warn');
 });
+test('a dragged line sets the stop or the target in the way it is set now', async () => {
+  const { lineValue } = await import('../js/position-view.js'), p = M.positionPlan(base);
+  assert.deepEqual(lineValue({ ...base }, p, 'stop', 92), ['stop', 8]);
+  assert.deepEqual(lineValue({ ...base, stopBy: 'price' }, p, 'stop', 92), ['stopPrice', 92]);
+  assert.deepEqual(lineValue({ ...base }, p, 'target', 115), ['rr', 3]);
+  assert.deepEqual(lineValue({ ...base, target: 'pct' }, p, 'target', 115), ['tpPct', 15]);
+  assert.deepEqual(lineValue({ ...base, target: 'price' }, p, 'target', 115), ['tpPrice', 115]);
+});

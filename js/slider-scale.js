@@ -10,7 +10,7 @@ const SLIDERS = {
     rate: { lo: 1, hi: 10, step: 0.1 }, years: { lo: 5, hi: 30, step: 1 }, extra: { lo: 0, hi: 5000, step: 100 },
   },
   position: {
-    account: { lo: 10000, hi: 1000000, log: true, step: 1, sig: 3 }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true, step: 1, sig: 3 }, fee: { hi: 30, step: 0.1 }, stop: { log: true, step: 0.05 }, tpPct: { log: true }, maxPosAmt: { lo: 100, hi: 1000000, log: true, step: 1, sig: 3 },
+    account: { lo: 10000, hi: 1000000, log: true, step: 1, sig: 3 }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true, step: 1, sig: 3 }, fee: { hi: 30, step: 0.1 }, stop: { lo: 0.1, hi: 50, log: true, step: 0.05 }, rr: { lo: 0.5, hi: 10 }, tpPct: { lo: 0.1, log: true }, maxPosAmt: { lo: 100, hi: 1000000, log: true, step: 1, sig: 3 },
     entry: { lo: 0.1, hi: 3000, log: true, sig: 3 }, stopPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 }, tpPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 },
   },
   savings: { goal: { lo: 10000, hi: 10000000, step: 1000, log: true } },

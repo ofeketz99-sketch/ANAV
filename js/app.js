@@ -24,7 +24,7 @@ import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, lineValue, entryLimits, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -833,32 +833,39 @@ for (const box of ['calcForm', 'accountSliders']) {
   initUnitMenu($(box), { options: group => modeOptions(values.position, group, signOf(curOf('position'))), pick: setMode });
   $(box).addEventListener('click', e => { const b = e.target.closest('[data-pos-mode]'); if (b) setMode(b.dataset.posMode, b.dataset.val); });
 }
-// The entry, the stop and the target lines of the chart can be dragged; the slider follows, and the whole drag is one undo step.
+// The entry, the stop and the target lines of the chart can be dragged, each alone, and the coloured area moves the three together;
+// the sliders follow, and the whole drag is one undo step.
 let line = null, settling = 0;
 $('chart').addEventListener('pointerdown', e => {
   const kind = e.target.closest('[data-line]')?.dataset.line;
   if (!kind || e.button) return;
   e.preventDefault();
   const p = positionIn(values.position, curOf('position')), range = priceRange(p);
-  line = { kind, range, from: e.clientY, price: p[kind], id: '' };
+  line = { kind, range, from: e.clientY, plan: p, moved: false };
   cancelAnimationFrame(settling);
   holdChart(range, chartRoom(p));
   $('chart').setPointerCapture(e.pointerId);
   $('chart').classList.add('is-pulling');
+  $('chart').classList.toggle('is-moving', kind === 'all');
 });
 $('chart').addEventListener('pointermove', e => {
   if (!line) return;
-  const { kind, range: [lo, hi], from, price } = line, p = positionIn(values.position, curOf('position')), gap = (hi - lo) / 100;
-  const to = price - (e.clientY - from) * (hi - lo) / chartHeight();
-  const [id, v] = lineValue(values.position, p, kind, kind === 'entry' ? clamp(to, ...entryLimits(values.position, p, lo, hi, gap)) : kind === 'stop' ? clamp(to, Math.max(lo, p.entry / 100), p.entry - gap) : clamp(to, p.entry + gap, hi));
-  line.id = id;
-  if (v !== values.position[id]) changeValue(id, v, 'drag');
+  const { kind, range, from, plan } = line, dy = e.clientY - from;
+  // A press that hardly moved changes nothing.
+  if (!line.moved && Math.abs(dy) < 3) return;
+  line.moved = true;
+  const s = values.position, set = dragLines(s, plan, kind, plan[kind === 'all' ? 'entry' : kind] - dy * (range[1] - range[0]) / chartHeight(), range);
+  for (const f of CALCS.position.fields) if (f[0] in set) set[f[0]] = clamp(set[f[0]], f[2], f[3]);
+  if (Object.entries(set).every(([id, v]) => s[id] === v)) return;
+  pushUndo('line-' + kind, 'drag');
+  values.position = { ...s, ...set, ...('entry' in set ? { live: false } : {}) };   // an entry of the user's own no longer follows the market
+  renderSoon();
 });
 function dropLine() {
   if (!line) return;
   const from = line.range;
   line = null;
-  $('chart').classList.remove('is-pulling');
+  $('chart').classList.remove('is-pulling', 'is-moving');
   endStep();
   settle(from);
 }
@@ -1143,6 +1150,7 @@ if (!location.hash) {
   else if (shell.area === 'invest') history.replaceState(null, '', '#portfolio');
   else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
   else if (CALCS[shell.calc] || shell.calc === 'growth') history.replaceState(null, '', '#' + shell.calc);
+  else history.replaceState(null, '', '#home');
 }
 pageTransition($('main'), route, { first: true });
 // Where the page stood when it was left: only for the same screen, and only if nothing moved it since.

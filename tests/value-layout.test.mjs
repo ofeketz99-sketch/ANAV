@@ -10,7 +10,7 @@ import { valueChange, steadyRows, valuePlot } from '../js/value-chart.js';
 import { layoutOf } from '../js/home-layout.js';
 import { readBoards } from '../js/boards-view.js';
 import { stylesOf } from '../js/trade-style.js';
-import { positionHints, entryLimits, lineValue, positionIn } from '../js/position-view.js';
+import { positionHints, lineValue, positionIn } from '../js/position-view.js';
 import { CALCS } from '../js/calculators.js';
 
 const tx = (type, date, o) => ({ id: type + date, type, date, ...o });
@@ -66,6 +66,4 @@ test('the position in money, and how far its entry can be dragged', () => {
   assert.match(h.risk, /\$278.*₪1,000/); assert.equal(h.stop, undefined, 'the prices are on the chart only'); assert.match(h.maxPos, /\$6,944/);
   assert.equal(positionHints(positionIn(s, 'USD')).account, '', 'an account in dollars is not repeated');
   assert.deepEqual(lineValue(s, p, 'entry', 101.234), ['entry', 101.23]);
-  assert.deepEqual(entryLimits({ ...s, stopBy: 'price', target: 'price' }, p, 80, 120, 1), [96, 109]);
-  assert.deepEqual(entryLimits(s, p, 80, 120, 1), [81, 119]);
 });

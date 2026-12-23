@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modeOptions, chartRoom, positionIn, setBars, priceRange } from '../js/position-view.js';
+import { modeOptions, chartRoom, positionIn, setBars, priceRange, dragLines, timeTicks } from '../js/position-view.js';
 
 const s = { market: 'US', symbol: 'TEST', account: 100000, risk: 1, entry: 100, stop: 5, rr: 2, target: 'rr', maxPos: 25, fee: 0, fx: 3.6 };
 const at = width => { globalThis.document = { getElementById: () => ({ clientWidth: width }) }; };
@@ -23,4 +23,21 @@ test('a wider chart shows more days, and the last day is always there', () => {
   const [lo, hi] = priceRange(wide);
   assert.ok(lo < wide.stop && hi > wide.target);
   delete globalThis.document;
+});
+
+test('each line moves alone in every way it can be set, and the area moves the three together', () => {
+  const range = [80, 130], near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.02, `${why}: ${a} and not ${b}`);
+  for (const stopBy of ['pct', 'price']) for (const target of ['rr', 'pct', 'price']) {
+    const v = { ...s, stopBy, target, stopPrice: 95, tpPct: 10, tpPrice: 110 }, from = positionIn(v), why = stopBy + ' ' + target;
+    const after = (kind, to) => { const p = positionIn({ ...v, ...dragLines(v, from, kind, to, range) }); return [p.entry, p.stop, p.target]; };
+    for (const [kind, to, want] of [['entry', 103, [103, 95, 110]], ['stop', 90, [100, 90, 110]], ['stop', 99, [100, 99, 110]], ['target', 120, [100, 95, 120]], ['all', 104, [104, 99, 114]], ['all', 300, [120, 115, 130]], ['entry', 300, [109.5, 95, 110]], ['stop', 300, [100, 99.5, 110]]])
+      after(kind, to).forEach((x, i) => near(x, want[i], `${why}, ${kind} to ${to}, ${['entry', 'stop', 'target'][i]}`));
+  }
+});
+
+test('the time under the candles: months, the year in January, or a few dates when there are few days', () => {
+  const days = n => Array.from({ length: n }, (_, i) => [new Date(Date.UTC(2026, 10, 10 + i)).toISOString().slice(0, 10), 1, 1, 1, 1]);
+  assert.deepEqual(timeTicks(days(100)).map(t => t[1]), ['דצמ׳', '2027', 'פבר׳']);
+  assert.equal(timeTicks(days(30)).length, 3);
+  assert.deepEqual(timeTicks([]), []);
 });

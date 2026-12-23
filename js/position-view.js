@@ -125,15 +125,34 @@ export function priceRange(p) {
   return still || [Math.max(0, from - edge), to + edge];
 }
 // A dragged line's price as the value it sets, in the way the stop or the target is set now: [field, value].
-/** How far the entry's line may go: a stop or a target that is set as a price stays where it is, and the entry stays between them. */
-export function entryLimits(s, p, lo, hi, gap) {
-  return [positionModeOf(s, 'stop') === 'price' ? p.stop + gap : lo + gap, positionModeOf(s, 'target') === 'price' ? p.target - gap : hi - gap];
-}
 export function lineValue(s, p, kind, price) {
   if (kind === 'entry') return ['entry', Number(price.toFixed(p.entry >= 1 ? 2 : 6))];
   const mode = positionModeOf(s, kind), id = positionModes[kind].modes.find(m => m[0] === mode)[1];
-  const r = (v, d) => Number(v.toFixed(d)), exact = p.entry >= 1 ? 2 : 6;
-  return [id, { stop: r(100 * (1 - price / p.entry), 1), stopPrice: r(price, exact), rr: r((price - p.entry) / p.perUnit, 1), tpPct: r(100 * (price / p.entry - 1), 1), tpPrice: r(price, exact) }[id]];
+  const r = (v, d) => Number(v.toFixed(d)), exact = p.entry >= 1 ? 2 : 6, short = v => r(v, v < 1 ? 2 : 1);
+  return [id, { stop: short(100 * (1 - price / p.entry)), stopPrice: r(price, exact), rr: short((price - p.entry) / p.perUnit), tpPct: short(100 * (price / p.entry - 1)), tpPrice: r(price, exact) }[id]];
+}
+/** A drag on the chart, as the values it sets: { field: value }. Each line moves alone, whatever way the others are set in (a stop in
+ *  percent, a target in R), and 'all' moves the three together. from: the plan when the drag began · to: the price of the line now
+ *  (of the entry, for 'all') · [lo, hi]: the prices on the chart. */
+export function dragLines(s, from, kind, to, [lo, hi]) {
+  const gap = Math.max((hi - lo) / 100, from.entry * 0.0002), keep = (v, a, b) => Math.min(b, Math.max(a, v)), id = k => positionModes[k].modes.find(m => m[0] === positionModeOf(s, k))[1];
+  let { entry, stop, target } = from;
+  if (kind === 'target') return Object.fromEntries([lineValue(s, from, 'target', keep(to, entry + gap, hi))]);
+  const out = {};
+  if (kind === 'stop') {
+    const [field, v] = lineValue(s, from, 'stop', keep(to, Math.max(lo, entry / 100), entry - gap));
+    out[field] = v;
+    stop = field === 'stop' ? entry * (1 - v / 100) : v;
+  } else {
+    out.entry = entry = lineValue(s, from, 'entry', kind === 'all' ? keep(to, entry + Math.max(lo, entry / 100) - stop, entry + hi - target) : keep(to, stop + gap, target - gap))[1];
+    if (kind === 'all') { stop += entry - from.entry; target += entry - from.entry; }
+  }
+  // What was not dragged is written finely enough to stay in its place.
+  const r = (v, d) => Number(v.toFixed(d)), exact = entry >= 1 ? 4 : 8;
+  const fine = { stop: r(100 * (1 - stop / entry), 4), stopPrice: r(stop, exact), rr: r((target - entry) / (entry - stop), 4), tpPct: r(100 * (target / entry - 1), 4), tpPrice: r(target, exact) };
+  if (kind !== 'stop') out[id('stop')] = fine[id('stop')];
+  out[id('target')] = fine[id('target')];
+  return out;
 }
 // Labels keep a distance from each other; the lines stay in their true place.
 function spread(at, gap, pad) {
@@ -154,15 +173,27 @@ function pastCandles(bars, y) {
   });
   return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${chartHeight()}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}</svg>`;
 }
+const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+/** The time under the candles: [place from 0 to 1, text]. The first day of each month, or a few dates when there are not enough days. */
+export function timeTicks(bars) {
+  const n = bars.length, step = Math.ceil(n / 3), out = [];
+  bars.forEach(([day], i) => {
+    const [y, m, d] = String(day).split('-').map(Number), at = (i + 0.5) / n;
+    if (!d || at < 0.05 || at > 0.95) return;
+    if (n < 50) { if ((i - (step >> 1)) % step === 0) out.push([at, `${d}.${m}`]); } else if (Number(String(bars[i - 1][0]).split('-')[1]) !== m) out.push([at, m === 1 ? String(y) : MONTHS[m - 1]]);
+  });
+  return out;
+}
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15);
   const { axis, zone, sums: with$ } = chartRoom(p), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
   const ticks = niceTicks(lo, hi, 4);
-  return `<div class="pos-chart${bars.length ? ' has-past' : ''}" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
+  return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
-      ${bars.length ? pastCandles(bars, raw) : ''}
-      <i class="pos-zone is-target" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
+      ${bars.length ? `${pastCandles(bars, raw)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
+      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
+      <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${name[k]}${with$[k] && ` <span>${with$[k]}</span>`}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;

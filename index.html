@@ -85,11 +85,12 @@
           </div>
           <div class="paper-box" id="paperBox" hidden><div id="positionSetup"></div><div id="paperHead" class="paper-head" hidden></div></div>
           <form id="calcForm" class="sliders" autocomplete="off"></form>
-          <details class="acct" id="accountBox" hidden>
-            <summary><i data-icon="briefcase"></i><span id="accountSum"></span><i data-icon="chevron-down" class="chev"></i></summary>
+          <button type="button" class="acct" id="accountBox" aria-haspopup="dialog" aria-controls="accountPop" aria-expanded="false" title="גודל תיק, תקרה, עמלה ושוק" hidden><i data-icon="briefcase"></i><span id="accountSum"></span><i data-icon="chevron-down" class="chev"></i></button>
+          <div class="acct-pop" id="accountPop" popover="manual" role="dialog" aria-label="הנתונים הקבועים">
             <div class="sliders is-position" id="accountSliders"></div>
             <div class="acct-tools" id="accountTools"><span id="accountMarket"></span><button type="button" id="positionFill" class="icon-btn sq" title="גודל התיק ושער הדולר מאזור ההשקעות" aria-label="גודל התיק ושער הדולר מאזור ההשקעות"><i data-icon="refresh-ccw"></i></button></div>
-          </details>
+            <p class="note" id="accountNote" role="status"></p>
+          </div>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
@@ -143,7 +144,7 @@
           <button type="button" id="scenarioSave" class="btn-ghost">שמור תרחיש</button>
         </div>
         <p class="note" id="scenarioMessage" role="status"></p>
-        <div class="table-wrap"><table class="table"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
+        <div class="table-wrap"><table class="table is-stacking"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
       </section>
 
       <section class="card" id="schedule">
@@ -211,7 +212,7 @@
             <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
             <section class="card" id="budGoals" hidden></section>
             <div class="board" id="budMonthCharts"></div>
-            <div class="card table-wrap" id="budMonthTable">
+            <div class="card table-wrap" id="budMonthTable" data-fill>
               <table class="table">
                 <thead><tr><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="card">כרטיס</th><th data-key="amt">סכום</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="need">צורך</th><th data-key="type">שוטף או חד״פ</th></tr></thead>
                 <tbody id="budBody"></tbody>
@@ -230,7 +231,7 @@
             </div>
             <div class="note" id="budAllTotal"></div>
             <div class="import-actions" id="budAllBulk" data-fold hidden></div>
-            <div class="card table-wrap">
+            <div class="card table-wrap" data-fill>
               <table class="table">
                 <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th></th></tr></thead>
                 <tbody id="budAllBody"></tbody>
@@ -252,7 +253,7 @@
                 <button type="button" class="btn-ghost" id="budNewCatBtn">הוספה</button>
               </div>
               <p class="note" id="budLabelsMsg" role="status"></p>
-              <div class="table-wrap">
+              <div class="table-wrap" data-fill>
                 <table class="table">
                   <thead><tr><th>קטגוריה</th><th>יעד לחודש (₪)</th><th>צורך או מותרות</th><th>תת קטגוריות</th><th></th></tr></thead>
                   <tbody id="budLabelsBody"></tbody>
@@ -324,8 +325,8 @@
               </div>
               <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
-            <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
-            <div class="table-wrap reveal" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
+            <div class="table-wrap reveal" id="logTrades" data-fill><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
+            <div class="table-wrap reveal" id="logActions" data-fill hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
             <div class="reveal" id="logCash" hidden>
             <div class="quick-add">
               <button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button>
@@ -334,7 +335,7 @@
               <button type="button" class="btn-ghost" data-tx-open="dividend">+ דיבידנד</button>
               <button type="button" class="btn-ghost" data-tx-open="fee">+ עמלה</button>
             </div>
-              <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="cashBody"></tbody></table></div>
+              <div class="table-wrap" data-fill><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="cashBody"></tbody></table></div>
             </div>
           </section>
         </div>

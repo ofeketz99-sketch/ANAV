@@ -72,7 +72,7 @@ const REASON = {
 
 // ── The prices as on a trading chart: green from the entry up to the target, red down to the stop. Its lines can be dragged ──
 // As tall as the window leaves it beside the rest of the screen, so that the plan is seen whole.
-export const chartHeight = () => (globalThis.innerWidth > 1050 ? Math.round(Math.max(220, Math.min(400, innerHeight - 440))) : 338);
+export const chartHeight = () => { const w = globalThis.innerWidth; return w >= 1500 ? Math.round(Math.max(380, Math.min(860, innerHeight - (innerHeight > 1000 ? 400 : 350)))) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338; };
 // The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
 // On a phone the sums stay in the cards only, for the candles' sake.
 const DAY = 4;

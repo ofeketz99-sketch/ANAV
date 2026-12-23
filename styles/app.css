@@ -481,13 +481,13 @@ html { overflow-x: clip; scrollbar-gutter: stable; }
 .float-panel[hidden] { opacity: 0; scale: .7; translate: 0 -10px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .15s; }
 @starting-style { .float-panel:not([hidden]) { opacity: 0; scale: .7; translate: 0 -10px; } }
 /* Windows in the middle of the page rise into place while the page behind them dims, and sink back a little faster. */
-#txPanel, #allocPanel, .ask, .palette, .sheet, .range-pop { opacity: 1; scale: 1; translate: 0; transform-origin: 50% 30%; transition: opacity .24s ease, scale .36s cubic-bezier(.2, 1.25, .4, 1), translate .36s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease, display .36s allow-discrete, overlay .36s allow-discrete; }
-#txPanel[hidden], #allocPanel[hidden], :is(.ask, .palette, .sheet):not([open]), .range-pop:not(:popover-open) { opacity: 0; scale: .95; translate: 0 16px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .18s; }
+#txPanel, #allocPanel, .ask, .palette, .sheet, .range-pop, .acct-pop { opacity: 1; scale: 1; translate: 0; transform-origin: 50% 30%; transition: opacity .24s ease, scale .36s cubic-bezier(.2, 1.25, .4, 1), translate .36s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease, display .36s allow-discrete, overlay .36s allow-discrete; }
+#txPanel[hidden], #allocPanel[hidden], :is(.ask, .palette, .sheet):not([open]), .range-pop:not(:popover-open), .acct-pop:not(:popover-open) { opacity: 0; scale: .95; translate: 0 16px; pointer-events: none; transition-timing-function: ease-in; transition-duration: .18s; }
 #txPanel[hidden], #allocPanel[hidden] { box-shadow: var(--shadow-hover), 0 0 0 100vmax rgba(15, 23, 42, 0); }
-.range-pop { transform-origin: 50% 0; }
+.range-pop, .acct-pop { transform-origin: 50% 0; } .acct-pop.is-over { transform-origin: 50% 100%; }
 @starting-style {
   #txPanel:not([hidden]), #allocPanel:not([hidden]) { opacity: 0; scale: .9; translate: 0 34px; box-shadow: var(--shadow-hover), 0 0 0 100vmax rgba(15, 23, 42, 0); }
-  :is(.ask, .palette, .sheet)[open], .range-pop:popover-open { opacity: 0; scale: .9; translate: 0 24px; }
+  :is(.ask, .palette, .sheet)[open], .range-pop:popover-open, .acct-pop:popover-open { opacity: 0; scale: .9; translate: 0 24px; }
 }
 :is(.ask, .palette, .sheet)::backdrop { background: rgba(15, 23, 42, 0); transition: background-color .3s ease, display .3s allow-discrete, overlay .3s allow-discrete; }
 :is(.ask, .palette, .sheet)[open]::backdrop { background: rgba(15, 23, 42, .32); }
@@ -607,23 +607,39 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media screen and (min-width: 1200px) {
   #calcView { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   #calcView > * { grid-column: 1 / -1; }
-}
-@media screen and (min-width: 1500px) {
-  /* Inputs, chart and yearly table side by side; under them the planned changes and the scenarios. */
-  #calcView > .grid-2 { display: contents; }
-  #calcView > .grid-2 > *, #schedule { grid-row: 3; min-width: 0; min-height: clamp(420px, calc(100dvh - 330px), 760px); }
-  #calcView > .grid-2 > :first-child { grid-column: 1 / span 4; }
-  #calcView > .grid-2 > :last-child { grid-column: 5 / span 5; }
-  #schedule { grid-column: 10 / span 3; display: flex; flex-direction: column; }
-  /* The table scrolls inside its card; its length does not stretch the row. */
-  #schedule > .table-wrap { flex: 1; contain: size; overflow: auto; scrollbar-width: thin; }
-  #planned, #yearly { grid-column: span 5; }
+  #calcView > .grid-2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  /* The table scrolls inside its card, under its head; its length does not stretch the row. */
+  #schedule { display: flex; flex-direction: column; }
+  #schedule > .table-wrap { flex: 1; contain: size; min-height: 260px; overflow: auto; scrollbar-width: thin; }
+  #calcView > :is(#planned, #yearly) { grid-column: span 5; }
   :is(#planned, #yearly):not([hidden]) ~ #scenarios { grid-column: span 7; }
   #planned .planned-sliders { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (min-width: 1200px) and (max-width: 1499.9px) { #calcView[data-plan="plain"] > #scenarios { grid-column: span 5; } #calcView[data-plan="plain"] > #schedule { grid-column: span 7; } }
+@media screen and (min-width: 1500px) {
+  /* Inputs, chart and yearly table side by side; under them the planned changes and the scenarios. */
+  /* The whole screen is as tall as the window: three columns, and each is filled to its end. The short cards go under the short
+     ones: under the inputs the saved scenarios, or the planned changes (and then the scenarios are under the chart, and in the
+     budget under its table). A window that is too short scrolls. */
+  #calcView { grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: calc(100dvh - 96px); }
+  #calcView > .page-head { grid-row: 1; } #calcView > .kpis { grid-row: 2; }
+  #calcView > .grid-2 { display: contents; }
+  #calcView > .grid-2 > * { min-width: 0; }
+  #calcView > .grid-2 > :first-child { grid-area: 3 / 1 / auto / span 4; }
+  #calcView > .grid-2 > :last-child { grid-area: 3 / 5 / span 3 / span 5; }
+  #calcView > #schedule { grid-area: 3 / 10 / span 3 / span 3; }
+  #calcView > :is(#scenarios, #planned, #yearly) { grid-area: 4 / 1 / span 2 / span 4; }
+  #calcView[data-plan="planned"] > .grid-2 > :last-child, #calcView[data-plan="budget"] > #schedule { grid-row-end: span 2; }
+  #calcView[data-plan="planned"] > #scenarios { grid-area: 5 / 5 / auto / span 5; }
+  #calcView[data-plan="budget"] > #scenarios { grid-area: 5 / 10 / auto / span 3; }
+  #schedule .table { height: min(100%, var(--rows, 1) * 46px); }
+  #scenarios { display: flex; flex-direction: column; }
+  #scenarios > .table-wrap { overflow: auto; scrollbar-width: thin; }
+  [data-plan="plain"] > #scenarios > .table-wrap { flex: 1; contain: size; min-height: 88px; }
+  :not([data-plan="plain"]) > #scenarios > .table-wrap { max-height: 170px; }
 
   .port-panel[data-port-panel="holdings"]:not([hidden]) { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); align-items: start; }
   .port-panel[data-port-panel="holdings"] > .kpis { grid-column: 1 / -1; }
-  #budFixedPanel { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 }
 /* The bars spread over their card instead of gathering at its top. */
 .chart > .bars { min-height: 100%; align-content: space-evenly; }
@@ -641,7 +657,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #budImportCard { grid-column: 2; align-self: end; max-width: 620px; }
   #budImportCard { padding: 0; border-color: transparent; background: none; box-shadow: none; }
 }
-@media screen and (min-width: 1100px) { #budMonthsPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } #budMonthsPanel > :not(#budSizes, #budDays), #budMonthsPanel[data-lone] > * { grid-column: 1 / -1; } }
+@media screen and (min-width: 1100px) { #budMonthsPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); } #budMonthsPanel > .is-whole, #budMonthsPanel > #budCmp:empty ~ #budShops { grid-column: 1 / -1; } }
+@media screen and (min-width: 1500px) { #budFixedPanel { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
 
 /* ── Position calculator ── */
 /* The paper is one line: its logo, its symbol (a field to type in) over its name, its price, and the way back to the market's price. */
@@ -656,15 +673,13 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .paper-box:not(:has(.paper-head:not([hidden]))) #posSymbol { height: 32px; font-size: 14px; }
 .paper-head:not([hidden]) { display: contents; }
 .paper-head .paper-logo { grid-area: 1 / 1 / 3; } .paper-head .paper-name { grid-area: 2 / 2; } .paper-head :is(.paper-price, .paper-said) { grid-area: 1 / 3 / 3; } .paper-head .live-chip { grid-area: 1 / 4 / 3; }
-/* The account: one line that says it, and opens for a change. */
-.acct { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; }
-.acct[hidden] { display: none; }
-.acct > summary { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 6px 12px; color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; list-style: none; cursor: pointer; }
-.acct > summary::-webkit-details-marker { display: none; }
-.acct > summary:hover { color: var(--ink); } .acct > summary:focus-visible { outline: none; border-radius: 9px; box-shadow: 0 0 0 3px var(--accent-halo); }
-.acct > summary svg { width: 16px; height: 16px; color: var(--ink-3); } .acct > summary .chev { margin-inline-start: auto; transition: rotate .2s ease; } .acct[open] > summary .chev { rotate: 180deg; }
-.acct > .sliders { padding: 2px 10px 10px; }
-.acct-tools { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; padding: 0 10px 10px; } .acct-tools > span { display: flex; gap: 8px; margin-inline-start: auto; } .acct-tools [hidden] { display: none; }
+/* The account: one line that says it, and a small window over the page to change it. */
+.acct { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: start; color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.acct:is(:hover, [aria-expanded="true"]) { border-color: var(--line-strong); color: var(--ink); } .acct:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.acct svg { width: 16px; height: 16px; color: var(--ink-3); } .acct .chev { margin-inline-start: auto; transition: rotate .2s ease; } .acct[aria-expanded="true"] .chev { rotate: 180deg; }
+.acct-pop { position: absolute; inset: auto; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-hover); outline: 0; overflow: visible; }
+.acct-pop > .note:empty { display: none; }
+.acct-tools { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; margin-top: 10px; } .acct-tools > span { display: flex; gap: 8px; margin-inline-start: auto; } .acct-tools [hidden] { display: none; }
 .pos-markets { flex: none; }
 .pos-markets button { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
 .pos-markets svg { width: 21px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(15, 23, 42, .1); filter: grayscale(1); opacity: .5; transition: filter .15s ease, opacity .15s ease; }
@@ -1127,7 +1142,7 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 #budLabelsPanel { display: grid; gap: 16px; }
 #budLabelsPanel[hidden], #budLabMore:empty, #budFolderNote:empty, #budNote:empty { display: none; }
 #budLabelsPanel > * { margin: 0; min-width: 0; }
-#budGoals { margin-block: 0 16px; }
+#budGoals { margin: 0; }
 .goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 22px; }
 .goal { display: grid; gap: 5px; font-size: 13px; }
 .goal > span { display: flex; justify-content: space-between; gap: 10px; }
@@ -1407,7 +1422,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .tr-progress { padding-block: 8px; }
 }
 /* Shorter windows, as on most laptops: the same screens, closer together. */
-@media screen and (min-width: 1051px) and (max-height: 900px) {
+@media screen and (min-width: 1051px) and (max-height: 1000px) {
   .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin-bottom: 12px; } .page-head > .eyebrow { display: none; } .page-head > .sub { margin: 0; } .page-head > h1 { font-size: 22px; line-height: 1.35; }
   .kpi { padding-block: 8px; gap: 1px; } .kpi-value { font-size: 20px; }
   #calcView, #growthView { gap: 12px; } #calcView > .grid-2 { gap: 12px; }
@@ -1425,7 +1440,6 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
   .tr-panel:has(> .tr-live) > h2 { display: none; } .tr-panel:has(> .tr-live) > .seg { order: 5; }
 }
-@media screen and (min-width: 1500px) and (max-height: 900px) { #calcView > .grid-2 > *, #schedule { min-height: clamp(420px, calc(100dvh - 218px), 760px); } }
 
 /* ── The kind of a trade, and the settings of papers ── */
 .style-pick { width: auto; min-width: 104px; max-width: 170px; min-height: 0; padding-block: 4px; font-size: 13px; }
@@ -1441,7 +1455,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 /* ── The window that arranges a page: boards, with sizes and a few tools on each card ── */
 .is-put-away { display: none !important; }
-.port-panel[data-lone] > .card { grid-column: 1 / -1; }
+.port-panel > .card.is-whole { grid-column: 1 / -1; }
 .sheet.is-small.is-medium { width: min(620px, calc(100vw - 24px)); }
 .hl-page.is-board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .is-board > .hl-card { grid-column: span 3; align-content: space-between; } .is-board > .hl-card.is-s { grid-column: span 2; } .is-board > .hl-card.is-wide { grid-column: 1 / -1; }
@@ -1476,8 +1490,36 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #budHave .link-btn { text-decoration: underline; text-underline-offset: 3px; } #budHaveSum .link-btn { margin-inline-start: 6px; font-weight: 700; }
 .hl-size { white-space: nowrap; }
 @media (max-width: 640px) { .is-board > .hl-card.is-s { grid-column: span 3; } .hl-tools .icon-btn { width: 24px; } }
-/* The position calculator is as tall as what is in it, with no empty foot. */
-@media screen and (min-width: 1051px) { #calcView:has(#accountBox:not([hidden])) > .grid-2 > *, #calcView:has(#accountBox:not([hidden])) > #schedule { min-height: 0; } }
+
+/* ── As much of a screen as the window can hold ── */
+@media screen and (min-width: 1300px) { #portfolioView { position: relative; } #perfParts { position: absolute; top: 0; inset-inline-end: 0; margin: 0; } }
+/* A long table ends where the window ends and scrolls under its head (js/fill.js). */
+@media screen and (min-width: 1051px) {
+  [data-fill] { max-height: var(--fill, calc(100dvh - 96px)); overflow: auto; scrollbar-width: thin; }
+  [data-fill] > .table th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+  .card[data-fill] { padding-top: 0; } .card[data-fill] > .table th { padding-top: 16px; }
+}
+/* The saved scenarios in a narrow card: the name, its results as pairs, and its buttons, with nothing to scroll sideways. */
+#scenarios { container-type: inline-size; }
+@container (max-width: 600px) {
+  .is-stacking > thead { display: none; } .is-stacking, .is-stacking > tbody { display: block; }
+  .is-stacking tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 4px 12px; padding: 9px 0; border-top: 1px solid var(--line); } .is-stacking tr:first-child { border-top: 0; }
+  .is-stacking td { padding: 0; border: 0; } .is-stacking td:is(:first-child, :last-child) { grid-column: 1 / -1; } .is-stacking td:first-child { font-weight: 700; }
+  .is-stacking td[data-label] { font-size: 12.5px; }
+  .is-stacking td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-3); font-size: 11px; font-weight: 600; }
+}
+@container (min-width: 360px) and (max-width: 600px) {
+  .is-stacking tr { grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); gap: 5px 8px; }
+  .is-stacking td:first-child:not(:only-child) { grid-column: 1 / span 2; align-self: center; overflow-wrap: anywhere; } .is-stacking td:last-child:not(:only-child) { grid-column: 3 / -1; grid-row: 1; justify-self: end; }
+}
+/* Where everything of a calculator is on one screen, what the fields already say is not said again. */
+@media screen and (min-width: 1500px) { #scenarioMessage { position: absolute; top: 14px; inset-inline-end: 16px; margin: 0; }
+  #scenarios > .sub, #planned > .sub, #scenarioMessage:empty, #plannedError:empty, #yearlyError:empty { display: none; } #calcView > .card { padding: 13px 16px; } #calcView > .card > h2 { margin-bottom: 8px; }
+  #planned { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 12px; } #planned > * { grid-column: 1 / -1; } #planned > h2 { grid-area: 1 / 1; align-self: center; margin: 0; } #planned > .planned-add { display: contents; } #planned select { grid-area: 1 / 2; min-height: 36px; padding-block: 5px; font-size: 13px; }
+  #planned .planned-sliders { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; } .planned-sliders > :last-child { grid-column: 1 / -1; } #plannedAdd { grid-column: 1; justify-self: start; }
+  #planned > .planned-list { margin-top: 6px; } #calcView .planned-list li.note { min-height: 0; margin: 0; padding-block: 8px; } }
+@media screen and (min-width: 1500px) { .home { grid-template-columns: repeat(6, minmax(0, 1fr)); } .home-card { grid-column: span 3; } .home-card.is-third { grid-column: span 2; } }
+@media screen and (min-width: 1200px) { .q-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; } }
 
 /* ── On a phone: only what is needed on the go (lite.js) ── */
 html:not(.lite) .lite-only { display: none; }

@@ -22,6 +22,8 @@ import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
+import { bindPop } from './pop.js';
+import { initFill } from './fill.js';
 import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, priceRange, holdPrices, lineValue, entryLimits, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -93,6 +95,7 @@ initBackdrop(document.querySelector('.bg-art'), $('backdropPick'), $('backdropMo
 initPress();
 initTilt();
 initMarkers();
+initFill($('main'));
 $('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 $('transitionPick').value = getKind();
 $('transitionPick').addEventListener('change', e => { setKind(e.target.value); drawMix(); showTransition(); });
@@ -194,8 +197,9 @@ function keepRange(key, id, r) {
 // The equity cannot be more than the price.
 const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equity' ? Math.min(f[3], Math.max(1, v.price)) : f[3]);
 
-// What belongs to the account and seldom changes: folded under the trade itself, with its values in one line.
+// What belongs to the account and seldom changes: one line that says it, and a small window over the page to change it.
 const ACCOUNT_FIELDS = ['account', 'maxPos', 'maxPosAmt', 'fee', 'fx'];
+const accountPop = bindPop($('accountBox'), $('accountPop'));
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
   const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key), isPos = key === 'position';
@@ -221,6 +225,9 @@ function buildForm(key) {
   if (saving) buildPlannedSliders();
   $('positionTools').hidden = $('positionLog').hidden = key !== 'position';
   $('paperBox').hidden = $('accountBox').hidden = !isPos;
+  if (!isPos) accountPop.close();
+  // How the cards share a wide window (app.css): with planned changes, the budget, or the inputs with the saved ones under them.
+  $('calcView').dataset.plan = saving ? 'planned' : key === 'budget' ? 'budget' : 'plain';
   if (key !== 'position') $('positionSaved').hidden = true;
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
@@ -408,6 +415,7 @@ function render({ smooth = false, soon = false } = {}) {
   $('flowToggle').setAttribute('aria-pressed', String(store.budgetFlowMode === true));
   $('flowToggle').textContent = store.budgetFlowMode === true ? 'סרגלים' : 'תזרים';
   $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
+  $('schedule').style.setProperty('--rows', res.table.length + 1);
   if (res.series) {
     drawChart(res.series, res.seriesMax, other?.series);
     $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (${signOf(curOf(current))})</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
@@ -512,7 +520,7 @@ function renderScenarios() {
   const kpiLabels = (computeOf(current, values[current], eventsOf(current)) || { kpis: [] }).kpis.map(([label]) => label);
   const rows = list.map(rec => {
     const r = computeOf(current, rec.values, inputsOf(current, rec)), on = rec.id === store.compareIds?.[current];
-    const cells = kpiLabels.map((_, i) => `<td class="num">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
+    const cells = kpiLabels.map((label, i) => `<td class="num" data-label="${label}">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
     return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
   }).join('');
   const isPos = current === 'position';
@@ -823,7 +831,8 @@ $('positionFill').addEventListener('click', () => {
   if (c.usdIls > 0) patch.fx = clamp(Number(c.usdIls.toFixed(4)), at('fx')[2], at('fx')[3]);
   if (Object.keys(patch).length) setPosition(patch);
   const missing = c.missingPrices.length ? `חסר מחיר ל־${c.missingPrices.join(', ')}, ולכן שווי התיק לא ידוע.` : 'אין עדיין שווי לתיק באזור ההשקעות.';
-  $('formNote').textContent = patch.account ? '' : missing + (patch.fx ? ' שער הדולר עודכן.' : '');
+  $('accountNote').textContent = patch.account ? '' : missing + (patch.fx ? ' שער הדולר עודכן.' : '');
+  accountPop.place();
 });
 $('positionLog').addEventListener('click', () => {
   const s = values.position, p = positionIn(s, curOf('position')), round = v => Number(v.toFixed(v >= 1 ? 4 : 8));
@@ -848,6 +857,7 @@ function drawBars(items) {
 function openCalc(key) {
   if (!CALCS[key]) key = 'mortgage';
   showView('calc');
+  if (current !== key) $('scenarioMessage').textContent = '';
   current = key;
   buildForm(key);
   markMenu('calc', key);
@@ -914,7 +924,7 @@ function renderLinks() {
   document.querySelector('.links-add').hidden = !free.length;
 }
 $('linksBox').addEventListener('toggle', () => { $('linksOpen').setAttribute('aria-expanded', String($('linksBox').open)); renderLinks(); });
-$('linksOpen').addEventListener('click', () => { const box = $('linksBox'); box.open = !box.open; if (box.open) box.scrollIntoView({ block: 'nearest' }); });
+$('linksOpen').addEventListener('click', () => { accountPop.close(); const box = $('linksBox'); box.open = !box.open; if (box.open) box.scrollIntoView({ block: 'nearest' }); });
 $('linkAdd').addEventListener('click', () => {
   const id = $('linkField').value, source = $('linkSource').value;
   if (!id || !source) return;
@@ -1044,7 +1054,7 @@ redoLayouts();
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-arrange-screen]')) return;
   if (screenNow() === 'budgets/charts') budgetView.arrangeBoard();
-  else arrangeScreen(screenNow(), { get: () => store.layouts, set: next => { store.layouts = next; persist(); redoLayouts(); } });
+  else arrangeScreen(screenNow(), { get: () => store.layouts, set: next => { store.layouts = next; persist(); redoLayouts(); if (areaNow() === 'budgets') budgetView.render(); } });
 });
 $('topCurrency').addEventListener('change', e => {
   const sheet = sheetNow(), cur = e.target.value;

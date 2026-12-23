@@ -125,7 +125,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   // ── The chart: a line for each way, on one axis of trades (or time) ──
   function niceStep(range, n) { const raw = range / Math.max(1, n), mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag; }
   function chartSvg(P, mc, pas, W) {
-    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : 320, L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 30;
+    const x = st.p, H = P.H, narrow = W < 520, height = narrow ? 250 : innerWidth < 1200 ? 320 : Math.max(240, Math.min(400, innerHeight - (innerHeight > 1000 ? 660 : 625))), L = narrow ? 46 : 60, R = narrow ? 14 : 112, T = 16, B = 30;
     const w = Math.max(180, W - L - R), h = height - T - B;
     let max = x.target;
     for (const s of P.list) for (const r of s.path.rows) max = Math.max(max, r.close);

@@ -80,19 +80,21 @@ export function createHome(ctx) {
     data = collect();
     const { bud: b, inv: i } = data, held = document.activeElement?.dataset, focus = held?.period ? `[data-period="${held.period}"]` : held?.chart ? `[data-chart="${held.chart}"]` : '';
     const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, { order, off } = layoutOf(ctx.ui()), list = placed({ order, off: isLite() ? [...off, ...HOME_DESK] : off });
-    root.innerHTML = list.map(({ id, wide }) => draws[id]().replace(/home-card( is-wide)? ?/, wide ? 'home-card is-wide ' : 'home-card ')).join('')
+    // The short list of what waits shares the row of the two cards before it, where the window is wide enough (app.css).
+    const at = list.findIndex(c => c.id === 'todo'), three = at > 1 && !list[at - 1].wide && !list[at - 2].wide ? [at - 2, at - 1, at] : [];
+    root.innerHTML = list.map(({ id, wide }, i) => draws[id]().replace(/home-card( is-wide)? ?/, 'home-card ' + (wide ? 'is-wide ' : '') + (three.includes(i) ? 'is-third ' : ''))).join('')
       || '<section class="card empty-card is-wide"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-arrange>סידור הדף</button></section>';
     draw();
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
     loadIndex(i);
   }
   function draw() {
-    const { bud: b, inv: i } = data;
+    const { bud: b, inv: i } = data, tall = innerWidth > 1050 ? Math.max(170, Math.min(300, innerHeight - 700)) : 220; // more of the page in a low window
     for (const el of root.querySelectorAll('[data-plot]')) {
       const width = el.clientWidth;
-      if (el.dataset.plot === 'value') { const rows = i.series.map((r, k, all) => ({ ...r, net: r.dep, flow: k && r.dep !== null && all[k - 1].dep !== null ? r.dep - all[k - 1].dep : 0 })); el.innerHTML = valueStory(rows, ils) + valuePlot({ rows, show: { flows: true, cash: true }, width, height: 220, money: ils }); }
-      else if (el.dataset.plot === 'due') el.innerHTML = drawResult(bars(b.due.months.map(m => m.key), [['תשלומים', b.due.months.map(m => m.sum)]]), { type: 'bar' }, width, 220);
-      else el.innerHTML = drawResult(bars(b.months.map(m => m.key), [['צורך', b.months.map(m => m.need)], ['מותרות', b.months.map(m => m.lux)], ...(b.months.some(m => m.other > 0) ? [['אחר', b.months.map(m => m.other)]] : [])]), { type: 'stacked' }, width, 220);
+      if (el.dataset.plot === 'value') { const rows = i.series.map((r, k, all) => ({ ...r, net: r.dep, flow: k && r.dep !== null && all[k - 1].dep !== null ? r.dep - all[k - 1].dep : 0 })); el.innerHTML = valueStory(rows, ils) + valuePlot({ rows, show: { flows: true, cash: true }, width, height: tall, money: ils }); }
+      else if (el.dataset.plot === 'due') el.innerHTML = drawResult(bars(b.due.months.map(m => m.key), [['תשלומים', b.due.months.map(m => m.sum)]]), { type: 'bar' }, width, tall);
+      else el.innerHTML = drawResult(bars(b.months.map(m => m.key), [['צורך', b.months.map(m => m.need)], ['מותרות', b.months.map(m => m.lux)], ...(b.months.some(m => m.other > 0) ? [['אחר', b.months.map(m => m.other)]] : [])]), { type: 'stacked' }, width, tall);
     }
   }
   // The index the return is compared with. Without it the comparison is simply not shown.

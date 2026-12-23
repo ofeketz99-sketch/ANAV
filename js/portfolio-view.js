@@ -306,7 +306,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     if (!plot.hidden) {
       // The broker's record has no cash of its own: it is taken from the days computed from the log.
       const days = history.daily().rows.filter(x => x.cash !== null), cashOn = d => { const x = days.findLast(y => y.date <= d); return x && Date.parse(d) - Date.parse(x.date) <= 7 * 864e5 ? x.cash : null; };
-      valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height: 260 });
+      valueCard(plot, { rows: p.rows.map(x => ({ ...x, net: x.netDeposits, cash: cashOn(x.date) })), ui: ui().valueShow, set: show => { setUi({ valueShow: show }); render(); }, money, height: innerWidth > 1050 ? Math.max(190, Math.min(440, innerHeight - (innerHeight > 1000 ? 696 : 586))) : 260 });
     }
     $('perfBody').innerHTML = p.rows.slice().reverse().map(row => `<tr>
       <td>${row.date}</td><td class="num">${money(row.value)}</td><td class="num">${money(row.netDeposits)}</td>

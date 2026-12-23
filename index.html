@@ -89,12 +89,36 @@
           </div>
           <div class="paper-box" id="paperBox" hidden><div id="positionSetup"></div><div id="paperHead" class="paper-head" hidden></div></div>
           <form id="calcForm" class="sliders" autocomplete="off"></form>
-          <button type="button" class="acct" id="accountBox" aria-haspopup="dialog" aria-controls="accountPop" aria-expanded="false" title="גודל תיק, תקרה, עמלה ושוק" hidden><i data-icon="briefcase"></i><span id="accountSum"></span><i data-icon="chevron-down" class="chev"></i></button>
-          <div class="acct-pop" id="accountPop" popover="manual" role="dialog" aria-label="הנתונים הקבועים">
+          <button type="button" class="acct" id="accountBox" aria-haspopup="dialog" aria-controls="accountPop" aria-expanded="false" hidden><i data-icon="briefcase"></i><span id="accountSum"></span><i data-icon="chevron-down" class="chev"></i></button>
+          <div class="acct-pop" id="accountPop" popover="manual" role="dialog" aria-label="נתונים נוספים">
             <div class="sliders is-position" id="accountSliders"></div>
             <div class="acct-tools" id="accountTools"><span id="accountMarket"></span><button type="button" id="positionFill" class="icon-btn sq" title="גודל התיק ושער הדולר מאזור ההשקעות" aria-label="גודל התיק ושער הדולר מאזור ההשקעות"><i data-icon="refresh-ccw"></i></button></div>
             <p class="note" id="accountNote" role="status"></p>
           </div>
+          <button type="button" class="acct" id="plannedBox" aria-haspopup="dialog" aria-controls="planned" aria-expanded="false" hidden><i data-icon="history"></i><span id="plannedSum"></span><i data-icon="chevron-down" class="chev"></i></button>
+          <div class="acct-pop" id="planned" popover="manual" role="dialog" aria-labelledby="plannedTitle">
+            <div class="pop-head"><h3 id="plannedTitle">שינויים עתידיים בהפקדות</h3><select id="plannedKind" aria-label="סוג השינוי"><option value="monthly">הפקדה חודשית חדשה</option><option value="once">הפקדה חד־פעמית</option></select></div>
+            <p class="sub">הפקדה חודשית חדשה מחליפה את הקודמת מאותו חודש והלאה. הפקדה חד־פעמית מתווספת באותו חודש.</p>
+            <div class="sliders is-position planned-sliders" id="plannedSliders"></div>
+            <button type="button" id="plannedAdd" class="btn-ghost"><i data-icon="plus"></i> הוספת שינוי</button>
+            <p class="note" id="plannedError" role="alert"></p>
+            <ul class="planned-list" id="plannedList"></ul>
+          </div>
+          <button type="button" class="acct" id="yearlyBox" aria-haspopup="dialog" aria-controls="yearly" aria-expanded="false" hidden><i data-icon="history"></i><span id="yearlySum"></span><i data-icon="chevron-down" class="chev"></i></button>
+          <div class="acct-pop" id="yearly" popover="manual" role="dialog" aria-labelledby="yearlyTitle">
+            <div class="pop-head"><h3 id="yearlyTitle">הוצאות שנתיות</h3></div>
+            <p class="sub">הוצאות שבאות פעם בשנה, כמו ביטוח רכב, טסט וחופשה. חלק אחד מ־12 נכנס לכל חודש.</p>
+            <form class="scenario-save" id="yearlyForm">
+              <input id="yearlyName" type="text" maxlength="70" placeholder="שם ההוצאה" aria-label="שם ההוצאה השנתית" />
+              <input id="yearlyAmount" type="number" min="1" max="1000000" step="any" inputmode="decimal" placeholder="סכום" aria-label="סכום לשנה" />
+              <span class="sub" id="yearlyUnit"></span>
+              <button type="submit" class="btn-ghost">הוספה</button>
+            </form>
+            <p class="note" id="yearlyError" role="alert"></p>
+            <ul class="planned-list" id="yearlyList"></ul>
+            <p class="sub" id="yearlyTotal"></p>
+          </div>
+          <button type="button" class="acct" id="allocOpen" aria-haspopup="dialog" aria-controls="allocPanel" hidden><i data-icon="piggy-bank"></i><span>פילוח החיסכון החודשי</span><i data-icon="chevron-left" class="chev"></i></button>
           <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
             <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
@@ -112,32 +136,6 @@
           <div id="compareNote" class="compare-note" aria-live="polite"></div>
         </section>
       </div>
-
-      <section class="card" id="planned" aria-labelledby="plannedTitle" hidden>
-        <h2 id="plannedTitle">שינויים עתידיים בהפקדות</h2>
-        <p class="sub">הפקדה חודשית חדשה מחליפה את הקודמת מאותו חודש והלאה. הפקדה חד־פעמית מתווספת באותו חודש.</p>
-        <div class="planned-add">
-          <select id="plannedKind" aria-label="סוג השינוי"><option value="monthly">שינוי הפקדה חודשית</option><option value="once">הפקדה חד־פעמית</option></select>
-          <div class="sliders planned-sliders" id="plannedSliders"></div>
-          <button type="button" id="plannedAdd" class="btn-ghost">הוסף שינוי</button>
-        </div>
-        <p class="note" id="plannedError" role="alert"></p>
-        <ul class="planned-list" id="plannedList"></ul>
-      </section>
-
-      <section class="card" id="yearly" aria-labelledby="yearlyTitle" hidden>
-        <h2 id="yearlyTitle">הוצאות שנתיות</h2>
-        <p class="sub">הוצאות שבאות פעם בשנה, כמו ביטוח רכב, טסט וחופשה. חלק אחד מ־12 נכנס לכל חודש.</p>
-        <form class="scenario-save" id="yearlyForm">
-          <input id="yearlyName" type="text" maxlength="70" placeholder="שם ההוצאה" aria-label="שם ההוצאה השנתית" />
-          <input id="yearlyAmount" type="number" min="1" max="1000000" step="any" inputmode="decimal" placeholder="סכום" aria-label="סכום לשנה" />
-          <span class="sub" id="yearlyUnit"></span>
-          <button type="submit" class="btn-ghost">הוספה</button>
-        </form>
-        <p class="note" id="yearlyError" role="alert"></p>
-        <ul class="planned-list" id="yearlyList"></ul>
-        <p class="sub" id="yearlyTotal"></p>
-      </section>
 
       <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
         <div class="data-head"><h2 id="scenariosTitle">תרחישים</h2><button type="button" id="positionKeep" class="btn-ghost" hidden><i data-icon="bookmark"></i> שמירת הנוכחית</button></div>

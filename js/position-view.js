@@ -237,6 +237,7 @@ export function modeOptions(s, group, sign = '₪') {
   const on = positionModeOf(s, group), paper = positionMarkets[s.market]?.cur === 'ILS' ? '₪' : '$';
   return positionModes[group].modes.map(([val, , unit, label]) => ({ val, on: val === on, unit: { '₪': sign, 'מחיר': paper }[unit] || unit, label: label.replace('סכום בשקלים', 'סכום ב־' + sign) }));
 }
+export const fixedUnit = unit => `<span class="unit-btn is-fixed" aria-hidden="true">${unit}</span>`;
 // In place of a slider's unit: a button that moves on to the next way to set the same thing (a percent, an amount, a price).
 export function modeSwitch(s, id, unit, sign = '₪') {
   for (const [group, g] of Object.entries(positionModes)) {
@@ -245,7 +246,7 @@ export function modeSwitch(s, id, unit, sign = '₪') {
     const next = g.modes[(at + 1) % g.modes.length], say = `${g.label}: לחיצה עוברת ל${next[3].replace('סכום בשקלים', 'סכום ב־' + sign)}. לחיצה ארוכה או ימנית: כל האפשרויות`;
     return `<button type="button" class="unit-btn" data-pos-mode="${group}" data-val="${next[0]}" data-name="${g.label}" aria-haspopup="menu" title="${say}" aria-label="${say}">${unit}${icon('chevrons-up-down')}</button>`;
   }
-  return `<span class="unit-btn is-fixed" aria-hidden="true">${unit}</span>`;
+  return fixedUnit(unit);
 }
 // The note kept with a buy that was planned here.
 export function positionNote(p) {

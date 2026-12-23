@@ -24,7 +24,7 @@ import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -198,23 +198,32 @@ function keepRange(key, id, r) {
 // The equity cannot be more than the price.
 const topOf = (key, f, v = values[key]) => (key === 'mortgage' && f[0] === 'equity' ? Math.min(f[3], Math.max(1, v.price)) : f[3]);
 
-// What belongs to the account and seldom changes: one line that says it, and a small window over the page to change it.
-const ACCOUNT_FIELDS = ['account', 'maxPos', 'maxPosAmt', 'fee', 'fx'];
-const accountPop = bindPop($('accountBox'), $('accountPop'));
+// What seldom changes in each calculator: one line that says it, and a small window over the page to change it.
+// say gets a reader of the fields: their value with its unit, or '' when it is not on screen or is zero and `none` is asked for.
+const FOLDED = {
+  position: { fields: ['account', 'maxPos', 'maxPosAmt', 'fee', 'fx'], icon: 'briefcase', say: v => `תיק ${v('account')} · עד ${v('maxPos') || v('maxPosAmt')} בפוזיציה · עמלה ${v('fee')}` },
+  mortgage: { fields: ['extra'], icon: 'plus', say: v => `תשלום נוסף בחודש: ${v('extra', 'ללא')}` },
+  loan: { fields: ['extra'], icon: 'plus', say: v => `תשלום נוסף בחודש: ${v('extra', 'ללא')}` },
+  index: { fields: ['fees', 'inflation'], icon: 'sliders-horizontal', say: v => `דמי ניהול ${v('fees')} · אינפלציה ${v('inflation')}` },
+};
+const accountPop = bindPop($('accountBox'), $('accountPop')), plannedPop = bindPop($('plannedBox'), $('planned')), yearlyPop = bindPop($('yearlyBox'), $('yearly'));
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
   const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key), isPos = key === 'position';
   builtShape = formShape(key);
   sliders = new Map();
-  form.classList.toggle('is-position', key === 'position');
+  form.classList.add('is-position');
+  form.classList.toggle('has-words', !isPos);   // units that are words take a wider square
+  $('accountSliders').classList.toggle('has-words', !isPos);
+  for (const p of [accountPop, plannedPop, yearlyPop]) p.close();
   const rows = fields.map(f => {
     const [id, label, min, max] = f, unit = unitNow(key, f);
     const s = createSliderField(
-      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', unitBtn: key === 'position' ? modeSwitch(values.position, id, unit, signOf(curOf(key))) : '', range: rangeOf(key, id) },
+      { id, label, unit, min, max, scale: scaleOf(key, f), value: values[key][id], def: defaultOf(key, f), lock: !saving ? '' : id === 'goal' ? 'goal' : 'value', unitBtn: isPos ? modeSwitch(values.position, id, unit, signOf(curOf(key))) : fixedUnit(unit), range: rangeOf(key, id) },
       { change: (v, how) => changeValue(id, v, how), settle: endStep, range: r => keepRange(key, id, r), keep: () => keepDefault(id), lock: () => (id === 'goal' ? toggleGoal() : togglePin(id)) });
     sliders.set(id, s);
     return s.el;
-  }), ofAccount = el => isPos && ACCOUNT_FIELDS.includes(el.dataset.field);
+  }), folded = FOLDED[key], ofAccount = el => !!folded?.fields.includes(el.dataset.field);
   form.replaceChildren(...rows.filter(el => !ofAccount(el)));
   $('accountSliders').replaceChildren(...rows.filter(ofAccount));
   $(isPos ? 'accountTools' : 'dataTools').prepend($('linksOpen'));
@@ -222,14 +231,14 @@ function buildForm(key) {
     <span class="goal-ask" id="goalAsk">מה לחשב לפי היעד?</span>
     <div class="inv-chips" role="group" aria-labelledby="goalAsk">${SOLVE_CHOICES.map(([id, label]) => `<button type="button" class="inv-chip" data-solve="${id}">${label}</button>`).join('')}</div>
     <p class="goal-feedback" id="goalFeedback" role="status"></p></div></div>`);
-  if (key === 'budget') sliders.get('savings').el.insertAdjacentHTML('beforeend', '<button type="button" class="btn-ghost" id="allocOpen">פילוח החיסכון החודשי</button>');
   if (saving) buildPlannedSliders();
   $('positionTools').hidden = $('positionLog').hidden = key !== 'position';
-  $('paperBox').hidden = $('accountBox').hidden = !isPos;
-  if (!isPos) accountPop.close();
-  // How the cards share a wide window (app.css): with planned changes, the budget, or the inputs with the saved ones under them.
+  $('paperBox').hidden = $('accountTools').hidden = !isPos;
+  $('accountBox').hidden = !folded;
+  if (folded) $('accountBox').firstElementChild.innerHTML = icon(folded.icon);
+  $('plannedBox').hidden = !saving;
+  $('yearlyBox').hidden = $('allocOpen').hidden = key !== 'budget';
   $('calcView').classList.toggle('is-trade', isPos);
-  $('calcView').dataset.plan = saving ? 'planned' : key === 'budget' ? 'budget' : 'plain';
   if (!isPos) $('positionSaved').hidden = true;
   $('posRisks').hidden = $('positionKeep').hidden = !isPos;
   $('scenarioName').parentElement.hidden = $('schedule').hidden = isPos;
@@ -239,11 +248,11 @@ function buildForm(key) {
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
   const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
-  if (current === 'position') {
-    syncPosition();
-    const said = id => { const f = fieldsNow('position').find(x => x[0] === id); return f ? `<bdi dir="ltr">${withUnit(values.position[id], unitNow('position', f))}</bdi>` : ''; };
-    $('accountSum').innerHTML = `תיק ${said('account')} · עד ${said('maxPos') || said('maxPosAmt')} בפוזיציה · עמלה ${said('fee')}`;
-  }
+  if (current === 'position') syncPosition();
+  if (FOLDED[current]) $('accountSum').innerHTML = FOLDED[current].say((id, none) => {
+    const f = fieldsNow(current).find(x => x[0] === id), v = values[current][id];
+    return !f ? '' : none && !v ? none : `<bdi dir="ltr">${withUnit(v, unitNow(current, f))}</bdi>`;
+  });
   const plan = planOf(store, current), pinned = pinnedOf(store, current), linked = linksOf(store, current);
   for (const f of fieldsNow(current)) {
     const id = f[0], s = sliders.get(id), top = topOf(current, f);
@@ -653,7 +662,7 @@ function loadScenario(id) {
 const planned = {};
 function buildPlannedSliders() {
   const years = Math.max(1, Math.ceil(values[current].years));
-  const make = (id, label, unit, min, max, hi, step, value) => createSliderField({ id, label, unit, min, max, scale: { lo: min, hi, step }, value, fixed: id !== 'plannedAmount' },
+  const make = (id, label, unit, min, max, hi, step, value) => createSliderField({ id, label, unit, min, max, scale: { lo: min, hi, step }, value, fixed: id !== 'plannedAmount', unitBtn: fixedUnit(unit) },
     { change: (v, how) => planned[id].set(how === 'type' ? Math.round(v) : v, { smooth: how === 'type' || how === 'jump' }) });
   planned.plannedYear = make('plannedYear', 'שנה בחיסכון', 'שנה', 1, years, years, 1, 1);
   planned.plannedMonth = make('plannedMonth', 'חודש בשנה', 'חודש', 1, 12, 12, 1, 1);
@@ -662,12 +671,13 @@ function buildPlannedSliders() {
 }
 function renderPlanned() {
   const on = GOAL_CALCS.includes(current);
-  $('planned').hidden = !on;
   if (!on) return;
   const years = Math.max(1, Math.ceil(values[current].years));
   if (planned.plannedYear.value > years) planned.plannedYear.set(years);
   planned.plannedYear.setMax(years);
   const list = eventsOf(current);
+  $('plannedSum').textContent = 'שינויים בהפקדות: ' + (list.length || 'ללא');
+  $('plannedBox').classList.toggle('has-items', !!list.length);
   const label = e => {
     const y = Math.floor((e.month - 1) / 12) + 1, m = ((e.month - 1) % 12) + 1;
     return `${e.type === 'monthly' ? 'הפקדה חודשית חדשה' : 'הפקדה חד־פעמית'}: ${money(e.amount)} · שנה ${y}, חודש ${m}`;
@@ -676,6 +686,7 @@ function renderPlanned() {
     ? list.slice().sort((a, b) => a.month - b.month).map((e, i) =>
         `<li>${escapeHtml(label(e))} <button type="button" class="subtle" data-planned-delete="${i}">מחק</button></li>`).join('')
     : '<li class="note">אין שינויים מתוכננים.</li>';
+  plannedPop.place();
 }
 $('plannedAdd').addEventListener('click', () => {
   const year = planned.plannedYear.value, month = planned.plannedMonth.value, amount = planned.plannedAmount.value;
@@ -700,12 +711,14 @@ $('plannedList').addEventListener('click', e => {
 
 // ── Yearly expenses of the budget calculator: a twelfth of each counts in the month ──
 function renderYearly() {
-  $('yearly').hidden = current !== 'budget';
   if (current !== 'budget') return;
   const list = eventsOf('budget'), total = list.reduce((sum, x) => sum + Number(x.amount), 0);
+  $('yearlySum').textContent = 'הוצאות שנתיות: ' + (total ? money(total) : 'ללא');
+  $('yearlyBox').classList.toggle('has-items', !!total);
   $('yearlyUnit').textContent = signOf(curOf('budget')) + ' לשנה';
   $('yearlyList').innerHTML = list.map((x, i) => `<li><span>${escapeHtml(x.title)}: ${money(x.amount)} לשנה</span> <button type="button" class="subtle" data-yearly-delete="${i}">מחק</button></li>`).join('') || '<li class="note">אין הוצאות שנתיות.</li>';
   $('yearlyTotal').textContent = total ? `סך הכול ${money(total)} לשנה, ${money(total / 12)} בחודש בממוצע.` : '';
+  yearlyPop.place();
 }
 function setYearly(list) {
   pushUndo();

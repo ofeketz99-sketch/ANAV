@@ -1,12 +1,14 @@
 // The growth of a trading account (צמיחת תיק): how many trades to a goal, or where a number of trades leads. The numbers come
 // from growth-math.js; this draws them. Its state is one part of the site's file, in the old site's shape:
-// { version, p, open, layers, mc, table, favs: [{ name, p }] }.
+// { version, p, mc, favs: [{ name, p }], … } (what else is in it is kept as it is).
 import { fitTo } from './fill.js';
 import { GrowthMath as G } from './growth-math.js';
 import { createSliderField } from './slider-field.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
 import { signOf } from './money.js';
+import { bindPop } from './pop.js';
+import { fixedUnit } from './position-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -42,11 +44,18 @@ const FIELDS = {
   perMonth: ['עסקאות בחודש', 'עסקאות', { lo: 1, hi: 100, step: 1 }, 1, 500],
   passive: ['תשואה פסיבית בשנה', '%', { lo: -10, hi: 20, step: 0.5 }, -20, 50],
 };
-const LAYERS = ['risk', 'costs', 'flow'];
+// What is not needed at every look is a closed line that says it in short, and opens a small window over the page.
+// Under the inputs, what seldom changes; under the chart, the details. Key → icon, name, the window's width.
+const SETS = { risk: ['check', 'אחוז הצלחה'], costs: ['circle-dollar-sign', 'עמלות ומס'], flow: ['history', 'הפקדות וזמן'] };
+const DETAILS = {
+  quality: ['arrow-up-down', 'איכות העסקה', 320], streak: ['circle-alert', 'רצף הפסדים בפתיחה', 420], back: ['trending-up', 'חזרה אחרי ירידה', 420],
+  sim: ['dices', 'סימולציית מונטה קרלו', 400], table: ['file-spreadsheet', 'עסקה אחר עסקה', 980],
+};
 const MULTS = [2, 3, 5];
 
 export function createGrowthView({ root, getState, setState, getCurrency = () => 'USD', getRange = () => null, setRange = () => {}, getAccount = () => null }) {
   let st = null, source, shape = '', sliders = new Map(), showRows = 240, tableSeries = 0, lastChart = null, lastPlan = null, frame = 0, box = 0;
+  const pops = {};   // key → its window (pop.js)
   const $ = s => root.querySelector(s);
 
   // Read what is stored (a file may bring anything), only when it was changed from outside.
@@ -56,7 +65,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     source = v;
     const o = v && typeof v === 'object' ? v : {};
     st = {
-      ...o, p: G.clean(o.p), layers: Object.fromEntries(LAYERS.map(k => [k, !!o.layers?.[k]])), mc: !!o.mc, table: !!o.table,
+      ...o, p: G.clean(o.p), mc: !!o.mc,
       favs: (Array.isArray(o.favs) ? o.favs : []).filter(f => f && typeof f.name === 'string' && f.p).slice(0, 12).map(f => ({ name: f.name.slice(0, 40), p: G.clean(f.p) })),
     };
   }
@@ -70,34 +79,38 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   const slot = k => `<div data-slot="${k}"></div>`;
   const unitOf = k => (k === 'fee' && st.p.feeType === 'pct' ? '%' : FIELDS[k][1] === '$' ? sign : FIELDS[k][1]);
   const inputShape = () => ['mode', 'sizeBy', 'feeType', 'taxMode'].map(k => st.p[k]).join();
-  function layer(id, title, body) {
-    return `<details class="growth-layer" data-layer="${id}"${st.layers[id] ? ' open' : ''}><summary><span>${title}</span><small data-sum="${id}"></small><i class="chev">${icon('chevron-down')}</i></summary><div class="sliders">${body}</div></details>`;
-  }
+  const line = (id, [ico, title]) => `<button type="button" class="acct" id="gr-line-${id}" aria-haspopup="dialog" aria-controls="gr-pop-${id}" aria-expanded="false"><i>${icon(ico)}</i><span><b>${title}</b><small data-sum="${id}"></small></span><i class="chev">${icon('chevron-down')}</i></button><div class="acct-pop" id="gr-pop-${id}" popover="manual" role="dialog" aria-label="${title}"></div>`;
+  // Only what changed is written, so a press or a typed value inside a window is not lost.
+  const put = (el, html) => { if (el && el.drawn !== html) { el.drawn = html; el.innerHTML = html; } };
   function drawInputs() {
     shape = inputShape();
-    const x = st.p;
-    $('#growthInputs').innerHTML = `<div class="sliders">
-      ${slot('start')}${slot('target')}
-      ${row('התיק שלי', `<button type="button" class="inv-chip" data-act="account" title="שווי התיק מאזור ההשקעות">לקחת מההשקעות</button>`)}
-      ${row('יעד מהיר', `<div class="inv-chips">${MULTS.map(m => `<button type="button" class="inv-chip" data-mult="${m}">${ltr('×' + m)}</button>`).join('')}</div>`)}
-      ${row('מה לחשב', seg('mode', [['solve', 'עסקאות עד היעד'], ['fixed', 'לאן מגיעים']], 'מה לחשב'))}
-      ${x.mode === 'fixed' ? slot('trades') : ''}${slot('gain')}${slot('stop')}
-      ${row('גודל עסקה לפי', seg('sizeBy', [['size', 'אחוז מהתיק'], ['risk', 'סיכון מרבי']], 'גודל עסקה לפי'))}
-      ${slot(x.sizeBy === 'size' ? 'size' : 'risk')}</div>
-      <p class="growth-derived" id="growthDerived"></p>
-      ${layer('risk', 'אחוז הצלחה', `${slot('win')}<p class="growth-note">ב־100% כל עסקה מרוויחה. מתחת לזה כל עסקה שווה לממוצע שלה: הצלחה × רווח, פחות כישלון × סטופ.</p>`)}
-      ${layer('costs', 'עמלות ומס', `${row('עמלה', seg('feeType', [['usd', sign + ' קבוע'], ['pct', '% מהפוזיציה']], 'סוג עמלה'))}${slot('fee')}${slot('slip')}
-        ${row('מס רווחי הון', seg('taxMode', [['off', 'ללא'], ['trade', 'בכל עסקה', 'מנוכה מכל רווח, והפסד מקוזז מול הרווחים הבאים'], ['end', 'בסוף', 'משולם פעם אחת על כל הרווח, בסוף']], 'מס רווחי הון'))}${x.taxMode !== 'off' ? slot('taxRate') : ''}`)}
-      ${layer('flow', 'הפקדות וזמן', `${slot('monthly')}<p class="growth-note">סכום שלילי הוא משיכה.</p>${slot('perMonth')}${slot('passive')}`)}`;
+    const x = st.p, sliderBox = body => `<div class="sliders is-position has-words">${body}</div>`;
+    $('#growthInputs').innerHTML = sliderBox(`${seg('mode', [['solve', 'עסקאות עד היעד'], ['fixed', 'לאן מגיעים']], 'מה לחשב')}
+      ${slot('start')}${slot('target')}${x.mode === 'fixed' ? slot('trades') : ''}${slot('gain')}${slot('stop')}${slot(x.sizeBy === 'size' ? 'size' : 'risk')}`);
+    $('#gr-pop-risk').innerHTML = sliderBox(slot('win')) + '<p class="growth-note">ב־100% כל עסקה מרוויחה. מתחת לזה כל עסקה שווה לממוצע שלה: הצלחה × רווח, פחות כישלון × סטופ.</p>';
+    $('#gr-pop-costs').innerHTML = sliderBox(`${row('עמלה', seg('feeType', [['usd', sign + ' קבוע'], ['pct', '% מהפוזיציה']], 'סוג עמלה'))}${slot('fee')}${slot('slip')}
+      ${row('מס רווחי הון', seg('taxMode', [['off', 'ללא'], ['trade', 'בכל עסקה', 'מנוכה מכל רווח, והפסד מקוזז מול הרווחים הבאים'], ['end', 'בסוף', 'משולם פעם אחת על כל הרווח, בסוף']], 'מס רווחי הון'))}${x.taxMode !== 'off' ? slot('taxRate') : ''}`);
+    $('#gr-pop-flow').innerHTML = sliderBox(slot('monthly') + slot('perMonth') + slot('passive')) + '<p class="growth-note">הפקדה בסכום שלילי היא משיכה.</p>';
     sliders = new Map();
     for (const el of root.querySelectorAll('[data-slot]')) {
       const k = el.dataset.slot, [label, , scale, min, max] = FIELDS[k];
-      const s = createSliderField({ id: 'gr-' + k, label, unit: unitOf(k), min, max, scale, value: st.p[k], def: G.DEF[k], range: getRange(k) }, { change: (v, how) => change(k, v, how), range: r => setRange(k, r) });
+      const s = createSliderField({ id: 'gr-' + k, label, unit: unitOf(k), min, max, scale, value: st.p[k], def: G.DEF[k], range: getRange(k), unitBtn: unitBtnOf(k) }, { change: (v, how) => change(k, v, how), range: r => setRange(k, r) });
       sliders.set(k, s);
       el.replaceWith(s.el);
+      // A shortcut to a value, beside it.
+      const quick = { start: `<button type="button" class="unit-btn quick-btn" data-act="account" title="שווי התיק מאזור ההשקעות" aria-label="שווי התיק מאזור ההשקעות">${icon('briefcase')}</button>`, target: '<button type="button" class="unit-btn quick-btn" data-act="mult" dir="ltr"></button>' }[k];
+      if (quick) s.el.querySelector('.slider-value').insertAdjacentHTML('beforebegin', quick);
     }
+    for (const k in SETS) pops[k]?.place();
     syncInputs();
   }
+  // The size is set as a part of the account or by the most to lose: the square at the end of its row moves to the other.
+  function unitBtnOf(k) {
+    if (k !== 'size' && k !== 'risk') return fixedUnit(unitOf(k));
+    const say = k === 'size' ? 'גודל העסקה לפי אחוז מהתיק. לחיצה עוברת לסיכון מרבי' : 'גודל העסקה לפי סיכון מרבי. לחיצה עוברת לאחוז מהתיק';
+    return `<button type="button" class="unit-btn" data-set="sizeBy" data-val="${k === 'size' ? 'risk' : 'size'}" title="${say}" aria-label="${say}">%${icon('chevrons-up-down')}</button>`;
+  }
+  const nextMult = () => MULTS.find(m => m > st.p.target / st.p.start + 0.005) || MULTS[0];
   function change(k, v, how) {
     const x = st.p, patch = { [k]: v };
     // A goal that is a round multiple of the start stays one when the start changes.
@@ -110,17 +123,16 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   }
   function syncInputs() {
     const x = st.p, s = G.sizing(x);
-    root.querySelectorAll('[data-mult]').forEach(b => b.setAttribute('aria-pressed', String(Math.abs(x.target - x.start * b.dataset.mult) < 0.005)));
-    const at = `${ltr('1:' + nf1.format(G.quality(x).rr))}`;
-    $('#growthDerived').innerHTML = (x.sizeBy === 'risk'
-      ? `פוזיציה מותרת: ${ltr(pc(s.size))}, ${ltr(usd(x.start * s.size / 100))}${s.capped ? '. נעצרה ב־100% מהתיק, בלי מינוף' : ''}`
-      : `סיכון בסטופ: ${ltr(pc(s.risk))} מהתיק, ${ltr(usd(x.start * s.risk / 100))}`) + `. סיכון מול סיכוי ${at}.`;
-    const sum = {
-      risk: x.win < 100 ? pc(x.win) : '',
-      costs: [x.fee > 0 ? (x.feeType === 'usd' ? usd(x.fee) : pc(x.fee)) : '', x.slip > 0 ? 'החלקה ' + ltr(pc(x.slip)) : '', x.taxMode !== 'off' ? 'מס ' + ltr(pc(x.taxRate)) : ''].filter(Boolean).join(' · '),
-      flow: x.monthly ? ltr(short(x.monthly)) + ' בחודש' : '',
-    };
-    for (const k of LAYERS) $(`[data-sum="${k}"]`).innerHTML = sum[k];
+    const mult = $('[data-act="mult"]'), say = `היעד הוא פי ${+(x.target / x.start).toFixed(1)} מההתחלה. לחיצה קובעת פי ${nextMult()}`;
+    mult.textContent = '×' + +(x.target / x.start).toFixed(x.target / x.start < 10 ? 1 : 0); mult.title = say; mult.setAttribute('aria-label', say);
+    // The other side of the size: what it comes to in money, or the position that the risk allows.
+    sliders.get('size')?.setHint(usd(x.start * s.size / 100));
+    sliders.get('risk')?.setHint(`${pc(s.size)} · ${usd(x.start * s.size / 100)}`);
+    const costs = [x.fee > 0 ? 'עמלה ' + ltr(x.feeType === 'usd' ? usd(x.fee) : pc(x.fee)) : '', x.slip > 0 ? 'החלקה ' + ltr(pc(x.slip)) : '', x.taxMode !== 'off' ? 'מס ' + ltr(pc(x.taxRate)) : ''].filter(Boolean).join(' · ');
+    $('[data-sum="risk"]').innerHTML = ltr(pc(x.win));
+    $('[data-sum="costs"]').innerHTML = costs || 'ללא';
+    $('[data-sum="flow"]').innerHTML = `${x.monthly ? ltr(short(x.monthly)) + ' בחודש' : 'בלי הפקדות'} · ${cnt(x.perMonth)} עסקאות בחודש`;
+    $('#growthLimit').textContent = x.sizeBy === 'risk' && s.capped ? 'הפוזיציה נעצרה ב־100% מהתיק, בלי מינוף.' : '';
   }
 
   // ── The chart: a line for each way, on one axis of trades (or time) ──
@@ -199,7 +211,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   function drawResults() {
     drawAll();
     for (let n = 0; n < 3; n++) {
-      const out = $('#growthOut'), tall = innerWidth < 1200 || st.table ? plotTall : fitTo(out?.lastElementChild, plotTall, 230, 480);
+      const out = $('#growthOut'), tall = innerWidth < 1200 ? plotTall : fitTo(out?.lastElementChild, plotTall, 230, 600);
       if (Math.abs(tall - plotTall) <= 2) return;
       plotTall = tall; drawAll();
     }
@@ -225,29 +237,35 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
           ['ירידה מהשיא, חציון', ltr('-' + pc(mc.medianDD)), 'loss'], ...(mc.ruin > 0 ? [['מסלולים שבהם התיק נמחק', ltr(pc(mc.ruin)), 'loss']] : [])])}
           <div class="growth-tools">${seg('runs', [[100, '100'], [300, '300'], [500, '500']], 'מספר מסלולים')}<button type="button" class="btn-ghost" data-act="mc-new">${icon('refresh-ccw')} הגרלה חדשה</button><button type="button" class="btn-ghost" data-act="mc-off">הסתרה</button></div>`;
     tableSeries = Math.min(tableSeries, P.list.length - 1);
-    const ts = P.list[tableSeries], rows = ts.path.rows;
-    const table = !st.table ? '' : `<div class="table-wrap growth-table"><table class="table"><thead><tr>${['עסקה', 'יתרת פתיחה', 'פוזיציה', 'רווח צפוי', 'עמלות', 'מס', 'הפקדה', 'יתרת סגירה', 'מצטבר'].map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${
-      rows.slice(0, showRows).map(r => `<tr${ts.path.reached === r.i ? ' class="is-hit"' : ''}><td>${cnt(r.i)}</td>${[usd(r.open), usd(r.pos), usd(r.gross), usd(r.cost), usd(r.tax), r.dep ? usd(r.dep) : '–', usd(r.close), pc(r.cum)].map(v => `<td class="num">${ltr(v)}</td>`).join('')}</tr>`).join('')
-    }</tbody></table></div>${rows.length > showRows ? `<button type="button" class="btn-ghost" data-act="more">הצגת כל ${cnt(rows.length)} העסקאות</button>` : ''}`;
+    const ts = P.list[tableSeries];
     $('#growthKpis').innerHTML = cards(P);
-    out.innerHTML = `<section class="card growth-chart">
-        <div class="card-head"><h2>הדרך ליעד</h2><div class="growth-tools">
-          ${seg('compare', [['method', 'דריבית מול קבועה'], ['gain', 'תשואה לעסקה'], ['size', 'גודל פוזיציה'], ['profile', 'שמרני מול אגרסיבי']], 'השוואה')}
-          ${seg('axis', [['trades', 'עסקאות'], ['time', 'זמן']], 'ציר אופקי')}
-          <button type="button" class="inv-chip" data-act="passive" aria-pressed="${x.showPassive}">פסיבי</button></div></div>
-        ${values}<div class="growth-legend">${legend}</div>
-        <div class="growth-plot">${chartSvg(P, mc, pas, W)}<div class="growth-tip" hidden></div></div></section>
-      <div class="growth-cards">
-        <section class="card"><h2>איכות העסקה</h2>${dl([['יחס סיכון לסיכוי', ltr('1:' + nf1.format(Q.rr))], ['אחוז הצלחה', ltr(pc(x.win))], ['אחוז הצלחה לאיזון', ltr(pc(Q.breakeven))], ['תוחלת, מהפוזיציה', ltr(pc(Q.perPos)), Q.perPos > 0 ? 'gain' : 'loss'], ['תוחלת, ביחידות סיכון', ltr(nf1.format(Q.expR) + 'R'), Q.expR > 0 ? 'gain' : 'loss']])}</section>
-        <section class="card"><h2>רצף הפסדים בפתיחה</h2><table class="table"><thead><tr><th scope="col">הפסדים</th><th scope="col">התיק</th><th scope="col">ירידה</th><th scope="col">עסקאות לחזור</th></tr></thead><tbody>${streaks.map(z => `<tr><td>${z.k}</td><td>${ltr(usd(z.balance))}</td><td class="is-loss">${ltr('-' + pc(z.drop))}</td><td>${z.back === null ? 'לא חוזר' : cnt(z.back)}</td></tr>`).join('')}</tbody></table><p class="growth-note">כל הפסד הוא הסטופ המלא והעלויות.</p></section>
-        <section class="card"><h2>כמה צריך להרוויח כדי לחזור</h2><div class="growth-back">${[10, 20, 30, 40, 50, 75].map(d => { const need = G.recovery(d); return `<div class="bar-row"><span class="bar-label">ירידה של ${ltr(pc(d))}</span><span class="bar-track"><span class="bar-fill" style="width:${(need / 3).toFixed(1)}%"></span></span><span class="bar-value">+${pc(need)}</span></div>`; }).join('')}</div></section>
-        <section class="card"><h2>סימולציית מונטה קרלו</h2>${sim}</section>
-      </div>
-      <section class="card"><div class="card-head"><h2>פירוט עסקה אחר עסקה</h2><div class="growth-tools">
-        ${st.table && P.list.length > 1 ? `<select data-act="table-series" aria-label="מסלול בטבלה">${P.list.map((z, i) => `<option value="${i}"${i === tableSeries ? ' selected' : ''}>${esc(z.label)}</option>`).join('')}</select>` : ''}
-        <button type="button" class="btn-ghost" data-act="table" aria-expanded="${st.table}">${st.table ? 'הסתרת הטבלה' : 'הצגת הטבלה'}</button>
-        <button type="button" class="btn-ghost" data-act="csv">${icon('download')} CSV</button></div></div>${table}</section>
-      <p class="growth-note">כל עסקה כאן שווה לממוצע שלה, והסימולציה מגרילה זכיות והפסדים. לא כולל פערי מחירים, מינוף ושינויי שער. אינו ייעוץ השקעות.</p>`;
+    $('#growthChart').innerHTML = `<div class="growth-legend">${legend}</div><div class="growth-plot">${chartSvg(P, mc, pas, W)}<div class="growth-tip" hidden></div></div>`;
+    put($('#gr-pop-view'), `${row('השוואה', seg('compare', [['method', 'דריבית מול קבועה'], ['gain', 'תשואה לעסקה'], ['size', 'גודל פוזיציה'], ['profile', 'שמרני מול אגרסיבי']], 'השוואה'))}${values}
+      ${row('ציר אופקי', seg('axis', [['trades', 'עסקאות'], ['time', 'זמן']], 'ציר אופקי'))}
+      ${row('קו של השקעה פסיבית', `<button type="button" class="inv-chip" data-act="passive" aria-pressed="${x.showPassive}">${x.showPassive ? 'מוצג' : 'מוסתר'}</button>`)}`);
+    const five = streaks[1];
+    const said = {
+      quality: `${ltr('1:' + nf1.format(Q.rr))} · תוחלת ${ltr(pc(Q.perPos))}`, streak: `${five.k} הפסדים: ${ltr('-' + pc(five.drop))}`, back: `${ltr('-20%')} דורשת ${ltr('+' + pc(G.recovery(20)))}`,
+      sim: x.win >= 100 ? 'דורשת אחוז הצלחה' : !mc ? 'עוד לא הורצה' : `${ltr(pc(mc.reach))} מגיעים ליעד`, table: `${cnt(ts.path.rows.length)} עסקאות`,
+    };
+    for (const k in said) $(`[data-sum="${k}"]`).innerHTML = said[k];
+    put($('#gr-pop-quality'), dl([['יחס סיכון לסיכוי', ltr('1:' + nf1.format(Q.rr))], ['אחוז הצלחה', ltr(pc(x.win))], ['אחוז הצלחה לאיזון', ltr(pc(Q.breakeven))], ['תוחלת, מהפוזיציה', ltr(pc(Q.perPos)), Q.perPos > 0 ? 'gain' : 'loss'], ['תוחלת, ביחידות סיכון', ltr(nf1.format(Q.expR) + 'R'), Q.expR > 0 ? 'gain' : 'loss']]));
+    put($('#gr-pop-streak'), `<table class="table"><thead><tr><th scope="col">הפסדים</th><th scope="col">התיק</th><th scope="col">ירידה</th><th scope="col">עסקאות לחזור</th></tr></thead><tbody>${streaks.map(z => `<tr><td>${z.k}</td><td>${ltr(usd(z.balance))}</td><td class="is-loss">${ltr('-' + pc(z.drop))}</td><td>${z.back === null ? 'לא חוזר' : cnt(z.back)}</td></tr>`).join('')}</tbody></table><p class="growth-note">כל הפסד הוא הסטופ המלא והעלויות.</p>`);
+    put($('#gr-pop-back'), `<div class="growth-back">${[10, 20, 30, 40, 50, 75].map(d => { const need = G.recovery(d); return `<div class="bar-row"><span class="bar-label">ירידה של ${ltr(pc(d))}</span><span class="bar-track"><span class="bar-fill" style="width:${(need / 3).toFixed(1)}%"></span></span><span class="bar-value">+${pc(need)}</span></div>`; }).join('')}</div>`);
+    put($('#gr-pop-sim'), sim);
+    if (pops.table.isOpen()) drawTable();
+    for (const k in pops) pops[k].place();
+  }
+  // Up to thousands of rows, so it is drawn only while its window is open.
+  function drawTable() {
+    const P = lastPlan, ts = P.list[tableSeries], rows = ts.path.rows, at = $('.growth-table')?.scrollTop || 0;
+    put($('#gr-pop-table'), `<div class="growth-tools">
+        ${P.list.length > 1 ? `<select data-act="table-series" aria-label="מסלול בטבלה">${P.list.map((z, i) => `<option value="${i}"${i === tableSeries ? ' selected' : ''}>${esc(z.label)}</option>`).join('')}</select>` : ''}
+        <button type="button" class="icon-btn sq" data-act="csv" title="הורדה כקובץ CSV" aria-label="הורדה כקובץ CSV">${icon('download')}</button></div>
+      <div class="table-wrap growth-table"><table class="table"><thead><tr>${['עסקה', 'יתרת פתיחה', 'פוזיציה', 'רווח צפוי', 'עמלות', 'מס', 'הפקדה', 'יתרת סגירה', 'מצטבר'].map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${
+      rows.slice(0, showRows).map(r => `<tr${ts.path.reached === r.i ? ' class="is-hit"' : ''}><td>${cnt(r.i)}</td>${[usd(r.open), usd(r.pos), usd(r.gross), usd(r.cost), usd(r.tax), r.dep ? usd(r.dep) : '–', usd(r.close), pc(r.cum)].map(v => `<td class="num">${ltr(v)}</td>`).join('')}</tr>`).join('')
+    }</tbody></table></div>${rows.length > showRows ? `<button type="button" class="btn-ghost" data-act="more">הצגת כל ${cnt(rows.length)} העסקאות</button>` : ''}`);
+    $('.growth-table').scrollTop = at;
   }
   function drawSaved() {
     $('#growthSaved').innerHTML = `<div class="card-head"><h2>תרחישים שמורים${st.favs.length ? '' : ' <small class="sub">עוד אין</small>'}</h2><button type="button" class="btn-ghost" data-act="fav-add">${icon('bookmark')} שמירת התרחיש</button></div>` + (st.favs.length
@@ -263,10 +281,16 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     if (!$('#growthOut')) {
       root.innerHTML = `<div class="page-head"><p class="eyebrow">מחשבון</p><h1 id="growthTitle">צמיחת תיק</h1><p class="sub">כמה עסקאות עד היעד, ואיך גודל הפוזיציה והסיכון משנים את הדרך.</p></div>
         <div class="kpis" id="growthKpis" aria-label="תוצאות"></div>
-        <div class="growth-grid"><div class="growth-side"><section class="card"><h2>נתונים</h2><div id="growthInputs"></div>
-          <div class="form-actions"><button type="button" class="btn-primary" data-act="share">${icon('link')} קישור לשיתוף</button><button type="button" class="btn-ghost" data-act="copy">${icon('copy')} העתקת סיכום</button><button type="button" class="btn-ghost" data-act="reset">${icon('rotate-ccw')} איפוס</button></div>
-          <p class="growth-note" id="growthStatus" role="status"></p></section><section class="card" id="growthSaved"></section></div>
-        <div class="growth-results" id="growthOut"></div></div>`;
+        <div class="growth-grid"><div class="growth-side"><section class="card"><div class="data-head"><h2>נתונים</h2><div class="data-tools" role="group" aria-label="פעולות על הנתונים">
+            ${[['share', 'link', 'העתקת קישור לשיתוף'], ['copy', 'copy', 'העתקת סיכום'], ['reset', 'rotate-ccw', 'איפוס לברירות המחדל']].map(([act, ico, say]) => `<button type="button" class="icon-btn sq" data-act="${act}" title="${say}" aria-label="${say}">${icon(ico)}</button>`).join('')}</div></div>
+          <div id="growthInputs"></div><p class="note" id="growthLimit" role="status"></p>
+          ${Object.entries(SETS).map(([k, v]) => line(k, v)).join('')}
+          <p class="note" id="growthStatus" role="status"></p></section><section class="card" id="growthSaved"></section></div>
+        <div class="growth-results" id="growthOut"><section class="card growth-chart"><div class="data-head"><h2>הדרך ליעד</h2><div class="data-tools"><button type="button" class="icon-btn sq" id="gr-line-view" title="מה להציג בגרף" aria-label="מה להציג בגרף" aria-haspopup="dialog" aria-controls="gr-pop-view" aria-expanded="false">${icon('sliders-horizontal')}</button></div></div>
+            <div class="acct-pop" id="gr-pop-view" popover="manual" role="dialog" aria-label="מה להציג בגרף"></div><div id="growthChart"></div></section>
+          <div class="growth-folds">${Object.entries(DETAILS).map(([k, v]) => line(k, v)).join('')}</div>
+          <p class="growth-note">כל עסקה כאן שווה לממוצע שלה, והסימולציה מגרילה זכיות והפסדים. לא כולל פערי מחירים, מינוף ושינויי שער. אינו ייעוץ השקעות.</p></div></div>`;
+      for (const [k, wide] of [...Object.keys(SETS).map(k => [k, 0]), ['view', 560], ...Object.entries(DETAILS).map(([k, v]) => [k, v[2]])]) pops[k] = bindPop($('#gr-line-' + k), $('#gr-pop-' + k), { wide, opening: k === 'table' ? () => { showRows = 240; drawTable(); } : undefined });
       new ResizeObserver(() => { const w = $('.growth-plot')?.clientWidth; if (w && Math.abs(w - box) > 1) soon(); }).observe($('#growthOut'));
     }
     drawInputs(); drawSaved(); drawResults();
@@ -283,19 +307,19 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   root.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || !st) return;
-    const x = st.p, { set, val, mult, act, i } = b.dataset;
+    const x = st.p, { set, val, act, i } = b.dataset;
     if (set) {
       const v = typeof G.DEF[set] === 'number' ? Number(val) : val, s = G.sizing(x);
       // Another way to size starts from the size as it is now.
       setP(set === 'sizeBy' && v !== x.sizeBy ? { sizeBy: v, size: s.size, risk: s.risk } : { [set]: v });
       if (inputShape() !== shape) drawInputs();
       drawResults();
-      refocus(`[data-set="${set}"][data-val="${val}"]`);
+      refocus(set === 'sizeBy' ? '[data-set="sizeBy"]' : `[data-set="${set}"][data-val="${val}"]`);
       return;
     }
-    if (mult) { setP({ target: x.start * Number(mult) }); sliders.get('target').set(st.p.target, { smooth: true }); syncInputs(); drawResults(); return; }
     const redraw = () => { save(); drawResults(); refocus(`[data-act="${act}"]`); };
     switch (act) {
+      case 'mult': setP({ target: x.start * nextMult() }); sliders.get('target').set(st.p.target, { smooth: true }); syncInputs(); drawResults(); break;
       case 'account': {
         const v = getAccount();
         if (!(v > 0)) { status('שווי התיק לא ידוע: חסרים אחזקות, מחירים או שער מטבע.'); break; }
@@ -306,10 +330,9 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       case 'mc-on': st.mc = true; save(); drawResults(); refocus('[data-act="mc-off"]'); break;
       case 'mc-off': st.mc = false; save(); drawResults(); refocus('[data-act="mc-on"]'); break;
       case 'mc-new': setP({ seed: 1 + Math.floor(Math.random() * 2147483645) }); redraw(); break;
-      case 'set-win': $('[data-layer="risk"]').open = true; refocus('#range-gr-win'); $('#range-gr-win').scrollIntoView({ block: 'nearest' }); break;
+      case 'set-win': pops.sim.close(); pops.risk.open(); refocus('#range-gr-win'); break;
       case 'passive': setP({ showPassive: !x.showPassive }); redraw(); break;
-      case 'table': st.table = !st.table; showRows = 240; redraw(); break;
-      case 'more': showRows = Infinity; drawResults(); break;
+      case 'more': showRows = Infinity; drawTable(); break;
       case 'csv': {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([G.csv(lastPlan.list[tableSeries].path, x)], { type: 'text/csv;charset=utf-8' }));
@@ -328,14 +351,13 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
   });
   root.addEventListener('change', e => {
     const t = e.target;
-    if (t.dataset.act === 'table-series') { tableSeries = Number(t.value); showRows = 240; drawResults(); refocus('[data-act="table-series"]'); }
+    if (t.dataset.act === 'table-series') { tableSeries = Number(t.value); showRows = 240; drawResults(); $('.growth-table').scrollTop = 0; refocus('[data-act="table-series"]'); }
     if (t.dataset.cmp) {
       const v = Number(t.value.replace(/[,%\s]/g, '')), list = st.p[t.dataset.cmp].slice();
       if (t.value.trim() && Number.isFinite(v)) { list[t.dataset.i] = v; setP({ [t.dataset.cmp]: list }); }
       soon();
     }
   });
-  root.addEventListener('toggle', e => { const k = e.target.dataset?.layer; if (k && st.layers[k] !== e.target.open) { st.layers[k] = e.target.open; save(); } }, true);
   root.addEventListener('pointermove', e => {
     const svg = e.target.closest('.growth-svg');
     if (!svg || !lastChart) { hideTip(); return; }

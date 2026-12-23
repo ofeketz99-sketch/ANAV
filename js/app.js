@@ -23,6 +23,7 @@ import { LINKABLE, GIVES, screenOf, linksOf, canFeed, takersOf } from './links.j
 import { createSettings } from './settings-view.js';
 import { addImports, restoredImports } from './imports.js';
 import { createPalette } from './palette.js';
+import { ask, tell } from './ask.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -297,7 +298,7 @@ $('excelBtn').addEventListener('click', () => {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     $('saveStatus').textContent = 'קובץ Excel נוצר';
   } catch (err) {
-    alert('לא ניתן לייצא ל-Excel: ' + err.message);
+    tell('לא ניתן לייצא ל-Excel: ' + err.message);
   }
 });
 document.addEventListener('keydown', e => {
@@ -566,7 +567,7 @@ document.querySelectorAll('[data-notes-mode]').forEach(b => b.addEventListener('
 }));
 
 // ── Position calculator: its market, symbol and the way each value is set; the account size comes from the investments,
-// and a planned entry opens the log's buy form, filled. Nothing is saved there until the form is ──
+// and a planned entry opens the log's buy form over the calculator, filled. The log comes up only once the form is saved ──
 function setPosition(patch) {
   pushUndo();
   values.position = { ...values.position, ...patch };
@@ -640,7 +641,6 @@ $('positionFill').addEventListener('click', () => {
 $('positionLog').addEventListener('click', () => {
   const s = values.position, p = positionIn(s, curOf('position')), round = v => Number(v.toFixed(v >= 1 ? 4 : 8));
   if (!(p.qty > 0)) { $('formNote').textContent = 'אין כמות לקנייה בנתונים האלה, ולכן אין מה לרשום.'; return; }
-  go('#portfolio/log');
   portfolioView.openBuy({ symbol: s.symbol, market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
 });
 
@@ -749,7 +749,7 @@ function logImports(files) { store.imports = addImports(store, files); persist()
 const budgetView = createBudgetView({ onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
-portfolioView.bind({ onTab: v => go('#portfolio/' + v) });
+portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
@@ -916,7 +916,7 @@ $('restoreFile').addEventListener('change', async e => {
   try {
     if (file.size > 2500000) throw new Error('קובץ גדול מדי');
     const data = parseBackup(await file.text());
-    if (!confirm('לשחזר את הנתונים מהקובץ? הפעולה תחליף את הנתונים הנוכחיים.')) return;
+    if (!await ask('לשחזר את הנתונים מהקובץ? הפעולה תחליף את הנתונים הנוכחיים.', { yes: 'שחזור' })) return;
     const list = restoredImports(store, data), { version, values: incoming, ...rest } = mergeRestore(store, data);
     const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
     for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
@@ -928,7 +928,7 @@ $('restoreFile').addEventListener('change', async e => {
     route();
     $('saveStatus').textContent = 'הגיבוי שוחזר';
   } catch (err) {
-    alert('לא ניתן לשחזר: ' + err.message);
+    tell('לא ניתן לשחזר: ' + err.message);
   }
 });
 
@@ -1034,9 +1034,12 @@ document.addEventListener('click', e => {
     return;
   }
   if (e.target.closest('#allocReset')) {
-    if (!confirm('למחוק את כל יעדי החיסכון ולאפס את החיסכון הראשי לאפס?')) return;
-    saveAlloc([], true);
-    return rearrange($('allocList'), renderAlloc, allocKey);
+    ask('למחוק את כל יעדי החיסכון ולאפס את החיסכון הראשי לאפס?', { yes: 'מחיקה', danger: true }).then(yes => {
+      if (!yes) return;
+      saveAlloc([], true);
+      rearrange($('allocList'), renderAlloc, allocKey);
+    });
+    return;
   }
   const rm = e.target.closest('[data-alloc-remove]');
   if (rm) { saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove)), true); rearrange($('allocList'), renderAlloc, allocKey); }
@@ -1052,7 +1055,7 @@ document.addEventListener('change', e => {
   if (a) setAllocAmount(Number(a.dataset.allocAmount), a.value);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('allocPanel').hidden) { e.preventDefault(); e.stopImmediatePropagation(); openAlloc(false); }
+  if (e.key === 'Escape' && !$('allocPanel').hidden && !document.querySelector('dialog[open]')) { e.preventDefault(); e.stopImmediatePropagation(); openAlloc(false); }
 }, { capture: true });
 document.addEventListener('pointerdown', e => {
   if (!$('allocPanel').hidden && !$('allocPanel').contains(e.target) && !e.target.closest('#allocOpen')) openAlloc(false);

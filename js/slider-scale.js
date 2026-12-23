@@ -10,7 +10,7 @@ const SLIDERS = {
     rate: { lo: 1, hi: 10, step: 0.1 }, years: { lo: 5, hi: 30, step: 1 }, extra: { lo: 0, hi: 5000, step: 100 },
   },
   position: {
-    account: { lo: 1000, hi: 1000000, log: true }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true }, fee: { hi: 30, step: 0.1 }, stop: { log: true, step: 0.05 }, tpPct: { log: true }, maxPosAmt: { lo: 100, hi: 1000000, log: true },
+    account: { lo: 10000, hi: 1000000, log: true, step: 1, sig: 3 }, risk: { log: true, step: 0.05 }, riskAmt: { lo: 10, hi: 500000, log: true, step: 1, sig: 3 }, fee: { hi: 30, step: 0.1 }, stop: { log: true, step: 0.05 }, tpPct: { log: true }, maxPosAmt: { lo: 100, hi: 1000000, log: true, step: 1, sig: 3 },
     entry: { lo: 0.1, hi: 3000, log: true, sig: 3 }, stopPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 }, tpPrice: { lo: 0.1, hi: 3000, log: true, sig: 3 },
   },
   savings: { goal: { lo: 10000, hi: 10000000, step: 1000, log: true } },
@@ -28,17 +28,20 @@ export function toPos({ lo, hi, log }, v) {
   const at = log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo);
   return STEPS * clamp(at, 0, 1);
 }
+const grainAt = (v, step, sig) => Math.max(step, 10 ** (Math.floor(Math.log10(v) + 1e-9) - sig + 1));
 // Round values only: multiples of the step, or two significant digits (`sig`) on a log slider.
 export function fromPos({ lo, hi, step, log, sig = 2, rough }, pos) {
   const at = clamp(pos / STEPS, 0, 1);
   if (!rough && (at === 0 || at === 1)) return at ? hi : lo;
   const v = log ? lo * (hi / lo) ** at : lo + (hi - lo) * at;
-  const grain = log ? Math.max(step, 10 ** (Math.floor(Math.log10(v)) - sig + 1)) : step;
+  const grain = log ? grainAt(v, step, sig) : step;
   const round = tidy(Math.round(v / grain) * grain);
   return rough ? round : clamp(round, lo, hi);
 }
-// One arrow press: the next round value in that direction (from 6.33 up by 0.25: 6.5).
-export function nudge({ step }, v, direction, min, max) {
+// One arrow press: the next round value in that direction (from 6.33 up by 0.25: 6.5). Where a log slider names its digits
+// (`sig`), the press grows with the value: 3,000 → 3,010 and 100,000 → 101,000.
+export function nudge({ step, log, sig }, v, direction, min, max) {
+  if (log && sig && v > 0) step = grainAt(v, step, sig);
   const units = v / step, near = Math.round(units);
   const next = Math.abs(units - near) < 1e-7 ? near + direction : direction > 0 ? Math.ceil(units) : Math.floor(units);
   return clamp(tidy(next * step), min, max);

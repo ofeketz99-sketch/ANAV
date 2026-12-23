@@ -136,7 +136,7 @@ export function createSliderField(spec, on) {
     if (!dragging) { dragging = true; el.classList.add('is-dragging'); cancelAnimationFrame(frame); }
     let v = fromPos(scale, Number(range.value));
     // A default between two steps is still reachable by dragging: the thumb catches on its mark.
-    if (def !== undefined && Math.abs(toPos(scale, def) - Number(range.value)) < 6) v = def;
+    if (def !== undefined && Math.abs(toPos(scale, def) - Number(range.value)) < 3) v = def;
     if (v !== value) commit(v, 'drag');
   });
   const release = () => {
@@ -184,7 +184,7 @@ export function createSliderField(spec, on) {
   };
   const pointTo = x => {
     const r = range.getBoundingClientRect(), pos = clamp(STEPS * (x - r.left - EDGE / 2) / Math.max(1, r.width - EDGE), 0, STEPS);
-    const v = def !== undefined && Math.abs(toPos(scale, def) - pos) < 6 ? def : fromPos(scale, pos);
+    const v = def !== undefined && Math.abs(toPos(scale, def) - pos) < 3 ? def : fromPos(scale, pos);
     if (v !== value) commit(v, 'jump');
   };
   // A long press, a right click or the menu key: the range, by hand.
@@ -197,7 +197,7 @@ export function createSliderField(spec, on) {
     openRange();
   });
   function openRange() {
-    document.querySelector('.range-pop')?.close();
+    document.querySelector('.range-pop:popover-open')?.close();
     const pop = document.createElement('div'), show = v => String(Number(v.toFixed(4)));
     pop.className = 'range-pop'; pop.popover = 'manual'; pop.tabIndex = -1;
     pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'טווח הסליידר: ' + label);
@@ -205,11 +205,11 @@ export function createSliderField(spec, on) {
       <p role="alert"></p><div><button type="button" class="btn-primary" data-do="save">שמירה</button><button type="button" class="btn-ghost" data-do="auto">אוטומטי</button></div>`;
     document.body.append(pop);
     pop.showPopover();
-    const at = el.getBoundingClientRect(), size = pop.getBoundingClientRect();
+    const at = el.getBoundingClientRect(), size = { width: pop.offsetWidth, height: pop.offsetHeight }; // its own size: it is still growing
     pop.style.left = clamp(at.left + (at.width - size.width) / 2, 8, Math.max(8, innerWidth - size.width - 8)) + 'px';
     pop.style.top = (at.bottom + 6 + size.height > innerHeight ? Math.max(8, at.top - size.height - 6) : at.bottom + 6) + 'px';
     const outside = e => { if (!pop.contains(e.target)) pop.close(); }, gone = () => pop.close();
-    pop.close = () => { pop.remove(); document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', gone); removeEventListener('hashchange', gone); };
+    pop.close = () => { if (pop.matches(':popover-open')) pop.hidePopover(); setTimeout(() => pop.remove(), 400); document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', gone); removeEventListener('hashchange', gone); };
     document.addEventListener('pointerdown', outside, true); addEventListener('scroll', gone); addEventListener('hashchange', gone);
     const save = () => {
       const [lo, hi] = [...pop.querySelectorAll('input')].map(i => parseTyped(i.value)), next = { lo: clamp(lo, min, max), hi: clamp(hi, min, max) };

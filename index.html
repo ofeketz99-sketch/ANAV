@@ -66,7 +66,7 @@
             <button type="button" id="unlockBtn" class="btn-ghost" hidden></button>
             <span id="positionActions" class="form-actions" hidden>
               <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
-              <button type="button" id="positionLog" class="btn-primary" title="פותח טופס קנייה ממולא. נשמר רק אחרי שמירה בטופס">נכנסתי, לרשום בלוג</button>
+              <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם בלוג רק אחרי שמירה">נכנסתי, לרשום בלוג</button>
             </span>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
@@ -331,34 +331,6 @@
           <section class="card empty-card"><h2>לוחות וגרפים</h2><p class="sub">המסך הזה עוד לא הועבר מהגרסה הישנה.</p></section>
         </div>
 
-        <section class="float-panel card tx-panel" id="txPanel" role="dialog" aria-modal="true" aria-labelledby="txTitle" hidden>
-          <div class="float-head"><h2 id="txTitle">פעולה חדשה</h2><button type="button" class="icon-btn" id="txClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
-          <form id="txForm" class="fields" autocomplete="off">
-            <label>סוג<select name="type" id="txType">
-              <option value="buy">קנייה</option><option value="sell">מכירה</option><option value="deposit">הפקדה</option>
-              <option value="withdrawal">משיכה</option><option value="fx">המרת מט״ח</option><option value="dividend">דיבידנד</option><option value="fee">עמלה</option>
-            </select></label>
-            <label>תאריך<input name="date" type="date" required /></label>
-            <div class="tx-trade" id="txTrade">
-              <label>סימול<input name="symbol" type="text" maxlength="20" placeholder="AAPL" /></label>
-              <label>שוק<select name="market"><option value="US">ארה״ב</option><option value="TASE">ת״א</option><option value="CRYPTO">קריפטו</option></select></label>
-              <label>כמות<input name="qty" type="number" min="0" step="any" inputmode="decimal" /></label>
-              <label>מחיר ליחידה<input name="price" type="number" min="0" step="any" inputmode="decimal" /></label>
-              <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
-              <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
-              <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /></label>
-            </div>
-            <div class="tx-cash" id="txCash" hidden>
-              <label class="cash-symbol">סימול (לדיבידנד או עמלה, אופציונלי)<input name="cashSymbol" type="text" maxlength="20" /></label>
-              <label>מטבע<select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option></select></label>
-              <label>סכום<input name="amount" type="number" min="0" step="any" inputmode="decimal" /></label>
-              <label>המרה: שער (₪ לדולר)<input name="rate" type="number" min="0" step="any" inputmode="decimal" /></label>
-            </div>
-            <label>הערה<input name="note" type="text" maxlength="200" /></label>
-          </form>
-          <p class="note" id="txErrors" role="alert"></p>
-          <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמור</button></div>
-        </section>
       </section>
       </main>
 
@@ -402,6 +374,34 @@
       </nav>
     </aside>
   </div>
+      <section class="float-panel card tx-panel" id="txPanel" role="dialog" aria-modal="true" aria-labelledby="txTitle" hidden>
+        <div class="float-head"><h2 id="txTitle">פעולה חדשה</h2><button type="button" class="icon-btn" id="txClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <form id="txForm" class="fields" autocomplete="off">
+          <label>סוג<select name="type" id="txType">
+            <option value="buy">קנייה</option><option value="sell">מכירה</option><option value="deposit">הפקדה</option>
+            <option value="withdrawal">משיכה</option><option value="fx">המרת מט״ח</option><option value="dividend">דיבידנד</option><option value="fee">עמלה</option>
+          </select></label>
+          <label>תאריך<input name="date" type="date" required /></label>
+          <div class="tx-trade" id="txTrade">
+            <label>סימול<input name="symbol" type="text" maxlength="20" placeholder="AAPL" /></label>
+            <label>שוק<select name="market"><option value="US">ארה״ב</option><option value="TASE">ת״א</option><option value="CRYPTO">קריפטו</option></select></label>
+            <label>כמות<input name="qty" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <label>מחיר ליחידה<input name="price" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /></label>
+          </div>
+          <div class="tx-cash" id="txCash" hidden>
+            <label class="cash-symbol">סימול (לדיבידנד או עמלה, אופציונלי)<input name="cashSymbol" type="text" maxlength="20" /></label>
+            <label>מטבע<select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option></select></label>
+            <label>סכום<input name="amount" type="number" min="0" step="any" inputmode="decimal" /></label>
+            <label>המרה: שער (₪ לדולר)<input name="rate" type="number" min="0" step="any" inputmode="decimal" /></label>
+          </div>
+          <label>הערה<input name="note" type="text" maxlength="200" /></label>
+        </form>
+        <p class="note" id="txErrors" role="alert"></p>
+        <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמירה בלוג</button></div>
+      </section>
       <section class="float-panel card alloc-panel" id="allocPanel" role="dialog" aria-modal="true" aria-labelledby="allocTitle" hidden>
         <div class="float-head"><div><h2 id="allocTitle">פילוח החיסכון החודשי</h2><p class="sub">יעדי חיסכון אישיים בסכומים חודשיים</p></div><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="alloc-summary"><span>סה״כ מוקצה</span><strong id="allocTotal"></strong><small class="note" id="allocNote" aria-live="polite"></small></div>

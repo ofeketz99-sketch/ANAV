@@ -68,3 +68,9 @@ test('a range set by hand only grows', () => {
   assert.equal(fitScale(mine, 49, 0, 1000, true), mine);
   assert.deepEqual([fitScale(mine, 72, 0, 1000, true).lo, fitScale(mine, 72, 0, 1000, true).hi], [10, 80]);
 });
+test('the account slider moves in steps that suit the sum, not in thousands', () => {
+  const s = { ...scaleOf('position', CALCS.position.fields.find(f => f[0] === 'account')), lo: 1000 }, near = v => fromPos(s, toPos(s, v));
+  assert.deepEqual([near(1234), near(3047), near(45678), near(123456)], [1230, 3050, 45700, 123000]);
+  assert.equal(nudge(s, 3000, 1, 100, 1e8), 3010);
+  assert.equal(nudge(s, 100000, 1, 100, 1e8), 101000);
+});

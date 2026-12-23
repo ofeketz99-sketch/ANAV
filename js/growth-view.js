@@ -4,6 +4,7 @@
 import { GrowthMath as G } from './growth-math.js';
 import { createSliderField } from './slider-field.js';
 import { icon } from './icons.js';
+import { ask } from './ask.js';
 import { signOf } from './money.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -25,8 +26,8 @@ const span = (i, p) => {
 
 // Key → name, unit, the slider's reach (typing goes up to the limits of growth-math.js).
 const FIELDS = {
-  start: ['תיק התחלתי', '$', { lo: 1000, hi: 1000000, step: 100, log: true }, 100, 1e9],
-  target: ['יעד', '$', { lo: 1000, hi: 10000000, step: 100, log: true }, 100, 1e10],
+  start: ['תיק התחלתי', '$', { lo: 1000, hi: 1000000, step: 1, log: true, sig: 3 }, 100, 1e9],
+  target: ['יעד', '$', { lo: 1000, hi: 10000000, step: 1, log: true, sig: 3 }, 100, 1e10],
   trades: ['מספר עסקאות', 'עסקאות', { lo: 1, hi: 500, step: 1 }, 1, 5000],
   gain: ['רווח בעסקה מנצחת', '%', { lo: 0.5, hi: 100, step: 0.1, log: true }, 0.1, 500],
   stop: ['מרחק לסטופ', '%', { lo: 0.5, hi: 50, step: 0.1, log: true }, 0.1, 100],
@@ -308,7 +309,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       }
       case 'share': copy(location.origin + location.pathname + '?' + G.encode(x), 'הקישור הועתק. מי שיפתח אותו יראה את אותם מספרים.'); break;
       case 'copy': copy(summary(), 'הסיכום הועתק.'); break;
-      case 'reset': if (confirm('להחזיר את כל הערכים כאן לברירת המחדל? התרחישים השמורים יישארו.')) { st.p = G.clean({}); save(); drawInputs(); drawResults(); } break;
+      case 'reset': ask('להחזיר את כל הערכים כאן לברירת המחדל? התרחישים השמורים יישארו.', { yes: 'איפוס' }).then(yes => { if (yes) { st.p = G.clean({}); save(); drawInputs(); drawResults(); } }); break;
       case 'fav-add': { const name = favName(x); st.favs = [{ name, p: G.clean(x) }, ...st.favs.filter(f => f.name !== name)].slice(0, 12); save(); drawSaved(); status('נשמר: ' + name); break; }
       case 'fav-load': st.p = G.clean(st.favs[i].p); save(); drawInputs(); drawResults(); status('נטען: ' + st.favs[i].name); break;
       case 'fav-del': { const [f] = st.favs.splice(i, 1); save(); drawSaved(); status('נמחק: ' + f.name); break; }

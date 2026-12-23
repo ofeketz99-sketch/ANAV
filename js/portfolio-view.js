@@ -1,6 +1,7 @@
 // The investments area, in the old site's six screens (ANAV-OLD 98-investments.js): log, holdings, performance, cash,
 // trade analysis and boards. The entry form is a dialog, opened from the log and cash screens, as in the old site.
 // All numbers come from the engine (portfolio-engine.js). This file only reads the form, shows results and saves.
+import { ask, tell } from './ask.js';
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
 import { MarketData } from './market-data.js';
@@ -132,6 +133,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const state = portfolio();
     const errors = E.validate(state, tx, marketOf(state));
     if (!showErrors(errors)) return;
+    const fromPlan = planned;
     const next = { ...raw(), transactions: [...(raw().transactions || []), tx] };
     const nextState = E.normalize(next);
     applyInstrument(nextState, tx);
@@ -142,10 +144,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('txForm').elements.date.value = E.todayIso();
     openTx(false);
     render();
+    if (fromPlan) onPlanned();
   }
 
-  function deleteTx(id) {
-    if (!confirm('למחוק את התנועה? אי אפשר לבטל את הפעולה הזו.')) return;
+  async function deleteTx(id) {
+    if (!await ask('למחוק את התנועה? אי אפשר לבטל את הפעולה הזו.', { yes: 'מחיקה', danger: true })) return;
     save({ ...raw(), transactions: (raw().transactions || []).filter(t => t.id !== id) });
     render();
   }
@@ -279,14 +282,17 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('ledgerBody').innerHTML = ledgerRows(raw().transactions || []) || '<tr><td colspan="4" class="note">עדיין אין פעולות.</td></tr>';
   }
 
-  let txOpener = null, planTarget = 0;
-  // A buy planned in the position calculator: the form opens filled, and is saved only by its own button.
+  let txOpener = null, planTarget = 0, planned = false;
+  // A buy planned in the position calculator: the form opens filled, over the calculator, and is saved
+  // only by its own button; only then does the log come up (onPlanned).
   function openBuy(plan) {
     $('txForm').reset();
     const f = $('txForm').elements;
     openTx('buy');
     for (const k of ['symbol', 'market', 'qty', 'price', 'stop', 'fee', 'fxRate', 'note']) f[k].value = plan[k] ?? '';
     planTarget = plan.target;
+    planned = true;
+    $('txTitle').textContent = 'רישום הכניסה בלוג';
     (plan.symbol ? f.qty : f.symbol).focus();
   }
   // What the position calculator reads from here.
@@ -305,8 +311,10 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
   function openTx(type) {
     planTarget = 0;
+    planned = false;
     if (type === false) { if (!$('txPanel').hidden) { $('txPanel').hidden = true; txOpener?.focus?.(); } return; }
     txOpener = document.activeElement;
+    $('txTitle').textContent = 'פעולה חדשה';
     $('txType').value = type || 'buy';
     $('txForm').elements.date.value = $('txForm').elements.date.value || E.todayIso();
     $('txErrors').textContent = '';
@@ -359,7 +367,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       renderImport();
       $('importPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
     } catch (err) {
-      alert('לא ניתן לייבא: ' + err.message);
+      tell('לא ניתן לייבא: ' + err.message);
     }
   }
   function renderImport() {
@@ -410,9 +418,10 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
 
   // The tab bar tells the app, which keeps the menu and the address in step (see app.js).
-  let onTab = v => setView(v);
+  let onTab = v => setView(v), onPlanned = () => {};
   function bind(opts = {}) {
     if (opts.onTab) onTab = opts.onTab;
+    if (opts.onPlanned) onPlanned = opts.onPlanned;
     $('txType').addEventListener('change', syncFormFields);
     $('txSave').addEventListener('click', saveTx);
     $('txForm').elements.date.value = E.todayIso();
@@ -436,6 +445,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       if (o) openTx(o.dataset.txOpen);
     });
     $('txClose').addEventListener('click', () => openTx(false));
+    window.addEventListener('hashchange', () => openTx(false));
     document.addEventListener('pointerdown', e => { if (!$('txPanel').hidden && !$('txPanel').contains(e.target) && !e.target.closest('[data-tx-open]')) openTx(false); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('txPanel').hidden) { e.preventDefault(); openTx(false); } });
   }

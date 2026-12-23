@@ -44,7 +44,7 @@ const VIEW_SUB = {
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
   performance: 'שווי החשבון לפי תאריך, והתשואה בלי הפקדות ומשיכות.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
-  boards: 'הגרפים שלך על העסקאות, האחזקות והשווי. לחיצה על גרף מציגה את הרשומות שמאחוריו.',
+  boards: '',
 };
 // A summary card, as in the old site: a label, the value, and a short line under it.
 const kpi = (label, value, note = '') => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong>${note ? `<small class="kpi-note">${note}</small>` : ''}</article>`;

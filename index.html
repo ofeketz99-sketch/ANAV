@@ -55,8 +55,8 @@
         <div class="port-stack" id="quizBody"></div>
       </section>
       <section id="trainingView" aria-labelledby="trainingTitle" hidden>
-        <div class="page-head"><p class="eyebrow">תוכן</p><h1 id="trainingTitle">בחינת פוזיציה</h1><p class="sub">גרף אמיתי של מניה שלא תדע את שמה ולא את התאריך. מחליטים אם להיכנס או לוותר, ורואים מה קרה אחר כך.</p></div>
-        <nav class="area-tabs" id="trainTabs" role="tablist" aria-label="בחינת פוזיציה">
+        <div class="page-head"><p class="eyebrow">תוכן</p><h1 id="trainingTitle">אימון מסחר</h1><p class="sub">גרף אמיתי של מניה שלא תדע את שמה ולא את התאריך. מחליטים אם להיכנס או לוותר, ורואים מה קרה אחר כך.</p></div>
+        <nav class="area-tabs" id="trainTabs" role="tablist" aria-label="אימון מסחר">
           <button type="button" role="tab" data-train="practice">אימון</button><button type="button" role="tab" data-train="test">בחינה</button><button type="button" role="tab" data-train="stats">סטטיסטיקה</button><button type="button" role="tab" data-train="log">יומן</button>
         </nav>
         <div class="port-stack" id="trainingBody"></div>
@@ -84,7 +84,7 @@
             <span id="positionActions" class="form-actions" hidden>
               <button type="button" id="positionFill" class="btn-ghost" title="שווי התיק ושער הדולר מאזור ההשקעות">גודל תיק מההשקעות</button>
               <button type="button" id="positionSave" class="btn-ghost"><i data-icon="bookmark"></i> שמירת הפוזיציה</button>
-              <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם בלוג רק אחרי שמירה">נכנסתי, לרשום בלוג</button>
+              <button type="button" id="positionLog" class="btn-primary" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה">נכנסתי, לרשום בלוג</button>
             </span>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
@@ -153,8 +153,8 @@
 
       <section id="budgetsView" aria-labelledby="budgetsTitle" hidden>
         <div class="page-head">
-          <p class="eyebrow">תקציב</p>
-          <h1 id="budgetsTitle">ניהול תקציב</h1>
+          <p class="eyebrow">הוצאות בפועל</p>
+          <h1 id="budgetsTitle">החודש</h1>
           <p class="sub">ייבוא דפי חיוב של כרטיס האשראי, וסיווג כל חיוב. הכול נשמר בדפדפן ולא נשלח לשום מקום.</p>
           <label class="period" id="budCardPick" hidden>כרטיס<select id="budCard"></select></label>
         </div>
@@ -186,14 +186,12 @@
         <div id="budMain" hidden>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
-            <button type="button" role="tab" data-tab="charts" aria-selected="false">גרפים</button>
             <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
-            <button type="button" role="tab" data-tab="fixed" aria-selected="false">קבועים ותשלומים</button>
-            <button type="button" role="tab" data-tab="months" aria-selected="false">חודשים</button>
-            <button type="button" role="tab" data-tab="cards" aria-selected="false">לפי כרטיס</button>
-            <button type="button" role="tab" data-tab="insights" aria-selected="false">מסקנות</button>
-            <button type="button" role="tab" data-tab="labels" aria-selected="false">סיווגים</button>
+            <button type="button" role="tab" data-tab="fixed" aria-selected="false">התחייבויות</button>
+            <button type="button" role="tab" data-tab="months" aria-selected="false">מגמות</button>
+            <button type="button" role="tab" data-tab="labels" aria-selected="false">כרטיסים וקטגוריות</button>
           </nav>
+          <div class="seg part-switch" id="budTrendParts" role="group" aria-label="מה להציג" hidden><button type="button" data-bud-part="months" aria-pressed="true">סיכום</button><button type="button" data-bud-part="charts" aria-pressed="false">הגרפים שלי</button></div>
 
           <div id="budMonthPanel">
             <div class="import-actions">
@@ -235,13 +233,10 @@
 
           <div id="budChartsPanel" class="port-stack" hidden></div>
 
-          <div id="budInsightsPanel" hidden>
-            <div id="budInsights"></div>
-          </div>
-
           <div id="budLabelsPanel" hidden>
             <div class="inv-chips" id="budLabPages" role="group" aria-label="סוג הסיווג"></div>
             <div class="port-stack" id="budLabMore"></div>
+            <section class="card table-wrap" id="budCardsCard" hidden><table class="table" id="budCardsTable"></table></section>
             <section class="card" id="budLabCats">
               <div class="import-actions"><label>תקרת הוצאות לחודש (₪) <input type="number" min="0" step="100" inputmode="numeric" class="target-in" id="budHigh" data-limit="high" /></label><label>הוצאה קטנה עד (₪) <input type="number" min="0" step="10" inputmode="numeric" class="target-in" id="budSmall" data-limit="small" /></label></div>
               <div class="import-actions">
@@ -258,14 +253,14 @@
             </section>
           </div>
 
-          <div id="budCardsPanel" hidden>
-            <section class="card table-wrap"><table class="table" id="budCardsTable"></table></section>
-          </div>
-
           <div id="budMonthsPanel" hidden>
+            <section class="card" id="budFindings"></section>
             <div class="board" id="budMonthsCharts"></div>
             <section class="card table-wrap" id="budMonthsCard"><table class="table" id="budMonthsTable"></table></section>
             <section class="card" id="budCmp"></section>
+            <section class="card table-wrap" id="budShops"></section>
+            <section class="card table-wrap" id="budSizes"></section>
+            <section class="card table-wrap" id="budDays"></section>
           </div>
 
           <div id="budFixedPanel" hidden>
@@ -297,19 +292,18 @@
       <section id="portfolioView" aria-labelledby="portfolioTitle" hidden>
         <div class="page-head">
           <p class="eyebrow">השקעות</p>
-          <h1 id="portfolioTitle">לוג השקעות</h1>
+          <h1 id="portfolioTitle">יומן פעולות</h1>
           <p class="sub" id="portfolioSub"></p>
           <label class="period" id="portPeriod" hidden>תקופה<select id="periodPick"></select></label>
           <button type="button" class="btn-ghost head-tool" id="portArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
         </div>
         <nav class="area-tabs" id="portTabs" role="tablist" aria-label="תצוגות ההשקעות">
-          <button type="button" role="tab" data-port-tab="log" aria-selected="true">לוג השקעות</button>
-          <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">פילוח תיק</button>
-          <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים</button>
-          <button type="button" role="tab" data-port-tab="cash" aria-selected="false">תנועות כספיות</button>
+          <button type="button" role="tab" data-port-tab="log" aria-selected="true">יומן פעולות</button>
+          <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">מה יש לי עכשיו</button>
+          <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים וגרפים</button>
           <button type="button" role="tab" data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
-          <button type="button" role="tab" data-port-tab="boards" aria-selected="false">לוחות וגרפים</button>
         </nav>
+        <div class="seg part-switch" id="perfParts" role="group" aria-label="מה להציג" hidden><button type="button" data-port-part="performance" aria-pressed="true">שווי ותשואה</button><button type="button" data-port-part="boards" aria-pressed="false">הגרפים שלי</button></div>
 
         <div class="port-panel" data-port-panel="log">
           <section class="kpis" id="logKpis" aria-label="סיכום העסקאות"></section>
@@ -317,12 +311,23 @@
             <div class="card-head">
               <div class="seg" role="group" aria-label="מה להציג">
                 <button type="button" data-log-mode="trades" aria-pressed="true">עסקאות</button>
-                <button type="button" data-log-mode="actions" aria-pressed="false">פעולות</button>
+                <button type="button" data-log-mode="actions" aria-pressed="false">קניות ומכירות</button>
+                <button type="button" data-log-mode="cash" aria-pressed="false">כסף</button>
               </div>
-              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
+              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
             <div class="table-wrap reveal" id="logTrades"><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
             <div class="table-wrap reveal" id="logActions" hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
+            <div class="reveal" id="logCash" hidden>
+            <div class="quick-add">
+              <button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button>
+              <button type="button" class="btn-ghost" data-tx-open="withdrawal">+ משיכה</button>
+              <button type="button" class="btn-ghost" data-tx-open="fx">+ המרת מט״ח</button>
+              <button type="button" class="btn-ghost" data-tx-open="dividend">+ דיבידנד</button>
+              <button type="button" class="btn-ghost" data-tx-open="fee">+ עמלה</button>
+            </div>
+              <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="cashBody"></tbody></table></div>
+            </div>
           </section>
         </div>
 
@@ -342,7 +347,7 @@
         </div>
 
         <div class="port-panel" data-port-panel="performance" hidden>
-          <div class="seg perf-source" role="group" aria-label="מאיפה השווי"><button type="button" data-perf-source="broker" aria-pressed="true">לפי הברוקר</button><button type="button" data-perf-source="computed" aria-pressed="false">מחושב מהלוג</button></div>
+          <div class="seg perf-source" role="group" aria-label="מאיפה השווי"><button type="button" data-perf-source="broker" aria-pressed="true">לפי הברוקר</button><button type="button" data-perf-source="computed" aria-pressed="false">מחושב מהיומן</button></div>
           <div class="port-stack" id="perfComputed" hidden></div>
           <section class="card" id="perfBroker">
             <h2>שווי החשבון לפי תאריך</h2>
@@ -356,22 +361,6 @@
             <p class="note live-line" id="perfSummary"></p>
             <div id="perfChart" hidden></div>
             <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>הפקדות נטו (<span data-shown-sign>₪</span>)</th><th>רווח (<span data-shown-sign>₪</span>)</th><th>תשואה יומית</th><th></th></tr></thead><tbody id="perfBody"></tbody></table></div>
-          </section>
-        </div>
-
-        <div class="port-panel" data-port-panel="cash" hidden>
-          <section class="kpis" id="cashKpis" aria-label="סיכום המזומן"></section>
-          <section class="card" id="cashCard">
-            <div class="card-head"><h2>תנועות כספיות</h2>
-              <div class="quick-add">
-                <button type="button" class="btn-ghost" data-tx-open="deposit">+ הפקדה</button>
-                <button type="button" class="btn-ghost" data-tx-open="withdrawal">+ משיכה</button>
-                <button type="button" class="btn-ghost" data-tx-open="fx">+ המרת מט״ח</button>
-                <button type="button" class="btn-ghost" data-tx-open="dividend">+ דיבידנד</button>
-                <button type="button" class="btn-ghost" data-tx-open="fee">+ עמלה</button>
-              </div>
-            </div>
-            <div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="cashBody"></tbody></table></div>
           </section>
         </div>
 
@@ -397,7 +386,7 @@
             <li><a class="tree-item" href="#savings" data-calc="savings"><i class="ico" data-icon="piggy-bank"></i>חיסכון</a></li>
             <li><a class="tree-item" href="#index" data-calc="index"><i class="ico" data-icon="trending-up"></i>השקעה ב־S&amp;P 500</a></li>
             <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico" data-icon="landmark"></i>הלוואה</a></li>
-            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תקציב חודשי</a></li>
+            <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תכנון תקציב</a></li>
             <li><a class="tree-item" href="#position" data-calc="position"><i class="ico" data-icon="arrow-up-down"></i>כניסה לפוזיציה</a></li>
             <li><a class="tree-item" href="#growth" data-calc="growth"><i class="ico" data-icon="trending-up"></i>צמיחת תיק</a></li>
           </ul>
@@ -405,32 +394,27 @@
         <details class="tree-group" open>
           <summary><span>השקעות</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul data-area="portfolio">
-            <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>לוג השקעות</a></li>
-            <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>פילוח תיק</a></li>
-            <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים</a></li>
-            <li><a class="tree-item" href="#portfolio/cash" data-view="portfolio" data-sub="cash"><i class="ico" data-icon="arrow-left-right"></i>תנועות כספיות</a></li>
+            <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>יומן פעולות</a></li>
+            <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>מה יש לי עכשיו</a></li>
+            <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים וגרפים</a></li>
             <li><a class="tree-item" href="#portfolio/analysis" data-view="portfolio" data-sub="analysis"><i class="ico" data-icon="arrow-up-down"></i>ניתוח עסקאות</a></li>
-            <li><a class="tree-item" href="#portfolio/boards" data-view="portfolio" data-sub="boards"><i class="ico" data-icon="sliders-horizontal"></i>לוחות וגרפים</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
-          <summary><span>ניהול תקציב</span><i data-icon="chevron-down" class="chev"></i></summary>
+          <summary><span>הוצאות בפועל</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul data-area="budgets">
             <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
-            <li><a class="tree-item" href="#budgets/charts" data-view="budgets" data-sub="charts"><i class="ico" data-icon="trending-up"></i>גרפים</a></li>
             <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
-            <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>קבועים ותשלומים</a></li>
-            <li><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="arrow-up-down"></i>חודשים</a></li>
-            <li><a class="tree-item" href="#budgets/cards" data-view="budgets" data-sub="cards"><i class="ico" data-icon="circle-dollar-sign"></i>לפי כרטיס</a></li>
-            <li><a class="tree-item" href="#budgets/insights" data-view="budgets" data-sub="insights"><i class="ico" data-icon="info"></i>מסקנות</a></li>
-            <li><a class="tree-item" href="#budgets/labels" data-view="budgets" data-sub="labels"><i class="ico" data-icon="sliders-horizontal"></i>סיווגים</a></li>
+            <li><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>התחייבויות</a></li>
+            <li><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="trending-up"></i>מגמות</a></li>
+            <li><a class="tree-item" href="#budgets/labels" data-view="budgets" data-sub="labels"><i class="ico" data-icon="sliders-horizontal"></i>כרטיסים וקטגוריות</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
           <summary><span>תוכן</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul>
             <li><a class="tree-item" href="#quiz" data-view="quiz"><i class="ico" data-icon="check"></i>הציון הפיננסי המנטלי</a></li>
-            <li><a class="tree-item" href="#training" data-view="training"><i class="ico" data-icon="candles"></i>בחינת פוזיציה</a></li>
+            <li><a class="tree-item" href="#training" data-view="training"><i class="ico" data-icon="candles"></i>אימון מסחר</a></li>
           </ul>
         </details>
       </nav>
@@ -463,7 +447,7 @@
           <label>הערה<input name="note" type="text" maxlength="200" /></label>
         </form>
         <p class="note" id="txErrors" role="alert"></p>
-        <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמירה בלוג</button></div>
+        <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמירה ביומן</button></div>
       </section>
       <section class="float-panel card alloc-panel" id="allocPanel" role="dialog" aria-modal="true" aria-labelledby="allocTitle" hidden>
         <div class="float-head"><div><h2 id="allocTitle">פילוח החיסכון החודשי</h2><p class="sub">יעדי חיסכון אישיים בסכומים חודשיים</p></div><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>

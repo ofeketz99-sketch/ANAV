@@ -609,8 +609,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #notesPanel .note { color: var(--ink-3); }
 
 /* ── The budget area: cards keep their distance, and the import button shares the row of the heading ── */
-#budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel, #budInsights { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-:is(#budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel, #budInsights) > * { margin: 0; min-width: 0; }
+#budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:is(#budMonthPanel, #budAllPanel, #budMonthsPanel, #budFixedPanel) > * { margin: 0; min-width: 0; }
 #budImportCard .import-actions:first-child { margin-top: 0; }
 @media screen and (min-width: 1051px) {
   #budgetsView { grid-template-columns: minmax(0, 1fr) auto; }
@@ -619,7 +619,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #budImportCard { grid-column: 2; align-self: end; max-width: 620px; }
   #budImportCard { padding: 0; border-color: transparent; background: none; box-shadow: none; }
 }
-@media screen and (min-width: 1500px) { #budInsights { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+@media screen and (min-width: 1100px) { #budMonthsPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } #budMonthsPanel > :not(#budSizes, #budDays), #budMonthsPanel[data-lone] > * { grid-column: 1 / -1; } }
 
 /* ── Position calculator ── */
 .pos-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
@@ -884,6 +884,8 @@ small .file-name { font-weight: 400; }
    Centred: what stands alone and is taken in at a glance (tab bars, summary cards, a message in place of data).
    To the start: what is read line by line or compared down a column (headings, tables, forms and their buttons). */
 .area-tabs { justify-content: center; }
+/* Beside the menu, which lists the same screens, the bar would say it twice. In a narrow window the menu is under the page, and the bar stays. */
+@media (min-width: 1051px) { #portTabs, #budTabs { display: none; } }
 .kpi { align-items: center; text-align: center; }
 .kpi-input { text-align: center; }
 .empty-card, .pos-empty { text-align: center; }
@@ -897,9 +899,11 @@ small .file-name { font-weight: 400; }
 .import-actions label { flex-direction: row; align-items: center; gap: 8px; }
 .import-actions input[type="checkbox"] { margin: 0; }
 #budAllSearch { flex: 0 1 260px; min-width: 0; }
-#budInsights ul:has(> .note:only-child) { padding: 0; list-style: none; text-align: center; }
-#budInsights li.note:only-child { color: var(--ink-3); font-size: 13px; }
+#budFindings ul:has(> .note:only-child) { padding: 0; list-style: none; text-align: center; }
+#budFindings li.note:only-child { color: var(--ink-3); font-size: 13px; }
 #budCmp:empty { display: none; }
+.part-switch { justify-self: start; margin-bottom: 14px; }
+#logCash .quick-add { margin-bottom: 10px; }
 /* An amount in a summary card stays whole; the line breaks between amounts only. */
 .amt { white-space: nowrap; }
 .sub + :is(.snap-add, .scenario-save) { margin-top: 12px; }

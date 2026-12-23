@@ -37,7 +37,7 @@ export function createHome(ctx) {
   }
   function investCard({ inv: i, key }) {
     const chips = `<span class="inv-chips" role="group" aria-label="תקופת התשואה">${Object.entries(H.PERIODS).map(([k, l]) => `<button type="button" class="inv-chip" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</span>`;
-    if (!i) return card('', 'תשואת ההשקעות', '#portfolio/log', '', none('עדיין אין פעולות או רישומי שווי.', '#portfolio/log', 'ללוג ההשקעות'));
+    if (!i) return card('', 'תשואת ההשקעות', '#portfolio/log', '', none('עדיין אין פעולות או רישומי שווי.', '#portfolio/log', 'ליומן הפעולות'));
     const idx = i.twr === null || !i.from || i.from === i.asOf ? null : H.benchmark(spy?.bars, portfolio.history.bars.USDILS?.bars, i.from, i.asOf);
     return card('', 'תשואת ההשקעות', '#portfolio/performance', chips, `<p class="home-big">${i.twr === null ? '–' : `<b class="${colour(i.twr)}">${pct(i.twr)}</b>`}${i.profit === null || i.twr === null ? '' : `<span class="${colour(i.profit)}">${i.profit < 0 ? 'הפסד' : 'רווח'} ${ils(Math.abs(i.profit))}</span>`}</p>`
       + facts([i.value !== null && `שווי <b>${ils(i.value)}</b>`, i.deposits !== null && `הופקד <b>${ils(i.deposits)}</b>`, idx && `<span title="שינוי במחיר SPY בין אותם תאריכים, בלי דיבידנד">S&amp;P 500 ${idx.cur === 'ILS' ? 'בשקלים' : 'בדולרים'} <b>${pct(idx.pct)}</b></span>`])

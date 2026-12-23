@@ -50,7 +50,7 @@ export function createAnalysis(ctx) {
   // ── ניתוח עסקאות ──
   function renderAnalysis() {
     const box = $('analysisBody'), r = ctx.compute();
-    if (!r.trades.length) { box.innerHTML = none(['אין עדיין עסקאות לניתוח', 'הניתוח נבנה מהעסקאות בלוג וממחירי העבר של כל נייר.']); return; }
+    if (!r.trades.length) { box.innerHTML = none(['אין עדיין עסקאות לניתוח', 'הניתוח נבנה מהעסקאות ביומן וממחירי העבר של כל נייר.']); return; }
     const per = ctx.period('analysis'), styles = stylesOf(r.trades).filter(s => r.trades.some(t => t.plan?.style === s)), kindOf = new Map(r.trades.map(t => [t.id, t.plan?.style || ''])), list = analyses(r.trades.filter(t => PeriodFilter.tradeIn(per, t) && (!style || (kindOf.get(t.id) || NO_STYLE) === style))), sum = TradeAnalysis.summarize(list);
     const want = Object.keys(history.needs()), have = want.filter(s => history.bars[s]?.bars?.length), bad = want.filter(s => history.bars[s]?.error && !history.bars[s].bars?.length), miss = history.missing().papers.length;
     const after = k => (sum.after[k] ? change(sum.after[k].pct) : DASH);
@@ -115,7 +115,7 @@ export function createAnalysis(ctx) {
         ${f('horizonDays', 'החזקה מתוכננת (ימים)', `<input name="horizonDays" type="number" min="1" step="1" inputmode="numeric" value="${val(p.horizonDays)}" />`)}${f('tags', 'תגיות, מופרדות בפסיק', `<input name="tags" type="text" maxlength="200" value="${val((p.tags || []).join(', '))}" placeholder="מומנטום, דוחות" />`)}
         ${f('reason', 'סיבת הכניסה', `<textarea name="reason" rows="2" maxlength="600">${val(p.reason)}</textarea>`)}${f('exitReason', 'סיבת היציאה', `<textarea name="exitReason" rows="2" maxlength="600">${val(p.exitReason)}</textarea>`)}</div>
         <p class="note" role="alert"></p><div class="form-actions"><button type="submit" class="btn-primary">שמירת התוכנית</button></div></form>
-      <p class="sheet-note">${H?.source ? `מחירי סגירה יומיים מ־${esc((MarketData.SOURCES[H.source] || { label: H.source }).label)}, נטענו ${esc(PositionQuote.when(H.fetchedAt, Date.now()))}.` : ''}${a.scale?.adjusted ? (a.scale.exact ? ` המחירים הותאמו לפיצול של המניה, פי ${a.scale.factor >= 1 ? one.format(a.scale.factor) : '1/' + Math.round(1 / a.scale.factor)}.` : ` המחיר בלוג רחוק ממחיר השוק באותו יום, ולכן מחירי הגרף הוכפלו ב־${a.scale.factor.toFixed(2)}. כדאי לבדוק את המחיר בלוג.`) : ''}</p>`;
+      <p class="sheet-note">${H?.source ? `מחירי סגירה יומיים מ־${esc((MarketData.SOURCES[H.source] || { label: H.source }).label)}, נטענו ${esc(PositionQuote.when(H.fetchedAt, Date.now()))}.` : ''}${a.scale?.adjusted ? (a.scale.exact ? ` המחירים הותאמו לפיצול של המניה, פי ${a.scale.factor >= 1 ? one.format(a.scale.factor) : '1/' + Math.round(1 / a.scale.factor)}.` : ` המחיר ביומן רחוק ממחיר השוק באותו יום, ולכן מחירי הגרף הוכפלו ב־${a.scale.factor.toFixed(2)}. כדאי לבדוק את המחיר ביומן.`) : ''}</p>`;
     if (typed) for (const [n, v] of typed) { const el = sheet.body.querySelector('form').elements[n]; if (el) { el.value = v; if (n === focus) el.focus(); } }
     sheet.body.scrollTop = scroll;
   }
@@ -152,7 +152,7 @@ export function createAnalysis(ctx) {
   /** Every paper of the log in one list, the held ones first: each field is saved as it is changed. */
   function openPapers() {
     const pf = ctx.portfolio(), held = new Set(ctx.compute().holdings.map(h => h.symbol)), list = [...new Set(pf.transactions.map(t => t.symbol).filter(Boolean))].sort((a, b) => held.has(b) - held.has(a) || (a < b ? -1 : 1));
-    const sheet = openSheet({ title: 'הגדרות ניירות', sub: 'שם, סקטור וסוג של כל נייר בלוג. כל שינוי נשמר מיד, ומשפיע רק על החלוקות והגרפים.', wide: true, html: list.length ? `${sectorList()}<div class="table-wrap"><table class="table papers"><thead><tr><th>סימול</th><th>שם</th><th>סקטור</th><th>סוג</th></tr></thead><tbody>${list.map(s => { const i = E.instrumentOf(pf, s); return `<tr data-of="${esc(s)}"><td><b dir="ltr">${esc(s)}</b>${held.has(s) ? '<small class="cell-note">מוחזק</small>' : ''}</td><td><input name="name" type="text" maxlength="80" value="${esc(i.name)}" aria-label="שם ${esc(s)}" /></td><td><input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="בחירה או כתיבה" aria-label="סקטור ${esc(s)}" /></td><td><select name="kind" aria-label="סוג ${esc(s)}">${kindOptions(i.kind)}</select></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="ch-none">אין עדיין ניירות בלוג.</p>' });
+    const sheet = openSheet({ title: 'הגדרות ניירות', sub: 'שם, סקטור וסוג של כל נייר ביומן. כל שינוי נשמר מיד, ומשפיע רק על החלוקות והגרפים.', wide: true, html: list.length ? `${sectorList()}<div class="table-wrap"><table class="table papers"><thead><tr><th>סימול</th><th>שם</th><th>סקטור</th><th>סוג</th></tr></thead><tbody>${list.map(s => { const i = E.instrumentOf(pf, s); return `<tr data-of="${esc(s)}"><td><b dir="ltr">${esc(s)}</b>${held.has(s) ? '<small class="cell-note">מוחזק</small>' : ''}</td><td><input name="name" type="text" maxlength="80" value="${esc(i.name)}" aria-label="שם ${esc(s)}" /></td><td><input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="בחירה או כתיבה" aria-label="סקטור ${esc(s)}" /></td><td><select name="kind" aria-label="סוג ${esc(s)}">${kindOptions(i.kind)}</select></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="ch-none">אין עדיין ניירות ביומן.</p>' });
     sheet.body.addEventListener('change', e => { const of = e.target.closest('[data-of]')?.dataset.of; if (of) patchPaper(of, { [e.target.name]: e.target.value.trim() }); });
   }
 
@@ -174,7 +174,7 @@ export function createAnalysis(ctx) {
   // ── ביצועים: computed from the log ──
   function renderComputed(box) {
     const r = history.daily(), per = ctx.period('performance'), miss = history.missing(), names = Object.entries(r.missing).sort((a, b) => b[1] - a[1]).map(([s]) => (s === 'USDILS' ? 'שער דולר' : s));
-    if (!ctx.portfolio().transactions.length) { box.innerHTML = none(['אין עדיין פעולות', 'השווי היומי מחושב מהפעולות בלוג וממחירי העבר.']); return; }
+    if (!ctx.portfolio().transactions.length) { box.innerHTML = none(['אין עדיין פעולות', 'השווי היומי מחושב מהפעולות ביומן וממחירי העבר.']); return; }
     const view = r.rows.filter(x => PeriodFilter.has(per, x.date)), whole = view.filter(x => x.value !== null), last = whole.at(-1), moved = view.filter(x => x.daily !== null).at(-1);
     let twr = null;
     for (const x of per.all ? view.slice(1) : view) if (x.daily !== null) twr = ((twr === null ? 1 : 1 + twr / 100) * (1 + x.daily / 100) - 1) * 100;

@@ -4,12 +4,11 @@ import { arrangeWindow, layoutOf, picture } from './home-layout.js';
 
 /** screen → [its box, its name, the cards: id of the element, name, what its sketch shows, 'half' for one that shares a row on a wide screen]. */
 export const SCREENS = {
-  'portfolio/log': ['logCard', 'לוג השקעות', [['logKpis', 'סיכום העסקאות', 'kpis'], ['logCard', 'עסקאות ופעולות', 'table']]],
-  'portfolio/holdings': ['holdCard', 'פילוח תיק', [['portKpis', 'סיכום התיק', 'kpis'], ['holdCard', 'אחזקות', 'table', 'half'], ['riskCard', 'סיכון פתוח', 'table', 'half']]],
-  'portfolio/cash': ['cashCard', 'תנועות כספיות', [['cashKpis', 'סיכום המזומן', 'kpis'], ['cashCard', 'תנועות', 'table']]],
+  'portfolio/log': ['logCard', 'יומן פעולות', [['logKpis', 'סיכום', 'kpis'], ['logCard', 'עסקאות, פעולות וכסף', 'table']]],
+  'portfolio/holdings': ['holdCard', 'מה יש לי עכשיו', [['portKpis', 'סיכום התיק', 'kpis'], ['holdCard', 'אחזקות', 'table', 'half'], ['riskCard', 'סיכון פתוח', 'table', 'half']]],
   'budgets/month': ['budMonthTable', 'החודש', [['budSummary', 'סיכום החודש', 'kpis'], ['budGoals', 'יעדים לחודש', 'bars'], ['budMonthCharts', 'גרפים', 'bars'], ['budMonthTable', 'החיובים', 'table']]],
-  'budgets/months': ['budMonthsCard', 'חודשים', [['budMonthsCharts', 'גרפים', 'bars'], ['budMonthsCard', 'טבלת החודשים', 'table'], ['budCmp', 'השוואה בין חודשים', 'table']]],
-  'budgets/fixed': ['budStandingCard', 'קבועים ותשלומים', [['budStandingCard', 'הוראות קבע ומינויים', 'table'], ['budRepeatsCard', 'חוזרים כל חודש', 'table'], ['budInstCard', 'תשלומים', 'table']]],
+  'budgets/months': ['budMonthsCard', 'מגמות', [['budFindings', 'מסקנות', 'list'], ['budMonthsCharts', 'גרף החודשים', 'bars'], ['budMonthsCard', 'קטגוריות לפי חודש', 'table'], ['budCmp', 'השוואה בין חודשים', 'table'], ['budShops', 'בתי העסק הגדולים', 'table'], ['budSizes', 'לפי גודל חיוב', 'table', 'half'], ['budDays', 'לפי יום בשבוע', 'table', 'half']]],
+  'budgets/fixed': ['budStandingCard', 'התחייבויות', [['budStandingCard', 'הוראות קבע ומינויים', 'table'], ['budRepeatsCard', 'חוזרים כל חודש', 'table'], ['budInstCard', 'תשלומים', 'table']]],
 };
 const idsOf = key => SCREENS[key][2].map(c => c[0]);
 

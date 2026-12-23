@@ -105,7 +105,7 @@ test('columns that are not understood are asked for, and the choice is enough to
 });
 test('a card statement brought here is sent to the budget', () => {
   const r = plan([{ name: 'c', sheets: [sheet([['תאריך עסקה', 'שם בית העסק', 'סכום עסקה', 'סכום חיוב'], ['05/03/2026', 'חנות', 10, 10]])] }]);
-  assert.match(r.sheets[0].notes[0], /ניהול התקציב/);
+  assert.match(r.sheets[0].notes[0], /הוצאות בפועל/);
   assert.equal(r.maps.length, 0);
 });
 test('kinds of rows and names', () => {

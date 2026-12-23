@@ -64,7 +64,7 @@ export function siteBackupText(store, now = new Date()) {
 export function parseBackup(text) {
   let parsed;
   try { parsed = JSON.parse(text); } catch (_) { throw new Error('הקובץ אינו JSON תקין'); }
-  if (parsed?.format === 'anav-budget-backup') throw new Error('זה גיבוי של התקציב בלבד. משחזרים אותו במסך ניהול התקציב');
+  if (parsed?.format === 'anav-budget-backup') throw new Error('זה גיבוי של התקציב בלבד. משחזרים אותו במסך "הוצאות בפועל"');
   const site = parsed?.format === SITE_FORMAT ? parsed : null;
   if (site) parsed = site.calculators || {};
   if (parsed?.kind !== BACKUP_KIND || !isValidData(parsed.data)) throw new Error('זה אינו קובץ גיבוי נתמך');

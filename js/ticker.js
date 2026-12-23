@@ -48,7 +48,7 @@ export function attachTicker(input, { data, pick, bad = () => {} }) {
   }
   function draw() {
     at = Math.min(at, Math.max(0, items.length - 1));
-    list.innerHTML = items.map((x, i) => `<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="${i === at}"><b dir="ltr">${esc(x.symbol)}</b><span>${esc(x.name || '')}</span><small>${esc([x.held ? 'בתיק' : x.known ? 'בלוג' : KIND_LABEL[x.kind], x.exchange || MARKET_LABEL[x.market]].filter(Boolean).join(' · '))}</small></li>`).join('')
+    list.innerHTML = items.map((x, i) => `<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="${i === at}"><b dir="ltr">${esc(x.symbol)}</b><span>${esc(x.name || '')}</span><small>${esc([x.held ? 'בתיק' : x.known ? 'ביומן' : KIND_LABEL[x.kind], x.exchange || MARKET_LABEL[x.market]].filter(Boolean).join(' · '))}</small></li>`).join('')
       + (state ? `<li class="ticker-state" role="presentation">${esc(state)}</li>` : '');
     show(items.length > 0 || !!state);
     if (items.length) input.setAttribute('aria-activedescendant', `${id}-${at}`);

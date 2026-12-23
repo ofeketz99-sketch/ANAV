@@ -179,7 +179,7 @@ export const HomeData=(()=>{
       if(calc.missingPrices.length)add(calc.missingPrices.length===1?'חסר מחיר לנייר אחד':'חסר מחיר ל־'+calc.missingPrices.length+' ניירות','לתיק',{area:'invest',view:'holdings'},false,'invest.holdings',calc.missingPrices.length,'ניירות בלי מחיר');
       const old=calc.holdings.filter(h=>h.price!==null&&MarketData.isStale(mk.quotes[h.symbol],MarketData.kindOf(h.symbol,h.market),now));
       if(old.length)add(old.length===1?'מחיר ישן לנייר אחד':'מחירים ישנים ל־'+old.length+' ניירות','לתיק',{area:'invest',view:'holdings'},false,'invest.holdings',old.length,'מחיר ישן');
-      if(calc.issues.length)add(calc.issues.length===1?'פעולה אחת בלוג דורשת בדיקה':calc.issues.length+' פעולות בלוג דורשות בדיקה','ללוג',{area:'invest',view:'log'},false,'invest.log',calc.issues.length,'פעולות לבדיקה בלוג');
+      if(calc.issues.length)add(calc.issues.length===1?'פעולה אחת ביומן דורשת בדיקה':calc.issues.length+' פעולות ביומן דורשות בדיקה','ליומן',{area:'invest',view:'log'},false,'invest.log',calc.issues.length,'פעולות לבדיקה ביומן');
     }
     const T=tabs.budget,I=tabs.invest,bBad=fileBad||!!stores?.budget,iBad=!!stores?.invest;
     // The area counts different items once: the waiting charges of "החודש" are among those of "כל החיובים".

@@ -72,7 +72,7 @@ export function createFiles({ getStore, apply, importCharges, importTrades }) {
       + (old.length ? fold('old', `כבר לא בשימוש ${count(old.length)}<small>הוחלפו בקובץ חדש יותר, או שהנתונים שלהם נמחקו</small>`, `<button type="button" class="btn-ghost" data-clear-old>${icon('trash-2')} ניקוי מהרשימה</button>${list(old.map(x => line(x, `<b>${esc(BudgetEngine.monthName(x.month))}</b> · ${cardName(x.card)}`, `${x.state === 'replaced' ? 'הוחלף' : 'לא בנתונים'} · ${fileName(x.name)} · יובא ${day(x.at)}`)))}`) : '');
   }
   function tradesPage(L) {
-    if (!L.trades.length && !L.tradesBefore) return empty('עוד לא יובאו קבצים ללוג ההשקעות.', importButton('trades', 'ייבוא להשקעות'));
+    if (!L.trades.length && !L.tradesBefore) return empty('עוד לא יובאו קבצים ליומן הפעולות.', importButton('trades', 'ייבוא להשקעות'));
     const got = x => [x.transactions && actions(x.transactions), x.snapshots && many(x.snapshots, 'שווי אחד', 'שווים'), x.prices && many(x.prices, 'מחיר אחד', 'מחירים')].filter(Boolean).join(' · ') || 'לא נוסף דבר חדש';
     const still = x => (x.left === null ? '' : x.state === 'gone' ? ' · כבר לא בנתונים' : x.left < x.ids.length + (x.snapIds || []).length ? ` · נשארו ${x.left.toLocaleString('he-IL')}` : '');
     return list([...L.trades.map(x => line(x, fileName(x.name), `${got(x)}${still(x)} · יובא ${day(x.at)}`)),
@@ -109,7 +109,7 @@ export function createFiles({ getStore, apply, importCharges, importTrades }) {
     const text = [`למחוק ${files > 1 ? files.toLocaleString('he-IL') + ' קבצים' : (lost ? 'את הקובץ' : 'את הקובץ מהרשימה')}?`,
       lost ? `יימחקו מהאתר גם ${lost}, עם כל מה שרשמת בהם (${[ch && 'סיווגים', ac && 'הערות וסטופים'].filter(Boolean).join(', ')}).` : 'הנתונים באתר לא ישתנו.',
       sales > 0 ? `${many(sales, 'מכירה אחת תישאר', 'מכירות יישארו')} בלי קנייה לפניהן.` : '',
-      loose ? 'הפעולות של קובץ שיובא בגרסה קודמת נשארות בלוג, ויופיעו כאן כ"קובץ לא ידוע".' : '', 'אפשר לבטל את המחיקה כל עוד החלון פתוח.'].filter(Boolean).join(' ');
+      loose ? 'הפעולות של קובץ שיובא בגרסה קודמת נשארות ביומן, ויופיעו כאן כ"קובץ לא ידוע".' : '', 'אפשר לבטל את המחיקה כל עוד החלון פתוח.'].filter(Boolean).join(' ');
     if (!await ask(text, { yes: 'מחיקה', danger: true }) || !win) return;
     back = { budget: store.budget, portfolio: store.portfolio, imports: store.imports };
     apply(next);

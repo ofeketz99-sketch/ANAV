@@ -61,6 +61,10 @@ export function sortCharges(rows, [key, dir], C, dims = []) {
 
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
 const FILE_SAYS = { ask: 'הדפדפן מבקש לאשר שוב גישה לתיקייה.', missing: 'התיקייה לא נמצאה. השינויים נשמרים בדפדפן ויירשמו בקובץ כשתחזור.', bad: 'הקובץ שבתיקייה לא נקרא, ולכן לא נכתב מעליו.', newer: 'הקובץ נשמר בגרסה חדשה יותר של האתר.', error: 'הכתיבה לקובץ נכשלה. השינויים נשמרים בדפדפן.' };
+export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
+/** Screens that became a part of another one: their addresses still open that part. */
+export const BUDGET_PART = { charts: 'months', insights: 'months', cards: 'labels' };
+const TITLE = { month: 'החודש', charges: 'כל החיובים', fixed: 'התחייבויות', months: 'מגמות', labels: 'כרטיסים וקטגוריות' };
 export function createBudgetView({ getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
@@ -159,7 +163,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   function renderCardPick(s) {
     const list = B.cardList(s);
     if (card && !list.some(c => c.card === card)) card = '';
-    $('budCardPick').hidden = list.length < 2 || !['month', 'charts', 'charges', 'fixed', 'months', 'insights'].includes(tab);
+    $('budCardPick').hidden = list.length < 2 || !['month', 'charts', 'charges', 'fixed', 'months'].includes(tab);
     $('budCard').innerHTML = '<option value="">כל הכרטיסים</option>' + list.map(c => `<option value="${esc(c.card)}"${c.card === card ? ' selected' : ''}>${esc(cardName(s, c.card))}</option>`).join('');
   }
   // ---------- charts: a board of the budget's own, and a few that stand at the top of other screens ----------
@@ -372,10 +376,12 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const S = keys.map(k => [k, B.summary(s.months[k].rows, s.settings)]);
     const sum = n => S.reduce((t, x) => t + (x[1].cat[n] || 0), 0);
     const names = [...new Set(S.flatMap(x => Object.keys(x[1].cat)))].sort((a, b) => sum(b) - sum(a));
+    const G = new Map(X.analyze(all, { card }, {}).groups.map(g => [g.id, g])), NONE = [NOCAT, 'ללא', X.NOCAT], groupOf = id => G.get(id) || (NONE.includes(id) ? G.get(X.NOCAT) : null);
+    const more = id => { const g = groupOf(id); return `<td class="num"><b>${ils(sum(id))}</b></td><td class="num">${g ? ils(g.avg) : '–'}</td><td class="num">${g && g.share !== null ? pctOf(g.share) : '–'}</td>`; };
     const name = id => (id === NOCAT || id === "ללא" || id === X.NOCAT ? NOCAT : (C.name(id) || id));
-    $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}</tr></thead>
-      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}</tr>`).join("")}
-      <tr><td><b>סה״כ</b></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}</tr></tbody>`;
+    $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}<th>סה״כ</th><th title="ממוצע של החודשים המלאים">ממוצע לחודש</th><th title="מתוך ההוצאה בחודשים המלאים">אחוז</th></tr></thead>
+      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}${more(n)}</tr>`).join("")}
+      <tr><td><b>סה״כ</b></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}<td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td></tr></tbody>`;
     if (keys.length < 2) { $("budCmp").innerHTML = ""; return; }
     if (!keys.includes(ui.cmpA)) ui.cmpA = keys.includes(month) ? month : keys[keys.length - 1];
     if (!keys.includes(ui.cmpB) || ui.cmpB === ui.cmpA) { const i = keys.indexOf(ui.cmpA); ui.cmpB = keys[i > 0 ? i - 1 : 1]; }
@@ -394,7 +400,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const cards = B.cardList(s);
     const by = B.byCard(s.months[cur].rows, s.settings);
     const label = c => s.cardNames?.[c.card] || (c.issuer ? c.issuer + " " : "") + c.card;
-    $("budCardsTable").innerHTML = `<thead><tr><th>כרטיס</th><th>שם לכרטיס</th><th>סה״כ החודש</th><th>חיובים</th><th>הוראות קבע</th><th>בחו״ל</th><th>תשלומים שנותרו</th><th>החיוב הגדול</th></tr></thead>
+    $("budCardsTable").innerHTML = `<thead><tr><th>כרטיס</th><th>שם לכרטיס</th><th>סה״כ ב${esc(B.monthName(cur))}</th><th>חיובים</th><th>הוראות קבע</th><th>בחו״ל</th><th>תשלומים שנותרו</th><th>החיוב הגדול</th></tr></thead>
       <tbody>${cards.map(c => { const x = by[c.card]; return `<tr>
         <td><b>${esc(label(c))}</b><br><small>${c.months} חודשים נקלטו</small></td>
         <td><input type="text" maxlength="24" value="${esc(s.cardNames?.[c.card] || "")}" data-card="${esc(c.card)}" aria-label="שם לכרטיס ${esc(c.card)}" /></td>
@@ -416,10 +422,12 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
 
   // ---------- labels: the categories and their sub-categories, as the user keeps them ----------
   function renderLabels(s) {
-    $('budLabPages').innerHTML = Object.entries(LABEL_PAGES).map(([k, l]) => `<button type="button" class="inv-chip" data-lab="${k}" aria-pressed="${labPage === k}">${l}</button>`).join('');
+    $('budLabPages').innerHTML = Object.entries({ cats: LABEL_PAGES.cats, cards: 'כרטיסים', ...LABEL_PAGES }).map(([k, l]) => `<button type="button" class="inv-chip" data-lab="${k}" aria-pressed="${labPage === k}">${l}</button>`).join('');
     $('budLabCats').hidden = labPage !== 'cats';
     labels ||= createLabels($('budLabMore'), { state, save: next => { save(next); render(); }, say });
-    labels.render(labPage);
+    $('budCardsCard').hidden = labPage !== 'cards';
+    labels.render(labPage === 'cards' ? 'cats' : labPage);
+    if (labPage === 'cards') renderCards(s);
     if (labPage !== 'cats') return;
     const C = B.catalog(s);
     const cats = C.list;
@@ -511,13 +519,10 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
   function renderInsights(s) {
     const a = X.analyze(s, { card }, {});
     const F = X.findings(a);
-    const body = a.groups.map(g => `<tr><td><b>${esc(g.name)}</b></td><td class="num">${ils(g.total)}</td><td class="num">${ils(g.avg)}</td><td class="num">${g.share === null ? "–" : pctOf(g.share)}</td><td class="num">${g.months}</td></tr>`).join("");
-    $("budInsights").innerHTML = `
-      <section class="card"><h2>מסקנות</h2><ul>${F.map(f => `<li>${sentence(f)}</li>`).join("") || `<li class="note">עוד אין מספיק חודשים מלאים למסקנות.</li>`}</ul></section>
-      <section class="card table-wrap"><h2>קטגוריות</h2><table class="table"><thead><tr><th>קטגוריה</th><th>סה״כ</th><th>ממוצע לחודש</th><th>אחוז</th><th>חודשים</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="note">אין נתונים.</td></tr>`}</tbody></table></section>
-      <section class="card table-wrap"><h2>בתי העסק הגדולים</h2><table class="table"><thead><tr><th>בית עסק</th><th>סה״כ</th><th>חיובים</th><th>חודשים</th><th>ממוצע</th></tr></thead><tbody>${a.shops.slice(0, 10).map(x => `<tr><td>${esc(x.name)}</td><td class="num">${ils(x.total)}</td><td class="num">${x.n}</td><td class="num">${x.months}</td><td class="num">${ils(x.avg)}</td></tr>`).join("") || `<tr><td colspan="5" class="note">אין נתונים.</td></tr>`}</tbody></table></section>
-      <section class="card table-wrap"><h2>לפי גודל חיוב</h2><table class="table"><thead><tr><th>גודל</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.sizes.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table></section>
-      <section class="card table-wrap"><h2>לפי יום בשבוע</h2><table class="table"><thead><tr><th>יום</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.weekdays.map((x, d) => `<tr><td>${DAYS[d]}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table></section>`;
+    $('budFindings').innerHTML = `<h2>מסקנות</h2><ul>${F.map(f => `<li>${sentence(f)}</li>`).join("") || `<li class="note">עוד אין מספיק חודשים מלאים למסקנות.</li>`}</ul>`;
+    $('budShops').innerHTML = `<h2>בתי העסק הגדולים</h2><table class="table"><thead><tr><th>בית עסק</th><th>סה״כ</th><th>חיובים</th><th>חודשים</th><th>ממוצע</th></tr></thead><tbody>${a.shops.slice(0, 10).map(x => `<tr><td>${esc(x.name)}</td><td class="num">${ils(x.total)}</td><td class="num">${x.n}</td><td class="num">${x.months}</td><td class="num">${ils(x.avg)}</td></tr>`).join("") || `<tr><td colspan="5" class="note">אין נתונים.</td></tr>`}</tbody></table>`;
+    $('budSizes').innerHTML = `<h2>לפי גודל חיוב</h2><table class="table"><thead><tr><th>גודל</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.sizes.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table>`;
+    $('budDays').innerHTML = `<h2>לפי יום בשבוע</h2><table class="table"><thead><tr><th>יום</th><th>חיובים</th><th>סה״כ</th></tr></thead><tbody>${a.weekdays.map((x, d) => `<tr><td>${DAYS[d]}</td><td class="num">${x.n}</td><td class="num">${ils(x.total)}</td></tr>`).join("")}</tbody></table>`;
   }
 
   // What the calculators read from here: the average of the last three whole months, all of it and by category (shekels).
@@ -534,27 +539,26 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     const s = state();
     // No month yet (or an undo took the last one away): the empty card, on every tab.
     const empty = !current(s);
+    $('budgetsTitle').textContent = TITLE[BUDGET_PART[tab] || tab];
     renderHave(s);
     $('budEmpty').hidden = !empty;
     $('budMain').hidden = empty;
     renderCardPick(s);
     if (empty) { $('budBody').innerHTML = ''; $('budSummary').innerHTML = ''; return; }
-    $('budTabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    $('budTabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === (BUDGET_PART[tab] || tab))));
+    $('budTrendParts').hidden = tab !== 'months' && tab !== 'charts';
+    $('budTrendParts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.budPart === tab)));
     $('budMonthPanel').hidden = tab !== 'month';
     $('budChartsPanel').hidden = tab !== 'charts';
     $('budAllPanel').hidden = tab !== 'charges';
     $('budFixedPanel').hidden = tab !== 'fixed';
     $('budMonthsPanel').hidden = tab !== 'months';
-    $('budCardsPanel').hidden = tab !== 'cards';
     $('budLabelsPanel').hidden = tab !== 'labels';
-    $('budInsightsPanel').hidden = tab !== 'insights';
     if (tab === 'month') renderMonth(s);
     else if (tab === 'charts') boards.render();
     else if (tab === 'charges') renderAll(s);
-    else if (tab === 'months') renderMonthsTab(s);
-    else if (tab === 'cards') renderCards(s);
+    else if (tab === 'months') { renderMonthsTab(s); renderInsights(s); }
     else if (tab === 'labels') renderLabels(s);
-    else if (tab === 'insights') renderInsights(s);
     else renderFixed(s);
     remember();
   }
@@ -742,7 +746,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
       save(next);
       render();
       say('גיבוי התקציב שוחזר.');
-    } catch (_) { tell('זה לא קובץ גיבוי תקין של ניהול התקציב.'); }
+    } catch (_) { tell('זה לא קובץ גיבוי תקין של ההוצאות.'); }
   }
   const clearHistory = () => { history.length = 0; onHistory(); };
   const file = typeof globalThis.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined' ? BudgetFile.create({
@@ -774,11 +778,15 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
 
   // The old site's screens of the budget area, in its order (98-area-shell.js). The tab bar tells the app, which keeps
   // the menu and the address in step.
-  const VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
   let onTab = v => setView(v);
-  function setView(v) { tab = VIEWS.includes(v) ? v : 'month'; render(); }
+  function setView(v) {
+    if (v === 'cards') labPage = 'cards';
+    tab = v === 'charts' ? v : BUDGET_PART[v] || (BUDGET_VIEWS.includes(v) ? v : 'month');
+    render();
+  }
   function bind(opts = {}) {
     if (opts.onTab) onTab = opts.onTab;
+    $('budTrendParts').addEventListener('click', e => { const b = e.target.closest('[data-bud-part]'); if (b) onTab(b.dataset.budPart); });
     $('budTabs').addEventListener('click', e => {
       const b = e.target.closest('[data-tab]');
       if (b) onTab(b.dataset.tab);
@@ -828,7 +836,7 @@ export function createBudgetView({ getStore, setStore, persist, getCurrency = ()
     });
     $('budAllSearch').addEventListener('input', e => { ui.q = e.target.value; ui.limit = 300; render(); });
     $('budAllBulk').addEventListener('change', onAllChange);
-    $('budCardsPanel').addEventListener('change', onCardName);
+    $('budCardsCard').addEventListener('change', onCardName);
     $('budLabelsPanel').addEventListener('change', onLabelsChange);
     $('budLabelsPanel').addEventListener('click', onLabelsClick);
     $('budNewCatBtn').addEventListener('click', onNewCat);

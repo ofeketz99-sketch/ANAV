@@ -35,12 +35,13 @@ const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? '–' :
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה', withdrawal: 'משיכה', fx: 'המרת מט״ח', dividend: 'דיבידנד', fee: 'עמלה' };
 export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
-const VIEW_TITLE = { log: 'לוג השקעות', holdings: 'פילוח תיק', performance: 'ביצועים', cash: 'תנועות כספיות', analysis: 'ניתוח עסקאות', boards: 'לוחות וגרפים' };
+/** Screens that became a part of another one: their addresses still open that part. */
+export const PORT_PART = { cash: 'log', boards: 'performance' };
+const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'מה יש לי עכשיו', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות', boards: 'ביצועים וגרפים' };
 const VIEW_SUB = {
   log: 'כל קנייה ומכירה הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.',
   holdings: 'מה מוחזק, בכמה נקנה, כמה שווה ואיזה חלק מהתיק.',
   performance: 'שווי החשבון לפי תאריך, והתשואה בלי הפקדות ומשיכות.',
-  cash: 'הפקדות, משיכות, המרות, דיבידנדים ועמלות.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
   boards: 'הגרפים שלך על העסקאות, האחזקות והשווי. לחיצה על גרף מציגה את הרשומות שמאחוריו.',
 };
@@ -104,6 +105,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   function historyCame() { clearTimeout(drawSoon); drawSoon = setTimeout(() => { onHistory(); if (!typing() && ['analysis', 'performance', 'boards'].includes(view) && !$('portfolioView').hidden) render(); analysis.redraw(); }, history.status.running ? 350 : 0); }
   function setView(next) {
     if (!PORT_VIEWS.includes(next)) next = 'log';
+    if (next === 'cash') { logMode = 'cash'; next = 'log'; }
     view = next;
     render();
     if (['analysis', 'performance', 'boards'].includes(view)) history.load();
@@ -337,7 +339,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const base = r.totalIls - sum;
     return r.holdings.length && base > 0 ? { ils: Math.round(sum), pct: (100 * sum) / base } : null;
   }
-  // פילוח תיק: value, cash in each currency, profit not yet realized, and the dollar rate typed in its card (old site).
+  // מה יש לי עכשיו: value, cash in each currency, profit not yet realized, and the dollar rate typed in its card (old site).
   function renderHoldingsKpis(r) {
     const unreal = { USD: 0, ILS: 0 };
     let known = true;
@@ -351,7 +353,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       kpi('רווח שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
       kpi('שער דולר (USDILS)', `<input class="kpi-input" id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" value="${rate}" placeholder="3.70" aria-label="שער דולר" />`, 'שקלים לדולר');
   }
-  // לוג השקעות: the old log's five cards.
+  // יומן פעולות: the old log's five cards.
   function renderLogKpis(r) {
     const s = r.summary, u = s.byCurrency.USD, i = s.byCurrency.ILS;
     $('logKpis').innerHTML =
@@ -361,16 +363,16 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       kpi('עמלות ששולמו', both({ USD: u.fees, ILS: i.fees }, false), `${s.trades} עסקאות · ${s.symbols} ניירות`) +
       kpi('ממוצע ימי החזקה', s.avgDaysClosed === null ? DASH : s.avgDaysClosed.toFixed(1), s.open ? s.open + ' עסקאות פתוחות לא נכללות' : 'עסקאות סגורות');
   }
-  // תנועות כספיות: cash in each currency, net deposits, opening capital when there is one.
-  function renderCash(r) {
+  // כסף, in the log: cash in each currency, net deposits, opening capital when there is one.
+  function renderCash(r, list) {
     const open = r.openingCapital || {};
-    $('cashKpis').innerHTML =
-      kpi('מזומן בשקלים', ils(r.cash.ILS), 'אחרי כל הפעולות') +
+    $('logKpis').innerHTML =
+      kpi('מזומן בשקלים', ils(r.cash.ILS), 'היום, אחרי כל הפעולות') +
       kpi('מזומן בדולרים', usd(r.cash.USD), r.cash.USD < 0 ? 'שלילי: נרשמו קניות בלי המרת מט״ח' : 'אחרי קניות, מכירות והמרות') +
-      kpi('הפקדות נטו', ils(r.netDeposits?.ILS ?? 0), 'הפקדות פחות משיכות') +
+      kpi('הפקדות נטו', ils(r.netDeposits?.ILS ?? 0), 'הפקדות פחות משיכות, מההתחלה') +
       (open.ILS || open.USD ? kpi('הון פתיחה', both(open), 'עלות אחזקות מלפני תחילת התיעוד') : '');
-    const moves = (raw().transactions || []).filter(t => ['deposit', 'withdrawal', 'fx', 'dividend', 'fee'].includes(t.type));
-    $('cashBody').innerHTML = ledgerRows(moves) || '<tr><td colspan="4" class="note">אין עדיין תנועות כספיות. רשום הפקדות ומשיכות כדי שהמזומן יחושב.</td></tr>';
+    const moves = list.filter(t => !isTrade(t));
+    $('cashBody').innerHTML = ledgerRows(moves) || `<tr><td colspan="4" class="note">${raw().transactions?.some(t => !isTrade(t)) ? 'אין תנועות כסף בתקופה הזאת.' : 'אין עדיין תנועות כסף. רושמים הפקדות ומשיכות כדי שהמזומן יחושב.'}</td></tr>`;
   }
 
   function renderHoldings(r) {
@@ -384,7 +386,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       <td class="num">${h.valueIls === null ? 'חסר מחיר' : total(h.valueIls)}</td>
       <td class="num">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
       <td class="num">${pct(h.weight)}</td></tr>`).join('');
-    $('holdingsBody').innerHTML = rows || '<tr><td colspan="8" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות בלוג.</td></tr>';
+    $('holdingsBody').innerHTML = rows || '<tr><td colspan="8" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות ביומן.</td></tr>';
   }
 
   function renderTrades(r) {
@@ -399,6 +401,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   const fmt4 = v => Number(Number(v).toFixed(4));
   // A security in Tel Aviv may be kept by its number, which says nothing without its name.
   const named = symbol => { const n = /^\d+$/.test(symbol) && raw().instruments?.[symbol]?.name; return n ? ' ' + esc(n) : ''; };
+  const isTrade = t => t.type === 'buy' || t.type === 'sell';
   function ledgerRows(list) {
     return list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map(t => {
       const detail = t.type === 'buy' || t.type === 'sell'
@@ -411,7 +414,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   // Dollar trades without the rate of their day: one press fills them (a shekel result needs it).
   function renderFill() { const n = analysis.noRate().length; $('fillRates').hidden = !n; $('fillRates').textContent = `מילוי שער דולר (${n})`; }
   function renderLedger(list) {
-    $('ledgerBody').innerHTML = ledgerRows(list) || '<tr><td colspan="4" class="note">עדיין אין פעולות.</td></tr>';
+    $('ledgerBody').innerHTML = ledgerRows(list.filter(isTrade)) || '<tr><td colspan="4" class="note">אין קניות ומכירות להצגה.</td></tr>';
   }
 
   let txOpener = null, planTarget = 0, planned = false, chosen = null;
@@ -449,7 +452,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     planTarget = plan.target;
     planned = true;
     chosen = null;
-    $('txTitle').textContent = 'רישום הכניסה בלוג';
+    $('txTitle').textContent = 'רישום הכניסה ביומן';
     offerPrices();
     (plan.symbol ? f.qty : f.symbol).focus();
   }
@@ -499,18 +502,22 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   function render() {
     const r = computeNow();
     document.querySelectorAll('[data-shown-sign]').forEach(el => { el.textContent = signOf(shownIn()); });
-    document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === view)));
+    document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === (PORT_PART[view] || view))));
+    $('perfParts').hidden = view !== 'performance' && view !== 'boards';
+    $('perfParts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.portPart === view)));
     document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
     $('portfolioTitle').textContent = VIEW_TITLE[view];
     $('portfolioSub').textContent = VIEW_SUB[view];
     renderPeriod();
     if (view === 'log') {
       const cut = PeriodFilter.slice(r, portfolio(), period('log'), E);
-      renderLogKpis(cut);
+      if (logMode === 'cash') renderCash(r, cut.transactions); else renderLogKpis(cut);
       renderFill();
       document.querySelectorAll('[data-log-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.logMode === logMode)));
       $('logTrades').hidden = logMode !== 'trades';
       $('logActions').hidden = logMode !== 'actions';
+      $('logCash').hidden = logMode !== 'cash';
+      $('fillRates').hidden ||= logMode === 'cash';
       renderTrades(cut);
       renderLedger(cut.transactions);
     } else if (view === 'holdings') {
@@ -519,7 +526,6 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       renderLive();
       renderRisk(r);
     } else if (view === 'performance') renderPerformance(r);
-    else if (view === 'cash') renderCash(r);
     else if (view === 'analysis') analysis.renderAnalysis();
     else if (view === 'boards') boards.render();
   }
@@ -527,7 +533,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
 
   // ── Import of files (the user's workbook, or a broker's list of movements): preview first, nothing is saved until the user confirms ──
   let pending = null;   // { files, result, maps, answers, forced } while a preview is open
-  const HOW = { typed: 'נבחר כאן', file: 'כתוב בקובץ', learned: 'מייבוא קודם', log: 'לפי הלוג שלך', name: 'לפי השם', number: 'מספר הנייר', none: 'צריך להשלים' };
+  const HOW = { typed: 'נבחר כאן', file: 'כתוב בקובץ', learned: 'מייבוא קודם', log: 'לפי היומן שלך', name: 'לפי השם', number: 'מספר הנייר', none: 'צריך להשלים' };
   const MANY = 200;     // rows of one group shown before "show all"
   let sheetWin = null;  // the window of the preview
   async function importFiles(list) {
@@ -563,7 +569,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const known = list.filter(s => s.symbol), part = (key, title, note, rows) => (rows.length ? fold('papers-' + key, `${title} ${count(rows.length)}`, `<p class="sub">${note}</p>${rows.map(paper).join('')}`) : '');
     if (!known.length) return '';
     return `<section class="imp-part"><h3>סימולים שזוהו</h3>${part('name', 'לפי השם, כדאי לעבור עליהם', 'הסימול נבחר לפי שם החברה.', known.filter(s => s.how === 'name'))}
-      ${part('number', 'ניירות בתל אביב, לפי מספר', 'מחיר חי יגיע רק אם ייכתב כאן הסימול.', known.filter(s => s.how === 'number'))}${part('sure', 'זוהו בוודאות', 'כתובים בקובץ, בלוג שלך או מייבוא קודם.', known.filter(s => !['name', 'number'].includes(s.how)))}</section>`;
+      ${part('number', 'ניירות בתל אביב, לפי מספר', 'מחיר חי יגיע רק אם ייכתב כאן הסימול.', known.filter(s => s.how === 'number'))}${part('sure', 'זוהו בוודאות', 'כתובים בקובץ, ביומן שלך או מייבוא קודם.', known.filter(s => !['name', 'number'].includes(s.how)))}</section>`;
   }
   const TONE = { need: 'warn', conflict: 'warn', error: 'loss', new: 'new' }, plainNumber = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 4 }), sumNumber = new Intl.NumberFormat('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const figure = (v, f, cur = '') => (typeof v === 'number' ? `<bdi dir="ltr">${v < 0 ? '−' : ''}${cur ? signOf(cur) : ''}${f.format(Math.abs(v))}</bdi>` : '');
@@ -658,6 +664,8 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('perfBody').addEventListener('click', e => { const b = e.target.closest('[data-snap-delete]'); if (b) deleteSnapshot(b.dataset.snapDelete); });
     for (const id of ['ledgerBody', 'cashBody']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
     $('portTabs').addEventListener('click', e => { const b = e.target.closest('[data-port-tab]'); if (b) onTab(b.dataset.portTab); });
+    $('perfParts').addEventListener('click', e => { const b = e.target.closest('[data-port-part]'); if (b) onTab(b.dataset.portPart); });
+    $('logAnalysis').addEventListener('click', () => onTab('analysis'));
     analysis.bind($('portfolioView'));
     $('periodPick').addEventListener('change', e => (e.target.value === 'dates' ? askDates() : setPeriod(e.target.value)));
     $('fillRates').addEventListener('click', async () => { const text = await analysis.fillRates(); if (text) tell(text); });
@@ -692,5 +700,5 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, setView, view: () => view };
+  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
 }

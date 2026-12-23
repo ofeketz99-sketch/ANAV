@@ -78,7 +78,7 @@ const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => play(c,
   [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
-const CONTAINERS = '#calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budCardsPanel, #budLabelsPanel, #budInsightsPanel, #budInsights';
+const CONTAINERS = '#calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
 const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr';
 const onScreen = r => r.bottom > 0 && r.top < innerHeight;
 const centre = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });

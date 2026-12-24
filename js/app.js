@@ -6,7 +6,7 @@ import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValu
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
-import { createSliderField, paintRange, withUnit } from './slider-field.js';
+import { createSliderField, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
 import { KINDS, MIXED, motionOff, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
 import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
@@ -17,7 +17,7 @@ import { initBackdrop } from './backdrop.js';
 import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
 import { createBudgetView, BUDGET_VIEWS, BUDGET_PART } from './budget-view.js';
-import { budgetFlowChart } from './budget-flow.js';
+import { budgetFlowChart, flowHeight, goalTone } from './budget-flow.js';
 import { timeMarks } from './time-axis.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
@@ -210,7 +210,7 @@ const FOLDED = {
   loan: { fields: ['extra'], icon: 'plus', say: v => `תשלום נוסף בחודש: ${v('extra', 'ללא')}` },
   index: { fields: ['fees', 'inflation'], icon: 'sliders-horizontal', say: v => `דמי ניהול ${v('fees')} · אינפלציה ${v('inflation')}` },
 };
-const accountPop = bindPop($('accountBox'), $('accountPop')), plannedPop = bindPop($('plannedBox'), $('planned')), yearlyPop = bindPop($('yearlyBox'), $('yearly'));
+const accountPop = bindPop($('accountBox'), $('accountPop')), plannedPop = bindPop($('plannedBox'), $('planned')), yearlyPop = bindPop($('yearlyBox'), $('yearly')), allocPop = bindPop($('allocOpen'), $('alloc'));
 function buildForm(key) {
   const c = CALCS[key], form = $('calcForm'), saving = GOAL_CALCS.includes(key);
   const fields = saving ? [...c.fields].sort((a, b) => (b[0] === 'goal') - (a[0] === 'goal')) : fieldsNow(key), isPos = key === 'position';
@@ -219,7 +219,7 @@ function buildForm(key) {
   form.classList.add('is-position');
   form.classList.toggle('has-words', !isPos);   // units that are words take a wider square
   $('accountSliders').classList.toggle('has-words', !isPos);
-  for (const p of [accountPop, plannedPop, yearlyPop]) p.close();
+  for (const p of [accountPop, plannedPop, yearlyPop, allocPop]) p.close();
   const rows = fields.map(f => {
     const [id, label, min, max] = f, unit = unitNow(key, f);
     const s = createSliderField(
@@ -350,11 +350,11 @@ const LOCK_PARTS = ['goalPlans', 'goalPinned', 'goalManuals', 'links', 'events',
 // One drag, or a quick run of arrow presses on one slider, is one step.
 let openStep = null;
 function endStep() { if (openStep) openStep.until = performance.now(); }
-function pushUndo(id = '', how = '') {
-  const now = performance.now(), tag = current + '.' + id;
+function pushUndo(id = '', how = '', key = current) {
+  const now = performance.now(), tag = key + '.' + id;
   const same = id && openStep?.tag === tag && now < openStep.until;
   if (!same) {
-    undoStack.push({ key: current, before: { ...values[current] }, locks: LOCK_PARTS.map(p => store[p]?.[current]) });
+    undoStack.push({ key, before: { ...values[key] }, locks: LOCK_PARTS.map(p => store[p]?.[key]), goals: store.allocation });
     if (undoStack.length > 50) undoStack.shift();
     updateUndo();
   }
@@ -366,6 +366,7 @@ function undo() {
   openStep = null;
   values[step.key] = step.before;
   step.locks?.forEach((v, i) => patchTab(LOCK_PARTS[i], step.key, v));
+  if (step.key === 'budget') { if (step.goals) store.allocation = step.goals; else delete store.allocation; }
   persist();
   if (step.key === current) render({ smooth: true });
   updateUndo();
@@ -416,6 +417,7 @@ function render({ smooth = false, soon = false } = {}) {
   renderRisks();
   renderPlanned();
   renderYearly();
+  renderAlloc();
   $('compareNote').innerHTML = '';
   let res = computeOf(current, s, eventsOf(current));
   if (!res) {
@@ -752,6 +754,88 @@ $('yearlyList').addEventListener('click', e => {
   if (b) setYearly(eventsOf('budget').filter((_, i) => i !== Number(b.dataset.yearlyDelete)));
 });
 
+// ── Savings split (פילוח החיסכון): goals with monthly amounts, as in ANAV-OLD 98-allocation-planner.js ──
+// Changing an amount, deleting a goal or clearing the list sets the budget's savings to the goals' total; adding a goal (at
+// zero) or renaming one does not. Changing the savings by hand never changes the goals. Each of these is one undo step.
+const ALLOC_LIMIT = CALCS.budget.fields.find(f => f[0] === 'savings')[3];
+const allocItems = () => ALLOC.normalize(store.allocation || null, ALLOC_LIMIT, values.budget.savings).items;
+const savingsLinked = () => !!linksOf(store, 'budget').savings;   // it follows another screen, so the goals do not set it
+let allocSliders = [], allocShape = '';
+function saveAlloc(items, { tag = '', how = '', sync = true } = {}) {
+  pushUndo(tag, how);
+  store.allocation = { version: 2, items };
+  if (sync && !savingsLinked()) values.budget = { ...values.budget, savings: ALLOC.total(items) };
+  if (how === 'drag' || how === 'key') renderSoon(); else render({ smooth: true });
+}
+function renderAlloc() {
+  if (current !== 'budget') return;
+  const items = allocItems(), sum = ALLOC.total(items), savings = values.budget.savings, rest = savings - sum, shape = signOf(curOf('budget')) + items.length;
+  $('allocSum').textContent = 'פילוח החיסכון: ' + (items.length ? (items.length === 1 ? 'יעד אחד' : items.length + ' יעדים') + ', ' + money(sum) : 'ללא');
+  $('allocOpen').classList.toggle('has-items', !!items.length);
+  if (shape !== allocShape || !items.length) buildAlloc(items);
+  allocShape = shape;
+  items.forEach((x, i) => {
+    const { slider, name } = allocSliders[i];
+    slider.set(x.amount);
+    if (document.activeElement !== name) name.value = x.name;
+  });
+  const whole = Math.max(savings, sum);
+  $('allocBar').innerHTML = items.map((x, i) => `<span style="width:${whole ? (100 * x.amount / whole).toFixed(3) : 0}%;background:${goalTone(i, items.length)}"></span>`).join('');
+  const even = Math.abs(rest) < 0.5;
+  $('allocNote').textContent = !items.length ? '' : even ? 'כל החיסכון מחולק ליעדים' : rest > 0 ? `${money(rest)} מהחיסכון עדיין בלי יעד` : `היעדים גדולים מהחיסכון ב־${money(-rest)}`;
+  $('allocSync').hidden = !items.length || even || savingsLinked();
+  $('allocSync').textContent = 'עדכון החיסכון ל־' + money(sum);
+  $('allocAdd').disabled = items.length >= ALLOC.MAX_GOALS;
+  $('allocReset').disabled = !items.length;
+  allocPop.place();
+}
+// A goal is a slider like the fields of the calculator, with a name that can be typed and the goal's own shade.
+function buildAlloc(items) {
+  const unit = signOf(curOf('budget'));
+  allocSliders = items.map((x, i) => {
+    const label = x.name || 'יעד ' + (i + 1);
+    const slider = createSliderField({ id: 'goal-' + x.id, label: escapeHtml(label), unit, min: 0, max: ALLOC_LIMIT, scale: { lo: 0, hi: ALLOC_LIMIT, step: 50 }, value: x.amount,
+      unitBtn: `<button type="button" class="unit-btn alloc-remove" data-alloc-remove="${x.id}" title="מחיקת היעד" aria-label="מחיקת היעד ${escapeHtml(label)}">${icon('x')}</button>` },
+    { change: (v, how) => setAllocAmount(x.id, v, how), settle: endStep });
+    const name = document.createElement('input');
+    Object.assign(name, { type: 'text', className: 'alloc-name', maxLength: 60, value: x.name, placeholder: 'יעד ' + (i + 1), autocomplete: 'off' });
+    name.setAttribute('aria-label', 'שם יעד ' + (i + 1));
+    name.addEventListener('input', () => {
+      slider.range.setAttribute('aria-label', name.value); slider.box.setAttribute('aria-label', name.value + ', הקלדת סכום');
+      saveAlloc(ALLOC.update(allocItems(), x.id, { name: name.value }, ALLOC_LIMIT), { tag: 'goal-name' + x.id, how: 'drag', sync: false });
+    });
+    name.addEventListener('blur', endStep);
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+    slider.range.setAttribute('aria-label', label);
+    slider.el.querySelector('.slider-name > label').replaceWith(name);
+    slider.el.style.setProperty('--goal', goalTone(i, items.length));
+    return { slider, name };
+  });
+  $('allocList').replaceChildren(...allocSliders.map(s => s.slider.el));
+}
+// An amount is held to what is free for that goal. Dragged, it is whole.
+function setAllocAmount(id, v, how) {
+  const items = ALLOC.update(allocItems(), id, { amount: how === 'type' ? v : Math.round(v) }, ALLOC_LIMIT);
+  allocSliders[id - 1].slider.set(items[id - 1].amount);
+  saveAlloc(items, { tag: 'goal' + id, how });
+}
+const allocKey = el => el.querySelector('.alloc-name')?.value || '';
+$('allocAdd').addEventListener('click', () => {
+  const r = ALLOC.add(allocItems());
+  if (r.error) return;
+  rearrange($('allocList'), () => saveAlloc(r.items, { sync: false }), allocKey);
+  const { name } = allocSliders.at(-1);
+  name.focus(); name.select();
+});
+$('allocSync').addEventListener('click', () => saveAlloc(allocItems()));
+$('allocReset').addEventListener('click', async () => {
+  if (await ask('למחוק את כל יעדי החיסכון? גם החיסכון בתקציב יתאפס. אפשר לבטל בכפתור הביטול.', { yes: 'מחיקה', danger: true })) saveAlloc([]);
+});
+$('allocList').addEventListener('click', e => {
+  const rm = e.target.closest('[data-alloc-remove]');
+  if (rm) rearrange($('allocList'), () => saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove))), allocKey);
+});
+
 // Reset: every free value glides to its default. Locked values and planned deposits stay, as in the old site.
 $('resetBtn').addEventListener('click', () => {
   const plan = planOf(store, current), pinned = pinnedOf(store, current), next = { ...values[current] };
@@ -957,8 +1041,9 @@ $('positionLog').addEventListener('click', () => {
 let lastFlow = null;
 function drawFlow(parts) {
   lastFlow = parts;
-  const box = $('chart');
-  morph(box, budgetFlowChart(parts, values.budget.income, money, { w: box.clientWidth || 620, h: box.clientHeight || 300, tone: leftTone(parts) }));
+  const box = $('chart'), goals = allocItems();
+  box.style.setProperty('--flow-h', (goals.length ? flowHeight(goals) : 260) + 'px');
+  morph(box, budgetFlowChart(parts, values.budget.income, money, { w: box.clientWidth || 620, h: box.clientHeight || 300, tone: leftTone(parts), goals }));
 }
 // What is left of the month: from 500 shekels it is green, below zero red, and between them as any other number.
 const ENOUGH = 500;
@@ -988,8 +1073,9 @@ window.addEventListener('resize', () => { if (!$('calcView').hidden) render(); }
 const nameOf = screen => ({ portfolio: 'תיק השקעות', budgets: 'הוצאות וחיובים' }[screen] || CALCS[screen].title.replace('מחשבון ', ''));
 // Everything the investments and the budget can give, read once for each drawing of the list.
 function dataSources() {
-  const out = [], account = portfolioView.summary().accountIls, b = budgetView.averages();
+  const out = [], account = portfolioView.summary().accountIls, b = budgetView.averages(), pay = budgetView.incomeGives();
   if (account !== null) out.push(['portfolio.total', 'שווי התיק', account]);
+  if (pay) out.push(['budgets.income', pay.avg.months === 1 ? 'הכנסה, חודש אחד' : `הכנסה, ממוצע ${pay.avg.months} חודשים`, pay.avg.total], ['budgets.income.last', 'הכנסה, ' + pay.last.name, pay.last.total]);
   if (b) {
     const over = b.months === 1 ? 'חודש אחד' : `ממוצע ${b.months} חודשים`;
     out.push(['budgets.total', `כל ההוצאות, ${over}`, b.total], ...b.cats.map(c => ['budgets.cat:' + c.id, `${c.name}, ${over}`, c.avg]));
@@ -1071,7 +1157,16 @@ const files = createFiles({
 });
 function openFiles(tab) { setPanel(menuPanel, menuBtn, false); for (const [p, b] of PANELS) setPanel(p, b, false); files.open(tab); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open-files]'); if (b) openFiles(b.dataset.openFiles); });
-const budgetView = createBudgetView({ onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
+// The income of the budget calculator, taken from the income screen: only after a press there, or in the calculator's own links.
+const INCOME = 'budgets.income', incomePlan = {
+  state() {
+    const cur = curOf('budget'), linked = linksOf(store, 'budget').income || '', from = linked.startsWith(INCOME) ? linked : INCOME, v = convert(readSource(from)[1], 'ILS', cur, rates()), f = CALCS.budget.fields.find(x => x[0] === 'income');
+    return { linked: linked.startsWith(INCOME), own: amountIn(values.budget.income, cur), value: v === null ? null : amountIn(v, cur), near: v !== null && (v < f[2] || v > f[3]) };
+  },
+  link() { pushUndo('', '', 'budget'); patchTab('links', 'budget', { ...linksOf(store, 'budget'), income: INCOME }); followLinks('budget'); persist(); },
+  unlink() { const { income, ...rest } = linksOf(store, 'budget'); pushUndo('', '', 'budget'); patchTab('links', 'budget', rest); persist(); },
+};
+const budgetView = createBudgetView({ incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
 portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
@@ -1292,7 +1387,7 @@ function showSymbol({ symbol, held }) {
   setTimeout(() => row.classList.remove('is-found'), 2200);
 }
 // The names the screens had before, so a search for them still finds the place.
-const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות מה יש לי עכשיו', '#portfolio/plan': 'סקטורים יעדים חלוקת התיק תקרה', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב הוצאות בפועל', '#budget': 'תקציב חודשי' };
+const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות מה יש לי עכשיו', '#portfolio/plan': 'סקטורים יעדים חלוקת התיק תקרה', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/income': 'משכורת משכורות שכר מקור הכנסה נטו', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב הוצאות בפועל', '#budget': 'תקציב חודשי' };
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
@@ -1378,121 +1473,3 @@ $('importFile').addEventListener('change', async e => {
   await portfolioView.importFiles(chosen);
 });
 
-// ── Savings split (פילוח החיסכון): goals with monthly amounts, as in ANAV-OLD 98-allocation-planner.js ──
-// Changing an amount, deleting a goal or clearing the list sets the budget's savings to the goals' total (one undo step);
-// adding a goal (at zero) or renaming one does not. Changing the savings by hand never changes the goals.
-const ALLOC_LIMIT = CALCS.budget.fields.find(f => f[0] === 'savings')[3];
-const ALLOC_COLORS = [1, 2, 3, 4, 5, 6, 7].map(i => `var(--c${i})`);
-const allocMoney = { format: v => new Intl.NumberFormat('he-IL', { style: 'currency', currency: curOf('budget'), maximumFractionDigits: 2 }).format(v) };
-const allocItems = () => ALLOC.normalize(store.allocation || null, ALLOC_LIMIT, values.budget.savings).items;
-let allocOpener = null;
-function saveAlloc(items, syncBudget) {
-  store.allocation = { version: 2, items };
-  const total = ALLOC.total(items);
-  if (syncBudget && Math.abs(values.budget.savings - total) >= 0.005) {
-    undoStack.push({ key: 'budget', before: { ...values.budget } });
-    if (undoStack.length > 50) undoStack.shift();
-    openStep = null;
-    updateUndo();
-    values.budget = { ...values.budget, savings: total };
-    persist();
-    if (current === 'budget') render({ smooth: true });
-  } else persist();
-}
-function renderAllocSummary(items) {
-  const sum = ALLOC.total(items);
-  $('allocTotal').textContent = allocMoney.format(sum);
-  $('allocNote').textContent = Math.abs(values.budget.savings - sum) < 0.005 ? 'תואם לתקציב' : 'חיסכון ראשי: ' + allocMoney.format(values.budget.savings) + ' · הוגדר עצמאית';
-  $('allocCount').textContent = items.length + ' יעדים';
-  $('allocBar').innerHTML = items.map((x, i) => (sum && x.amount
-    ? `<span title="${escapeHtml(x.name || 'יעד ' + (i + 1))}: ${allocMoney.format(x.amount)}" style="width:${(100 * x.amount / sum).toFixed(3)}%;background:${ALLOC_COLORS[i % ALLOC_COLORS.length]}"></span>` : '')).join('');
-}
-function renderAlloc() {
-  const items = allocItems();
-  renderAllocSummary(items);
-  $('allocList').innerHTML = items.map((x, i) => {
-    const max = ALLOC.remaining(items, x.id, ALLOC_LIMIT);
-    return `<div class="alloc-row" data-alloc-row="${x.id}">
-      <div class="alloc-row-head">
-        <i class="alloc-dot" style="background:${ALLOC_COLORS[i % ALLOC_COLORS.length]}"></i>
-        <input type="text" maxlength="60" value="${escapeHtml(x.name)}" data-alloc-name="${x.id}" aria-label="שם יעד ${i + 1}" />
-        <strong class="alloc-value">${allocMoney.format(x.amount)}</strong>
-        <button type="button" class="icon-btn" data-alloc-remove="${x.id}" title="מחק יעד" aria-label="מחק יעד ${i + 1}">×</button>
-      </div>
-      <div class="alloc-row-bottom">
-        <input type="range" min="0" max="${max}" step="any" value="${x.amount}" data-alloc-slider="${x.id}" aria-label="סכום חודשי עבור ${escapeHtml(x.name)}" />
-        <input type="number" min="0" max="${max}" step="50" value="${x.amount}" inputmode="decimal" data-alloc-amount="${x.id}" aria-label="סכום עבור ${escapeHtml(x.name)}" /><span>${signOf(curOf('budget'))}</span>
-      </div>
-    </div>`;
-  }).join('') || '<p class="note">לא הוגדרו יעדים. הוסף יעד והזן את סכום החיסכון החודשי שלו.</p>';
-  $('allocList').querySelectorAll('[type=range]').forEach(r => paintRange(r));
-  $('allocAdd').disabled = items.length >= ALLOC.MAX_GOALS;
-}
-// An amount typed or slid: held to what is free for that goal, saved, and the other goals' limits follow.
-function setAllocAmount(id, value) {
-  const items = ALLOC.update(allocItems(), id, { amount: value }, ALLOC_LIMIT);
-  saveAlloc(items, true);
-  const saved = items.find(x => x.id === id).amount;
-  const row = document.querySelector(`[data-alloc-row="${id}"]`);
-  if (row) {
-    row.querySelector('.alloc-value').textContent = allocMoney.format(saved);
-    row.querySelector('[data-alloc-amount]').value = String(saved);
-    const slider = row.querySelector('[data-alloc-slider]');
-    if (Math.abs(Number(slider.value) - saved) >= 1) slider.value = String(saved);   // within one shekel it stays with the pointer
-  }
-  for (const x of items) {
-    const max = String(ALLOC.remaining(items, x.id, ALLOC_LIMIT));
-    document.querySelectorAll(`[data-alloc-amount="${x.id}"], [data-alloc-slider="${x.id}"]`).forEach(el => { el.max = max; if (el.type === 'range') paintRange(el); });
-  }
-  renderAllocSummary(items);
-}
-const allocKey = el => el.dataset.allocRow || '';
-function openAlloc(open) {
-  if (open) {
-    allocOpener = document.activeElement;
-    $('allocPanel').hidden = false;
-    renderAlloc();
-    $('allocClose').focus();
-  } else if (!$('allocPanel').hidden) {
-    $('allocPanel').hidden = true;
-    allocOpener?.focus?.();
-  }
-}
-document.addEventListener('click', e => {
-  if (e.target.closest('#allocOpen')) return openAlloc(true);
-  if (e.target.closest('#allocClose')) return openAlloc(false);
-  if (e.target.closest('#allocAdd')) {
-    const r = ALLOC.add(allocItems());
-    if (r.error) return;
-    saveAlloc(r.items, false);
-    rearrange($('allocList'), renderAlloc, allocKey);
-    $('allocList').querySelector('.alloc-row:last-child [data-alloc-name]')?.focus();
-    return;
-  }
-  if (e.target.closest('#allocReset')) {
-    ask('למחוק את כל יעדי החיסכון ולאפס את החיסכון הראשי לאפס?', { yes: 'מחיקה', danger: true }).then(yes => {
-      if (!yes) return;
-      saveAlloc([], true);
-      rearrange($('allocList'), renderAlloc, allocKey);
-    });
-    return;
-  }
-  const rm = e.target.closest('[data-alloc-remove]');
-  if (rm) { saveAlloc(ALLOC.remove(allocItems(), Number(rm.dataset.allocRemove)), true); rearrange($('allocList'), renderAlloc, allocKey); }
-});
-document.addEventListener('input', e => {
-  const n = e.target.closest('[data-alloc-name]');
-  if (n) { const items = ALLOC.update(allocItems(), Number(n.dataset.allocName), { name: n.value }, ALLOC_LIMIT); saveAlloc(items, false); return renderAllocSummary(items); }
-  const sl = e.target.closest('[data-alloc-slider]');
-  if (sl) setAllocAmount(Number(sl.dataset.allocSlider), Math.round(Number(sl.value)));
-});
-document.addEventListener('change', e => {
-  const a = e.target.closest('[data-alloc-amount]');
-  if (a) setAllocAmount(Number(a.dataset.allocAmount), a.value);
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('allocPanel').hidden && !document.querySelector('dialog[open]')) { e.preventDefault(); e.stopImmediatePropagation(); openAlloc(false); }
-}, { capture: true });
-document.addEventListener('pointerdown', e => {
-  if (!$('allocPanel').hidden && !$('allocPanel').contains(e.target) && !e.target.closest('#allocOpen')) openAlloc(false);
-});

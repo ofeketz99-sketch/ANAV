@@ -10,12 +10,6 @@ const THUMB = 16; // of a plain range input
 const EDGE = 14;  // the room the curved edge needs inside the box
 const plain = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 export const withUnit = (v, unit) => ('₪$€£'.includes(unit) ? unit + plain(v) : unit === '%' ? plain(v) + '%' : `${plain(v)} ${unit}`);
-// Fills any range input up to its thumb.
-export function paintRange(el, value = Number(el.value)) {
-  const min = Number(el.min), max = Number(el.max), f = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
-  el.style.setProperty('--fill', `calc(${(f * 100).toFixed(3)}% + ${((0.5 - f) * THUMB).toFixed(2)}px)`);
-  return f;
-}
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/></svg>';
 
 /**
@@ -286,7 +280,7 @@ export function createSliderField(spec, on) {
   // Touch: a vertical swipe scrolls the page, a sideways one moves the edge from where it is, a tap brings it there, two taps go back to the default.
   let touch = null, lastTap = 0;
   track.addEventListener('touchstart', e => {
-    if (range.disabled || e.touches.length !== 1 || e.target.closest('.slider-value, .slider-tools, .unit-btn')) return;
+    if (range.disabled || e.touches.length !== 1 || e.target.closest('.slider-value, .slider-tools, .unit-btn, .slider-name > input')) return;
     touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, mode: '' };
     hold(() => { touch = null; });
     e.preventDefault();

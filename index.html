@@ -130,7 +130,14 @@
             <ul class="planned-list" id="yearlyList"></ul>
             <p class="sub" id="yearlyTotal"></p>
           </div>
-          <button type="button" class="acct" id="allocOpen" aria-haspopup="dialog" aria-controls="allocPanel" hidden><i data-icon="piggy-bank"></i><span>פילוח החיסכון החודשי</span><i data-icon="chevron-left" class="chev"></i></button>
+          <button type="button" class="acct" id="allocOpen" aria-haspopup="dialog" aria-controls="alloc" aria-expanded="false" hidden><i data-icon="piggy-bank"></i><span id="allocSum"></span><i data-icon="chevron-down" class="chev"></i></button>
+          <div class="acct-pop" id="alloc" popover="manual" role="dialog" aria-labelledby="allocTitle">
+            <div class="pop-head"><h3 id="allocTitle">פילוח החיסכון החודשי</h3><button type="button" class="icon-btn sq" id="allocReset" title="מחיקת כל היעדים" aria-label="מחיקת כל היעדים"><i data-icon="eraser"></i></button></div>
+            <p class="sub">שינוי של יעד מעדכן את החיסכון בתקציב.</p>
+            <div class="alloc-bar" id="allocBar" aria-hidden="true"></div>
+            <div class="sliders" id="allocList"></div>
+            <div class="alloc-foot"><button type="button" class="btn-ghost" id="allocAdd"><i data-icon="plus"></i> יעד חדש</button><span class="sub" id="allocNote" role="status"></span><button type="button" class="btn-ghost" id="allocSync" hidden></button></div>
+          </div>
           <div class="form-actions">
             <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
           </div>
@@ -213,6 +220,7 @@
         <div id="budMain" hidden>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
             <button type="button" role="tab" data-tab="month" aria-selected="true">החודש</button>
+            <button type="button" role="tab" data-tab="income" aria-selected="false">הכנסות</button>
             <button type="button" role="tab" data-tab="charges" aria-selected="false">כל החיובים</button>
             <button type="button" role="tab" data-desk data-tab="fixed" aria-selected="false">התחייבויות</button>
             <button type="button" role="tab" data-desk data-tab="months" aria-selected="false">מגמות</button>
@@ -234,6 +242,23 @@
                 <thead><tr><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="card">כרטיס</th><th data-key="amt">סכום</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="need">צורך</th><th data-key="type">שוטף או חד״פ</th></tr></thead>
                 <tbody id="budBody"></tbody>
               </table>
+            </div>
+          </div>
+
+          <div id="budIncomePanel" class="port-stack" hidden>
+            <p class="card sub" id="incNewer" hidden>ההכנסות נשמרו בגרסה חדשה יותר של האתר. הן נשארו כמו שהן, ואי אפשר להציג אותן כאן.</p>
+            <div id="incBody">
+              <section class="kpis" id="incSummary" aria-label="סיכום ההכנסות"></section>
+              <section class="card" id="incEntry" aria-labelledby="incMonth">
+                <div class="card-head"><div class="inc-month"><button type="button" class="icon-btn sq" id="incPrev" title="החודש הקודם" aria-label="החודש הקודם"><i class="flip" data-icon="chevron-left"></i></button><h2 id="incMonth" aria-live="polite"></h2><button type="button" class="icon-btn sq" id="incNext" title="החודש הבא" aria-label="החודש הבא"><i data-icon="chevron-left"></i></button></div><button type="button" class="icon-btn sq" id="incClear" title="ניקוי הסכומים של החודש" aria-label="ניקוי הסכומים של החודש"><i data-icon="eraser"></i></button></div>
+                <p class="sub">סכומי נטו, בחודש שבו הכסף נכנס.</p>
+                <div id="incRows"></div>
+                <div class="alloc-bar" id="incBar" hidden></div>
+                <div class="alloc-foot"><button type="button" class="btn-ghost" id="incAdd"><i data-icon="plus"></i> מקור הכנסה</button><button type="button" class="btn-ghost" id="incCopy" title="ממלא את מה שריק לפי החודש הקודם שהוזן" hidden></button><button type="button" class="btn-ghost" id="incMore" hidden></button></div>
+                <p class="note" id="incNote" role="alert"></p>
+                <div class="inc-plan" id="incPlan" hidden><span class="sub" id="incPlanSay"></span><button type="button" class="btn-ghost" id="incLink"></button></div>
+              </section>
+              <section class="card" id="incHistory" aria-labelledby="incHistoryTitle"><h2 id="incHistoryTitle">חודש אחר חודש</h2><div class="table-wrap" data-fill><table class="table" id="incTable"></table></div></section>
             </div>
           </div>
 
@@ -431,6 +456,7 @@
           <summary><span>הוצאות וחיובים</span><i data-icon="chevron-down" class="chev"></i></summary>
           <ul data-area="budgets">
             <li><a class="tree-item" href="#budgets/month" data-view="budgets" data-sub="month"><i class="ico" data-icon="wallet"></i>החודש</a></li>
+            <li><a class="tree-item" href="#budgets/income" data-view="budgets" data-sub="income"><i class="ico" data-icon="banknote"></i>הכנסות</a></li>
             <li><a class="tree-item" href="#budgets/charges" data-view="budgets" data-sub="charges"><i class="ico" data-icon="file-spreadsheet"></i>כל החיובים</a></li>
             <li data-desk><a class="tree-item" href="#budgets/fixed" data-view="budgets" data-sub="fixed"><i class="ico" data-icon="history"></i>התחייבויות</a></li>
             <li data-desk><a class="tree-item" href="#budgets/months" data-view="budgets" data-sub="months"><i class="ico" data-icon="trending-up"></i>מגמות</a></li>
@@ -479,16 +505,6 @@
         <p class="note" id="txErrors" role="alert"></p>
         <div class="import-actions"><button type="button" id="txSave" class="btn-primary">שמירה ביומן</button></div>
       </section>
-      <section class="float-panel card alloc-panel" id="allocPanel" role="dialog" aria-modal="true" aria-labelledby="allocTitle" hidden>
-        <div class="float-head"><div><h2 id="allocTitle">פילוח החיסכון החודשי</h2><p class="sub">יעדי חיסכון אישיים בסכומים חודשיים</p></div><button type="button" class="icon-btn" id="allocClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
-        <div class="alloc-summary"><span>סה״כ מוקצה</span><strong id="allocTotal"></strong><small class="note" id="allocNote" aria-live="polite"></small></div>
-        <div class="alloc-bar" id="allocBar" role="img" aria-label="פילוח יעדי חיסכון"></div>
-        <div class="alloc-list-head"><strong>יעדי החיסכון</strong><small class="note" id="allocCount"></small></div>
-        <div id="allocList"></div>
-        <div class="import-actions"><button type="button" class="btn-ghost" id="allocAdd">+ הוסף יעד</button><button type="button" class="btn-ghost" id="allocReset">נקה פילוח</button></div>
-        <p class="note">שינוי סכום באחד היעדים מעדכן את החיסכון הראשי בתקציב. שינוי ידני של החיסכון הראשי לא משנה את היעדים.</p>
-      </section>
-
       <section class="float-panel card notes" id="notesPanel" aria-label="פנקס" hidden>
         <div class="float-head"><h2>פנקס</h2><button type="button" class="icon-btn" id="notesClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
           <div class="notes-mode" role="group" aria-label="אופן שמירת הפנקס">

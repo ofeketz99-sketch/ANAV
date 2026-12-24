@@ -15,6 +15,8 @@ import { budgetXlsx } from './budget-export.js';
 import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
 import { bindMenu } from './more-menu.js';
+import * as N from './income.js';
+import { createIncomeView } from './income-view.js';
 import { createBoards } from './boards-view.js';
 import { ChartData } from './chart-data.js';
 import { drawResult } from './charts.js';
@@ -61,29 +63,32 @@ export function sortCharges(rows, [key, dir], C, dims = []) {
 
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
 const FILE_SAYS = { ask: 'הדפדפן מבקש לאשר שוב גישה לתיקייה.', missing: 'התיקייה לא נמצאה. השינויים נשמרים בדפדפן ויירשמו בקובץ כשתחזור.', bad: 'הקובץ שבתיקייה לא נקרא, ולכן לא נכתב מעליו.', newer: 'הקובץ נשמר בגרסה חדשה יותר של האתר.', error: 'הכתיבה לקובץ נכשלה. השינויים נשמרים בדפדפן.' };
-export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels'];
+export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels', 'income'];
 /** Screens that became a part of another one: their addresses still open that part. */
 export const BUDGET_PART = { charts: 'months', insights: 'months', cards: 'labels' };
-const TITLE = { month: 'החודש', charges: 'כל החיובים', fixed: 'התחייבויות', months: 'מגמות', labels: 'כרטיסים וקטגוריות' };
-export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {} }) {
+const TITLE = { month: 'החודש', income: 'הכנסות', charges: 'כל החיובים', fixed: 'התחייבויות', months: 'מגמות', labels: 'כרטיסים וקטגוריות' };
+export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {}, incomePlan = { state: () => ({ value: null }) } }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
   const history = [];
+  const step = () => { const { budget = null, incomes = null } = getStore(); history.push({ budget, incomes }); if (history.length > 40) history.shift(); };
   const save = next => {
-    history.push(getStore().budget || null);
-    if (history.length > 40) history.shift();
+    step();
     setStore({ ...getStore(), budget: next });
     persist();
     onHistory();
     file?.save();
   };
+  // The incomes are a part of their own beside the budget (income.js), with the same undo.
+  const incomes = () => N.normalize(getStore().incomes);
+  const saveIncomes = next => { step(); setStore({ ...getStore(), incomes: next }); persist(); onHistory(); };
   function undo() {
     if (!history.length) return;
-    const prev = history.pop(), had = state().months;
-    setStore({ ...getStore(), budget: prev });
+    const prev = history.pop(), had = state().months, { incomes: gone, ...rest } = getStore(), other = prev.budget !== (rest.budget || null);
+    setStore({ ...rest, budget: prev.budget, ...(prev.incomes ? { incomes: prev.incomes } : {}) });
     persist();
     onHistory();
-    file?.save();
+    if (other) file?.save();
     // A month that comes back is the one shown.
     month = Object.keys(state().months).find(k => !had[k]) || month;
     say('');
@@ -237,13 +242,32 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budMonth').innerHTML = all.map(k => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(B.monthName(k))}</option>`).join('');
     $('budMonth').disabled = !all.length;
   }
-  function renderSummary(s, rows) {
+  function renderSummary(s, rows, cur) {
     const t = B.summary(rows, s.settings);
     const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="amt">${esc(k)} ${ils(v)}</span>`).join(' · ');
     const kpi = (label, value) => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
     $('budSummary').innerHTML =
-      kpi('סך החודש', ils(t.total)) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
+      kpi('סך החודש', ils(t.total)) + incomeCard(cur, kpi) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
   }
+  // What was charged in each month on every card, and whether that is all of it. Read once for each drawing.
+  let spentBy = null;
+  function spent(k) {
+    if (!spentBy) {
+      const s = state(), cov = B.coverage(s, today()), now = today().slice(0, 7);
+      spentBy = new Map(months(s).map(m => [m, { cents: B.summary(s.months[m].rows, s.settings).total, whole: m < now && cov.cards.every(c => !['missing', 'partial'].includes(c.cells[m]?.state)) }]));
+    }
+    return spentBy.get(k) || null;
+  }
+  // The income of the month beside its charges: what is left, or a way to write it. Always of every card.
+  function incomeCard(cur, kpi) {
+    const d = incomes(), total = N.monthOf(d, cur).total, s = spent(cur), left = N.leftOf(total, s?.cents);
+    if (d.newer) return '';
+    if (total === null) return kpi('הכנסה בחודש', '<button type="button" class="link-btn inc-missing" data-income>חסר · הזנה</button>');
+    return kpi(`נשאר${s && !s.whole ? ' בינתיים' : ''} מהכנסה של ${ils(total)}${card ? ', כל הכרטיסים' : ''}`, `<button type="button" class="link-btn${left < 0 ? ' is-loss' : ''}" data-income title="למסך ההכנסות">${ils(left)}</button>`);
+  }
+  const income = createIncomeView({
+    get: () => getStore().incomes, set: saveIncomes, spent, first: () => months(state())[0], money: c => ils(c), monthName: B.monthName, today: () => today(), plan: incomePlan, refresh: () => render(),
+  });
   function renderRows(s, rows) {
     const C = B.catalog(s);
     $('budBody').innerHTML = rows.map(r => `
@@ -264,7 +288,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     month = cur;
     const rows = seen(s).months[cur]?.rows || [];
     quickButton('budQuick', rows);
-    renderSummary(s, rows);
+    renderSummary(s, rows, cur);
     renderGoals(s, cur);
     // One chart of this month alone, and one of it beside the two before it.
     strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown }).charges, pace: chartData({ last: cur }).charges }, 240);
@@ -293,7 +317,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   function exportExcel() {
     if (!months(state()).length) { tell('עוד אין חיובים לייצא.'); return; }
-    download(budgetXlsx(state()), `anav-budget-${today()}.xlsx`);
+    download(budgetXlsx(state(), incomes()), `anav-budget-${today()}.xlsx`);
   }
 
   // ---------- all charges ----------
@@ -383,7 +407,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const name = id => (id === NOCAT || id === "ללא" || id === X.NOCAT ? NOCAT : (C.name(id) || id));
     $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}<th>סה״כ</th><th title="ממוצע של החודשים המלאים">ממוצע לחודש</th><th title="מתוך ההוצאה בחודשים המלאים">אחוז</th></tr></thead>
       <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}${more(n)}</tr>`).join("")}
-      <tr><td><b>סה״כ</b></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}<td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td></tr></tbody>`;
+      <tr><td><b>סה״כ</b></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}<td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td></tr>${incomeRows(keys)}</tbody>`;
     if (keys.length < 2) { $("budCmp").innerHTML = ""; return; }
     if (!keys.includes(ui.cmpA)) ui.cmpA = keys.includes(month) ? month : keys[keys.length - 1];
     if (!keys.includes(ui.cmpB) || ui.cmpB === ui.cmpA) { const i = keys.indexOf(ui.cmpA); ui.cmpB = keys[i > 0 ? i - 1 : 1]; }
@@ -394,6 +418,14 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
       <table class="table"><thead><tr><th>קטגוריה</th><th>${esc(B.monthName(ui.cmpA))}</th><th>${esc(B.monthName(ui.cmpB))}</th><th>הפרש</th></tr></thead><tbody>
       ${c.rows.map(r => `<tr><td><b>${esc(name(r.id))}</b></td><td class="num">${r.a ? ils(r.a) : "–"}</td><td class="num">${r.b ? ils(r.b) : "–"}</td><td class="num">${chg(r.diff, r.pct)}</td></tr>`).join("")}
       <tr><td><b>סה״כ</b></td><td class="num">${ils(c.total.a)}</td><td class="num">${ils(c.total.b)}</td><td class="num">${chg(c.total.diff, c.total.pct)}</td></tr></tbody></table>`;
+  }
+
+  // Under the total: what came in and what was left. Only when every card is counted, as the income has no card.
+  function incomeRows(keys) {
+    const d = incomes(), total = keys.map(k => N.monthOf(d, k).total), left = keys.map((k, i) => N.leftOf(total[i], spent(k)?.cents));
+    if (card || total.every(v => v === null)) return '';
+    const line = (name, list, note) => { const known = list.filter(v => v !== null), sum = known.reduce((a, b) => a + b, 0); return `<tr title="${note}"><td><b>${name}</b></td>${list.map(v => `<td class="num${v < 0 ? ' is-loss' : ''}">${v === null ? '<span class="inc-missing">חסר</span>' : ils(v)}</td>`).join('')}<td class="num"><b>${ils(sum)}</b></td><td class="num">${ils(sum / known.length)}</td><td></td></tr>`; };
+    return line('הכנסה', total, 'הסכום והממוצע הם של החודשים שהוזנו') + line('נשאר אחרי החיובים', left, 'רק חודשים שהוזנה בהם הכנסה');
   }
 
   // ---------- cards: what each card took in the month, and the name the user gave it ----------
@@ -549,9 +581,10 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   function draw() {
     shown = getCurrency();
-    const s = state();
+    spentBy = null;
+    const s = state(), noMonths = !current(s);
     // No month yet (or an undo took the last one away): the empty card, on every tab.
-    const empty = !current(s);
+    const empty = noMonths && tab !== 'income';
     $('budgetsTitle').textContent = TITLE[BUDGET_PART[tab] || tab];
     renderHave(s);
     $('budEmpty').hidden = !empty;
@@ -567,11 +600,13 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budFixedPanel').hidden = tab !== 'fixed';
     $('budMonthsPanel').hidden = tab !== 'months';
     $('budLabelsPanel').hidden = tab !== 'labels';
+    $('budIncomePanel').hidden = tab !== 'income';
     if (tab === 'month') renderMonth(s);
     else if (tab === 'charts') boards.render();
     else if (tab === 'charges') renderAll(s);
     else if (tab === 'months') { renderMonthsTab(s); renderInsights(s); }
     else if (tab === 'labels') renderLabels(s);
+    else if (tab === 'income') income.render();
     else renderFixed(s);
     remember();
   }
@@ -822,6 +857,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budCard').addEventListener('change', e => { card = e.target.value; ui.sel.clear(); render(); });
     $('budLabPages').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (b) { labPage = b.dataset.lab; say(''); render(); } });
     $('budMonthPanel').addEventListener('click', onSort);
+    $('budSummary').addEventListener('click', e => { if (e.target.closest('[data-income]')) { income.open(current(state())); onTab('income'); } });
     $('budQuick').addEventListener('click', () => { const s = state(); startQuick(seen(s).months[current(s)].rows); });
     $('budAllQuick').addEventListener('click', () => startQuick(allRows(state()).sort(newest)));
     $('budMonthDelete').addEventListener('click', deleteMonth);
@@ -869,5 +905,10 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
 
   // From the quick search: the charges, filtered by this text.
   function find(text) { ui.q = text; ui.limit = 300; $('budAllSearch').value = text; onTab('charges'); }
-  return { arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
+  // What the income can give the budget calculator, in shekels.
+  function incomeGives() {
+    const d = incomes(), now = today().slice(0, 7), avg = N.average(d, now), last = N.latest(d, now);
+    return avg ? { avg: { months: avg.months, total: avg.cents / 100 }, last: { name: B.monthName(last.month), total: last.cents / 100 } } : null;
+  }
+  return { incomeGives, arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
 }

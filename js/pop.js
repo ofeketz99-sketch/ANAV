@@ -29,7 +29,7 @@ export function bindPop(button, pop, { wide = 0, opening } = {}) {
   }
   button.addEventListener('click', () => (isOpen() ? close() : open()));
   // The lists that open from inside it (a slider's range, a unit) are windows of their own, on the page's body.
-  document.addEventListener('pointerdown', e => { if (isOpen() && !pop.contains(e.target) && !button.contains(e.target) && !e.target.closest('.range-pop')) close(); }, true);
+  document.addEventListener('pointerdown', e => { if (isOpen() && !pop.contains(e.target) && !button.contains(e.target) && !e.target.closest('.range-pop, .ask')) close(); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) close(true); });
   addEventListener('resize', place);
   addEventListener('hashchange', () => close());

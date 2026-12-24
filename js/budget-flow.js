@@ -31,7 +31,7 @@ export function splitOf(goals, whole, most = Infinity, { tone, words = wordsOf(S
 
 // From this width a split part has a second stage of its own. In less than that it fans out in the one column there is.
 const WIDE = 560, HEAD = 20, LINE = 34;
-const rowsOf = wide => (wide ? { ROW: 22, AIR: 8, GAP: 22 } : { ROW: 19, AIR: 0, GAP: 14 });
+const rowsOf = wide => (wide ? { ROW: 22, AIR: 8, GAP: 24 } : { ROW: 19, AIR: 0, GAP: 14 });
 const least = (n, wide) => { const { ROW, AIR } = rowsOf(wide); return !n ? LINE : wide ? Math.max(LINE, n * ROW + (n - 1) * AIR) : HEAD + n * ROW; };
 
 // The height the chart asks for, so that each row of each split has a line of its own (up to ten in a part).
@@ -48,8 +48,9 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
   const cut = (p, most) => splitOf(splits[p.name] || [], p.v, most, { tone: p.fill, words: wordsOf(p.name) });
   for (const p of parts) p.goals = cut(p);
   if (left > 0) parts.push({ name: 'יתרה פנויה', v: left, fill: tone === 'gain' ? 'var(--gain-fill)' : 'var(--ink-3)' });
-  const T = 8, narrow = w < 520, wide = w >= WIDE, room = h - 2 * T, { ROW, AIR, GAP } = rowsOf(wide);
-  const gap = Math.min(GAP, h * 0.035), gaps = gap * (parts.length - 1), line1 = Math.min(LINE, (room - gaps) / Math.max(1, parts.length));
+  // In two stages the words of a part stand over its bar, so there is room for them over the first one and between any two.
+  const narrow = w < 520, wide = w >= WIDE, open = wide && parts.some(p => p.goals), T = open ? 24 : 8, room = h - 2 * T, { ROW, AIR, GAP } = rowsOf(wide);
+  const gap = open ? GAP : Math.min(GAP, h * 0.035), gaps = gap * (parts.length - 1), line1 = Math.min(LINE, (room - gaps) / Math.max(1, parts.length));
   // Every part keeps the height of its words, however thin it is, and so does every row of a split.
   const rowOf = (g, k) => Math.max(ROW, g.v * k);
   const tallOf = (p, k) => (p.goals ? Math.max(line1, p.goals.reduce((sum, g) => sum + rowOf(g, k), wide ? AIR * (p.goals.length - 1) : HEAD)) : Math.max(line1, p.v * k));
@@ -75,19 +76,23 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
     const most = Math.max(3, Math.floor((x - 8 - sum.replace(/[\u2066\u2069]/g, '').length * 7.4) / 6.6)), short = name.length > most ? name.slice(0, most - 1).trimEnd() + '…' : name;
     return `<text direction="rtl" x="${n(x)}" y="${n(y)}" class="flow-line${cls}">\u2068${esc(short)}\u2069 <tspan class="flow-sum">${sum}</tspan></text>`;
   };
-  // A ribbon of t pixels from (xr, a) to a bar at (xl, b).
-  const ribbon = (xr, a, xl, b, t, fill) => {
-    const mid = (xr + xl + bar) / 2;
-    return `<path d="M${n(xr)} ${n(a)}C${n(mid)} ${n(a)} ${n(mid)} ${n(b)} ${n(xl + bar)} ${n(b)}V${n(b + t)}C${n(mid)} ${n(b + t)} ${n(mid)} ${n(a + t)} ${n(xr)} ${n(a + t)}Z" fill="${fill}"/><rect x="${n(xl)}" y="${n(b)}" width="${bar}" height="${n(t)}" rx="${n(Math.min(3, t / 2))}" fill="${fill}"/>`;
+  // Beside the bar the ribbons of the first stage run level for as long as the longest words, which so never touch one.
+  const brief = w < 760, headOf = p => `${p.name} ${money(p.v)}${brief ? '' : ` · ${Math.round(100 * p.v / Math.max(1, income))}%`}`;
+  const flat = two ? Math.min((x1 - x0) * 0.66, Math.max(...parts.filter(p => p.goals).map(p => headOf(p).length * 7.2)) + 4) : 0;
+  // A ribbon of t pixels from (xr, a) to a bar at (xl, b), level for its last `level` pixels.
+  const ribbon = (xr, a, xl, b, t, fill, level = 0) => {
+    const xe = xl + Math.max(bar, level), mid = (xr + xe) / 2;
+    return `<path d="M${n(xr)} ${n(a)}C${n(mid)} ${n(a)} ${n(mid)} ${n(b)} ${n(xe)} ${n(b)}${xe > xl + bar ? `H${n(xl + bar)}V${n(b + t)}H${n(xe)}` : `V${n(b + t)}`}C${n(mid)} ${n(b + t)} ${n(mid)} ${n(a + t)} ${n(xr)} ${n(a + t)}Z" fill="${fill}"/><rect x="${n(xl)}" y="${n(b)}" width="${bar}" height="${n(t)}" rx="${n(Math.min(3, t / 2))}" fill="${fill}"/>`;
   };
   const thick = v => Math.max(1.5, v * k);
   let from = top, to = T + Math.max(0, room - parts.reduce((sum, p) => sum + tallOf(p, k), gaps)) / 2;
   const bands = parts.map(p => {
     const place = tallOf(p, k), t = thick(p.v), b = to + (place - t) / 2, sum = iso(money(p.v)), said = `${sum} · ${share(p.v)}`;
     let html;
-    if (!p.goals) html = `<g class="flow-part">${ribbon(x1, from, x0, b, t, p.fill)}${label(x0 - 12, to + place / 2, p.name, said)}</g>`;
+    if (!p.goals) html = `<g class="flow-part">${ribbon(x1, from, x0, b, t, p.fill, flat)}${label(x0 - 12, to + place / 2, p.name, said)}</g>`;
     else {
-      // Two stages: the part is one ribbon with its words on it, and opens from its bar. One: its rows leave the income themselves.
+      // Two stages: the part is one ribbon, and opens from its bar. One: its rows leave the income themselves.
+      // Its words stand over its bar, and never on a ribbon.
       const rows = p.goals.reduce((sum, g) => sum + rowOf(g, k), AIR * (p.goals.length - 1));
       let a = two ? b : from, y = two ? to + (place - rows) / 2 : to + HEAD;
       const inner = p.goals.map(g => {
@@ -97,7 +102,7 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
         return out;
       }).join('');
       html = two
-        ? `<g class="flow-part">${ribbon(x1, from, x0, b, t, p.fill)}<text direction="rtl" text-anchor="end" x="${n(x0 + bar + 10)}" y="${n(to + place / 2 + 4.5)}" class="flow-line is-head">${esc(p.name)} <tspan class="flow-sum">${w < 700 ? sum : said}</tspan></text></g>${inner}`
+        ? `<g class="flow-part">${ribbon(x1, from, x0, b, t, p.fill, flat)}<text direction="rtl" text-anchor="end" x="${n(x0)}" y="${n(b - 7)}" class="flow-line is-head">${esc(p.name)} <tspan class="flow-sum">${brief ? sum : said}</tspan></text></g>${inner}`
         : line(x0 - 12, to + 13, p.name, narrow ? sum : said, ' is-head') + inner;
     }
     from += p.v * k; to += place + gap;

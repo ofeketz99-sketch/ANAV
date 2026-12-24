@@ -13,13 +13,25 @@
   <meta name="apple-mobile-web-app-title" content="A.NAV" />
   <script>/* before the first paint: no white flash in the dark look (js/look.js) */
     try { const t = localStorage.getItem('anav.theme'); if (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'; } catch (_) { /* no storage */ }</script>
-  <link rel="stylesheet" href="styles/tokens.css" />
-  <link rel="stylesheet" href="styles/app.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>/* The symbol, until the site is ready (js/app.js takes it away). Written here, with its colours, because it is drawn before any other file. */
+    #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #F9FBFF; transition: opacity .25s ease; animation: splash-gone .3s 12s forwards; }
+    [data-theme="dark"] #splash { background: #0b101b; }
+    #splash img { width: 96px; height: 96px; border-radius: 22px; animation: splash-in .3s ease both, splash-breathe 1.8s .3s ease-in-out infinite; }
+    #splash.is-done { opacity: 0; pointer-events: none; }
+    @keyframes splash-in { from { opacity: 0; } }
+    @keyframes splash-breathe { 50% { transform: scale(1.05); } }
+    @keyframes splash-gone { to { opacity: 0; visibility: hidden; } }
+    @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="splash" aria-hidden="true"><img src="icons/icon-192.png?v=2" width="96" height="96" alt="" /></div>
+  <!-- After the symbol and not in the head: a stylesheet holds back the drawing of what follows it. -->
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/app.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <div class="bg-art" aria-hidden="true">
     <svg class="art art-sphere" viewBox="0 0 200 200"><defs>
       <radialGradient id="gSphere" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" style="stop-color:var(--a200)"/><stop offset=".7" style="stop-color:var(--a500)"/><stop offset="1" style="stop-color:var(--a950)"/></radialGradient>

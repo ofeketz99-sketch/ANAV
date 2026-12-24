@@ -4,6 +4,27 @@ import { timeMarks, periodEnds, calm, curve } from '../js/time-axis.js';
 import { balanceChart, niceScale } from '../js/balance-chart.js';
 import { budgetFlowChart, flowHeight, splitOf } from '../js/budget-flow.js';
 
+test('the words of a part that is split never lie on a ribbon', () => {
+  const g = (...v) => v.map((amount, i) => ({ name: 'פריט ' + i, amount })), money = v => '₪' + v.toLocaleString('en');
+  const names = ['דיור', 'חשבונות', 'מחיה ותחבורה', 'בזבוזים', 'הוצאות שנתיות', 'חיסכון'];
+  const cases = [[[3050, 1200, 1300, 800, 317, 1150], [null, g(600, 200, 400), g(300, 300, 700), g(400, 400), g(100, 58, 158), g(350, 400, 400)], 9000],
+    [[3000, 3000, 100, 2000, 50, 500], [g(1500, 1500), g(3000), g(50, 50), g(1000, 1000), g(50), g(500)], 9000], [[500, 4000, 4000, 300, 0, 200], [g(500), g(2000, 2000), g(4000), null, null, g(100, 100)], 20000], [[5000, 3000, 2000, 900, 300, 100], names.map((_, i) => g(40, 50)), 9000]];
+  for (const w of [600, 700, 850, 1050]) for (const [sums, cuts, income] of cases) {
+    const items = names.map((x, i) => [x, sums[i]]), splits = Object.fromEntries(names.map((x, i) => [x, cuts[i] || []])), h = flowHeight(items, splits, w), html = budgetFlowChart(items, income, money, { w, h, splits });
+    const ribbons = [...html.matchAll(/<path d="M(\S+) (\S+)C\S+ \S+ \S+ \S+ (\S+) ([\d.]+)(?:H([\d.]+))?V([\d.]+)[HC]/g)].map(m => m.slice(1).map(Number));
+    const heads = [...html.matchAll(/x="([\d.]+)" y="([\d.]+)" class="flow-line is-head">(.*?)<\/text>/g)];
+    assert.ok(heads.length);
+    for (const [, x, y, words] of heads) {
+      const left = Number(x), right = left + words.replace(/<[^>]+>|[\u2066\u2069]/g, '').length * 6.8, low = Number(y) + 3, high = Number(y) - 11;
+      assert.ok(high > 0 && low < h, 'inside the chart');
+      for (const [xr, a, xl, b, bar, end] of ribbons) for (let t = 0; t <= 1.5; t += .02) {
+        const u = Math.min(1, t), px = t > 1 ? xl + ((bar || xl) - xl) * (t - 1) * 2 : xr + (xl - xr) * (1.5 * u * (1 - u) + u ** 3), s = 3 * u * u - 2 * u ** 3, y0 = a + (b - a) * s;
+        if (px >= left && px <= right) assert.ok(y0 + end - b < high || y0 > low, `${w}: ${words} at ${left},${y} is on a ribbon`);
+      }
+    }
+  }
+});
+
 test('time marks: years for a long span, months for a short one, never too many', () => {
   assert.deepEqual(timeMarks(60, 8).map(m => m[1]), ['היום', 'שנה 1', 'שנה 2', 'שנה 3', 'שנה 4', 'שנה 5']);
   assert.deepEqual(timeMarks(240, 8).at(-1), [240, 'שנה 20']);

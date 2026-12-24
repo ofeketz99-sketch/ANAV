@@ -1359,6 +1359,12 @@ if (!location.hash) {
   else history.replaceState(null, '', '#home');
 }
 pageTransition($('main'), route, { first: true });
+// The page is drawn: the symbol that stood in its place (index.html) goes.
+{
+  const splash = $('splash');
+  requestAnimationFrame(() => splash.classList.add('is-done'));
+  setTimeout(() => splash.remove(), 400);
+}
 // Where the page stood when it was left: only for the same screen, and only if nothing moved it since.
 {
   const { scroll } = readShell();

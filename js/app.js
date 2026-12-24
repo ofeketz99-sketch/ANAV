@@ -225,9 +225,11 @@ function buildForm(key) {
   $('plannedBox').hidden = !saving;
   $('yearlyBox').hidden = $('allocOpen').hidden = key !== 'budget';
   $('calcView').classList.toggle('is-trade', isPos);
+  $('calcView').classList.toggle('is-budget', key === 'budget');
   if (!isPos) $('positionSaved').hidden = true;
   $('posRisks').hidden = $('positionKeep').hidden = !isPos;
-  $('scenarioName').parentElement.hidden = $('schedule').hidden = isPos;
+  $('scenarioName').parentElement.hidden = isPos;
+  $('schedule').hidden = isPos || key === 'budget';
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
 // Everything the sliders show, from the state.
@@ -418,7 +420,6 @@ function render({ smooth = false, soon = false } = {}) {
   if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
   drawAverages();
   $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
-  $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   $('schedule').style.setProperty('--rows', res.table.length + 1);
   if (res.series) {
     drawChart({ series: res.series, max: res.seriesMax, deposits: res.deposits, goal: res.goal, changes: res.deposits && eventsOf(current), rival: other?.series });
@@ -430,14 +431,10 @@ function render({ smooth = false, soon = false } = {}) {
       return `<tr><td>${y}</td>${put ? cell(paid) + cell(val) + cell(end) : cell(end) + cell(val)}</tr>`;
     }).join('');
   } else {
-    // A calculator without a time series (the budget): where the money goes, and a two-column table.
+    // A calculator without a time series: the budget's chart says where the money goes, so there is no table that says it again.
     const parts = res.table.map(([, , label, val]) => [label, val]);
     if (res.chart) morph($('chart'), res.chart);
     else drawFlow(parts);
-    $('scheduleHead').innerHTML = `<tr><th>${res.tableHead[0]}</th><th>${res.tableHead[1].replace('₪', signOf(curOf(current)))}</th></tr>`;
-    $('scheduleBody').innerHTML = res.table.map(([, , label, val]) =>
-      `<tr><td>${label}</td><td class="num"><bdi>${show(val)}</bdi></td></tr>`
-    ).join('');
   }
 }
 

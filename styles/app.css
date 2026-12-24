@@ -661,6 +661,25 @@ svg.balance:focus-visible { outline: 2px solid var(--accent); border-radius: var
   #calcView:not(.is-trade) > #scenarios > .table-wrap { flex: none; contain: none; min-height: 0; max-height: 170px; }
   #calcView:not(.is-trade) #schedule > .table-wrap { min-height: 150px; }
 }
+/* The budget: the inputs and under them the scenarios, and beside both the chart, down to the end of the window. The chart takes the
+   height there is, and does not ask for more: rows that have no room in a low window are gathered into one (budget-flow.js). */
+@media screen and (min-width: 1200px) {
+  #calcView.is-budget { grid-template-rows: auto auto minmax(0, 1fr); min-height: calc(100dvh - 97px); }
+  #calcView.is-budget > .grid-2 { display: contents; }
+  #calcView.is-budget > .grid-2 > * { min-width: 0; }
+  #calcView.is-budget > .grid-2 > :first-child { grid-area: 2 / 1 / auto / span 5; }
+  #calcView.is-budget > .grid-2 > :last-child { grid-area: 2 / 6 / span 2 / -1 !important; }
+  #calcView.is-budget > #scenarios { grid-area: 3 / 1 / auto / span 5 !important; display: flex; flex-direction: column; }
+  #calcView.is-budget > #scenarios > .table-wrap { flex: 1; contain: size; min-height: 88px; max-height: none; overflow: auto; scrollbar-width: thin; }
+  .is-budget .card > .chart:has(> svg.flow) { min-height: 360px; }
+  /* A saved scenario takes two lines: its name and buttons, and its three numbers. */
+  .is-budget .is-stacking tr { grid-template-columns: repeat(6, minmax(0, 1fr)); } .is-budget .is-stacking td[data-label] { grid-column: span 2; }
+}
+@media screen and (min-width: 1500px) {
+  #calcView.is-budget > .grid-2 > :first-child { grid-area: 2 / 1 / auto / span 4; }
+  #calcView.is-budget > .grid-2 > :last-child { grid-area: 2 / 5 / span 2 / -1 !important; }
+  #calcView.is-budget > #scenarios { grid-area: 3 / 1 / auto / span 4 !important; }
+}
 /* The four tables under the months in one row, as long as the cards stand in their usual order. */
 @media screen and (min-width: 1700px) {
   #budMonthsPanel.is-usual { grid-template-columns: repeat(12, minmax(0, 1fr)); }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeMarks, periodEnds, calm, curve } from '../js/time-axis.js';
+import { balanceChart, niceScale } from '../js/balance-chart.js';
 import { budgetFlowChart, flowHeight, splitOf } from '../js/budget-flow.js';
 
 test('time marks: years for a long span, months for a short one, never too many', () => {
@@ -62,4 +63,15 @@ test('the second stage is there only for an expense that is split, and its words
   assert.ok(html.includes('שכירות') && html.includes('כל השאר') && !html.includes('בלי יעד') && !/NaN|undefined/.test(html));
   const ys = [...html.matchAll(/<text[^>]* x="188\.0" y="([\d.]+)"/g)].map(m => Number(m[1]));
   assert.ok(ys.length === 10 && ys.every((y, i) => y > 0 && y < h && (!i || y - ys[i - 1] >= 20)), String(ys));
+});
+test('the chart over the years: round sums, the two words, and a goal only when it is near', () => {
+  assert.deepEqual(niceScale(424603), [0, 100000, 200000, 300000, 400000, 500000]);
+  for (const max of [1, 7, 999, 1000, 88000, 3.1e6]) { const t = niceScale(max); assert.ok(t.at(-1) >= max && t.length <= 6, max + ': ' + t); }
+  const series = Array.from({ length: 241 }, (_, m) => m * 1000 + m * m * 4), deposits = series.map((_, m) => m * 1000), draw = more => balanceChart({ series, deposits, w: 900, h: 500, ...more });
+  assert.ok(draw({}).includes('>רווח<') && draw({}).includes('>הפקדות<') && !draw({}).includes('יעד'));
+  assert.ok(draw({ goal: 600000 }).includes('יעד') && !draw({ goal: 9e6 }).includes('יעד'));
+  assert.ok(!balanceChart({ series, w: 900, h: 500 }).includes('הפקדות'));
+  const lost = draw({ series: deposits, deposits: series });
+  assert.ok(lost.includes('>הפסד<') && lost.includes('>שווי<') && !lost.includes('>הפקדות<') && !lost.includes('>רווח<'));
+  for (const html of [draw({ changes: [{ month: 13, type: 'monthly', amount: 5 }, { month: 14, type: 'once', amount: 5 }] }), draw({ series: [0], deposits: [0] }), draw({ series: deposits, deposits: series, w: 300, h: 260 })]) assert.ok(!/NaN|undefined/.test(html));
 });

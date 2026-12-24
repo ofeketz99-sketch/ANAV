@@ -98,8 +98,8 @@ export function exportWorkbook(store, CALCS, values, compute, { curOf = () => 'I
     if (res) {
       for (const [label, val] of res.kpis) rows.push([label, val]);
       if (res.table?.length) {
-        rows.push([], res.tableHead ? [res.tableHead[0], res.tableHead[1]] : ['שנה', 'יתרה / ערך בסוף השנה', 'פירוט', 'סכום']);
-        for (const [y, end, label, val] of res.table) rows.push(res.tableHead ? [label, val] : [y, end, label, val]);
+        rows.push([], res.tableHead ? [res.tableHead[0], res.tableHead[1]] : ['שנה', 'יתרה / ערך בסוף השנה', 'פירוט', 'סכום', ...(res.deposits ? ['הופקד בשנה'] : [])]);
+        for (const [y, end, label, val, ...paid] of res.table) rows.push(res.tableHead ? [label, val] : [y, end, label, val, ...paid]);
       }
     }
     sheets.push({ name: c.title.replace('מחשבון ', ''), rows });

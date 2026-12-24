@@ -17,8 +17,8 @@ import { initBackdrop } from './backdrop.js';
 import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
 import { createBudgetView, BUDGET_VIEWS, BUDGET_PART } from './budget-view.js';
+import { balanceChart, balancePlot, monthsOf } from './balance-chart.js';
 import { budgetFlowChart, flowHeight, splitTone, partTone, wordsOf } from './budget-flow.js';
-import { timeMarks } from './time-axis.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
@@ -439,11 +439,14 @@ function render({ smooth = false, soon = false } = {}) {
   $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   $('schedule').style.setProperty('--rows', res.table.length + 1);
   if (res.series) {
-    drawChart(res.series, res.seriesMax, other?.series);
-    $('scheduleHead').innerHTML = `<tr><th>שנה</th><th>יתרה / ערך בסוף השנה (${signOf(curOf(current))})</th><th>${res.table[0] ? res.table[0][2] : ''}</th></tr>`;
-    $('scheduleBody').innerHTML = res.table.map(([y, end, label, val]) =>
-      `<tr><td>${y}</td><td class="num">${money(end)}</td><td class="num">${money(val)}</td></tr>`
-    ).join('');
+    drawChart({ series: res.series, max: res.seriesMax, deposits: res.deposits, goal: res.goal, changes: res.deposits && eventsOf(current), rival: other?.series });
+    // In a plan that is saved into, what was put in and what was earned are two columns.
+    const sign = signOf(curOf(current)), put = !!res.deposits;
+    $('scheduleHead').innerHTML = `<tr><th>שנה</th>${put ? '<th>הופקד בשנה</th>' : ''}${put ? `<th>${res.table[0]?.[2] || ''}</th><th>שווי בסוף השנה (${sign})</th>` : `<th>יתרה / ערך בסוף השנה (${sign})</th><th>${res.table[0]?.[2] || ''}</th>`}</tr>`;
+    $('scheduleBody').innerHTML = res.table.map(([y, end, label, val, paid]) => {
+      const cell = v => `<td class="num">${v < 0 ? `<bdi dir="ltr">−${money(-v)}</bdi>` : money(v)}</td>`;
+      return `<tr><td>${y}</td>${put ? cell(paid) + cell(val) + cell(end) : cell(end) + cell(val)}</tr>`;
+    }).join('');
   } else {
     // A calculator without a time series (the budget): where the money goes, and a two-column table.
     const parts = res.table.map(([, , label, val]) => [label, val]);
@@ -481,49 +484,47 @@ function drawKpis(kpis) {
   ).join('');
 }
 
-// Balance per year as SVG. The scale starts at zero. With the same number of points the line bends to its new shape (CSS).
-let lastChart = null;
-new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(...lastChart); else if (current === 'budget' && lastFlow && $('chart').querySelector('svg.flow')) drawFlow(lastFlow); }).observe($('chart'));
-function drawChart(monthly, maxY, rival) {
-  lastChart = [monthly, maxY, rival];
+// The balance over the years (balance-chart.js), in the size of its box. With the same number of points it bends to its new shape (CSS).
+let lastChart = null, chartAt = null;
+new ResizeObserver(() => { if ($('chart').querySelector('svg.balance')) drawChart(lastChart); else if (current === 'budget' && lastFlow && $('chart').querySelector('svg.flow')) drawFlow(lastFlow); }).observe($('chart'));
+function drawChart(plan) {
   const box = $('chart');
-  const w = box.clientWidth || 520, h = box.clientHeight || 260;
-  const pad = { l: 56, r: 12, t: 12, b: 28 };
-  // One point a year, and the end. [month, value], so two plans of different lengths share one time axis.
-  const yearsOf = list => { const out = []; for (let m = 0; m < list.length; m += 12) out.push([m, list[m]]); if ((list.length - 1) % 12) out.push([list.length - 1, list[list.length - 1]]); return out; };
-  const points = yearsOf(monthly), last = Math.max(1, monthly.length - 1, (rival?.length || 0) - 1);
-  const top = Math.max(maxY || 1, 1, ...(rival || []));
-  const x = m => pad.l + (m / last) * (w - pad.l - pad.r);
-  const y = v => pad.t + (1 - v / top) * (h - pad.t - pad.b);
-  const path = list => list.map(([m, v], i) => `${i ? 'L' : 'M'}${x(m).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  const line = path(points), dashed = rival ? path(yearsOf(rival)) : '';
-  const area = `${line} L${x(monthly.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
-  const marks = [0, 0.25, 0.5, 0.75, 1], text = f => fmt.format(Math.round(top * f / 1000)) + 'k';
-  // The time under it: years, or months when it is short.
-  const times = timeMarks(last, Math.max(3, Math.floor((w - pad.l - pad.r) / 76))).map(([m, t], i) => `<line x1="${x(m).toFixed(1)}" x2="${x(m).toFixed(1)}" y1="${h - pad.b}" y2="${h - pad.b + 4}" stroke="var(--line-strong)"/><text x="${x(m).toFixed(1)}" y="${h - 8}" direction="rtl" text-anchor="${x(m) > w - 34 ? 'start' : 'middle'}" font-size="12" fill="var(--ink-2)">${t}</text>`).join('');
-  const svg = box.querySelector('svg.balance');
-  if (svg?.getAttribute('viewBox') === `0 0 ${w} ${h}`) {
-    svg.querySelector('.chart-area').setAttribute('d', area);
-    svg.querySelector('.chart-line').setAttribute('d', line);
-    svg.querySelector('.chart-rival').setAttribute('d', dashed);
-    svg.querySelectorAll('.chart-sum').forEach((t, i) => { t.textContent = text(marks[i]); });
-    svg.querySelector('.chart-time').innerHTML = times;
-    return;
-  }
-  const grid = marks.map(f => {
-    const yy = y(top * f).toFixed(1);
-    return `<line x1="${pad.l}" x2="${w - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--chart-grid)"/>` +
-      `<text class="chart-sum" x="${pad.l - 8}" y="${yy}" direction="ltr" text-anchor="end" dominant-baseline="middle" font-size="11" fill="var(--ink-3)">${text(f)}</text>`;
-  }).join('');
-  box.innerHTML = `<svg class="balance" viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף לאורך זמן">
-    <defs><linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="var(--accent)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
-    </linearGradient></defs>
-    ${grid}<g class="chart-time">${times}</g><path class="chart-area" d="${area}" fill="url(#fillG)"/>
-    <path class="chart-line" d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
-    <path class="chart-rival" d="${dashed}" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>
-  </svg>`;
+  lastChart = { ...plan, w: box.clientWidth || 520, h: box.clientHeight || 260 };
+  chartAt = null;
+  morph(box, balanceChart(lastChart, { sign: signOf(curOf(current)), money }));
 }
+// What the chart says at one month: a line through it and a small window beside it.
+function pointChart(m) {
+  const svg = $('chart').querySelector('svg.balance'), tip = $('chart').querySelector('.chart-tip');
+  if (!svg || !tip) return;
+  const { series, deposits, rival } = lastChart, cross = svg.querySelector('.chart-cross');
+  if (m === null) { chartAt = null; tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
+  const P = balancePlot(lastChart), row = (label, v) => `<span>${label}<strong><bdi>${money(v)}</bdi></strong></span>`, x = P.x(m), y = Math.floor(m / 12), rest = m % 12;
+  chartAt = m;
+  cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+  tip.innerHTML = `<b>${!m ? 'היום' : !rest ? 'סוף שנה ' + y : `שנה ${y + 1}, חודש ${rest}`}</b>`
+    + (m < series.length ? row(deposits ? 'שווי' : 'יתרה', series[m]) + (deposits ? row('הפקדות', deposits[m]) + row(series[m] < deposits[m] ? 'הפסד' : 'רווח', Math.abs(series[m] - deposits[m])) : '') : '')
+    + (rival && m < rival.length ? row('בתרחיש', rival[m]) : '');
+  tip.hidden = false;
+  const width = $('chart').clientWidth;
+  tip.style.left = Math.round(Math.max(4, Math.min(width - tip.offsetWidth - 4, x + (x > width / 2 ? -tip.offsetWidth - 14 : 14)))) + 'px';
+}
+const chartMonths = () => monthsOf(Math.max(lastChart.series.length, lastChart.rival?.length || 0) - 1);
+$('chart').addEventListener('pointermove', e => {
+  const svg = e.target.closest('svg.balance');
+  if (!svg) return;
+  const at = balancePlot(lastChart).monthAt(e.clientX - svg.getBoundingClientRect().left);
+  pointChart(chartMonths().reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a)));
+});
+$('chart').addEventListener('pointerleave', () => pointChart(null));
+$('chart').addEventListener('focusout', () => pointChart(null));
+$('chart').addEventListener('keydown', e => {
+  const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (!dir || !e.target.matches('svg.balance')) return;
+  e.preventDefault();
+  const all = chartMonths();
+  pointChart(chartAt === null ? all[dir > 0 ? 0 : all.length - 1] : all[Math.min(all.length - 1, Math.max(0, all.indexOf(chartAt) + dir))]);
+});
 
 // ── Scenarios (תרחישים): saved inputs per calculator, compared on their results. Same shape as the old app. ──
 // A position is a scenario of its calculator: the same record, saved and opened from the top of its screen as well.

@@ -603,7 +603,17 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .card > .chart { position: relative; flex: 1 0 auto; height: auto; min-height: 260px; }
 .card > .chart:has(> svg.flow) { min-height: var(--flow-h, 260px); }
 .chart > :is(svg.balance, svg.flow) { position: absolute; inset: 0; }
-.chart-line, .chart-area, .chart-rival { transition: d .18s cubic-bezier(.22, 1, .36, 1); }
+.chart-line, .chart-rival, .chart-split { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; } .chart-rival { stroke: var(--ink-2); stroke-dasharray: 6 5; }
+/* What was put in and what was earned: one colour in two strengths, and a thin line between them. */
+.chart-area { fill: color-mix(in srgb, var(--accent) 9%, transparent); } .chart-area.is-gain { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
+.chart-split { stroke-width: 1; opacity: .5; }
+.balance text { fill: var(--ink-2); font-size: 12px; } .balance .chart-sum { fill: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; } .balance .chart-word { fill: var(--ink-2); font-size: 13px; }
+.chart-grid { stroke: var(--chart-grid); } .chart-tick { stroke: var(--line-strong); } .chart-cross { stroke: var(--ink-3); }
+.chart-goal line { stroke: var(--ink-3); stroke-dasharray: 2 4; } .chart-change line { stroke: var(--line-strong); } .chart-change circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+svg.balance:focus-visible { outline: 2px solid var(--accent); border-radius: var(--r-ctl); }
+.chart-tip { position: absolute; top: 8px; z-index: 3; display: grid; gap: 4px; padding: 9px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-hover); font-size: 12.5px; white-space: nowrap; pointer-events: none; } .chart-tip[hidden] { display: none; }
+.chart-tip span { display: flex; } .chart-tip strong { margin-inline-start: auto; padding-inline-start: 14px; font-variant-numeric: tabular-nums; }
+.chart-line, .chart-area, .chart-rival, .chart-split { transition: d .18s cubic-bezier(.22, 1, .36, 1); }
 .bar-fill { background: linear-gradient(270deg, var(--a300), var(--a500)); }
 .bar-label, .bar-value { transition: color .12s ease; }
 .bar-row:hover :is(.bar-label, .bar-value) { color: var(--ink); }

@@ -55,3 +55,10 @@ test('budget: overspending is shown as a deficit', () => {
   assert.equal(res.kpis[0][0], 'חריגה חודשית');
   assert.equal(res.kpis[0][1], 1000);
 });
+test('the profit of a year is without what was put in, and may be a loss', () => {
+  const s = { goal: 500000, initial: 0, monthly: 400, years: 20, rate: 7, fees: 0.2, inflation: 2.5 }, events = [[13, 600], [37, 800], [61, 1000]].map(([month, amount]) => ({ month, type: 'monthly', amount }));
+  const r = CALCS.index.compute(s, events), sum = i => r.table.reduce((a, row) => a + row[i], 0);
+  assert.deepEqual(r.table[0].map(v => (typeof v === 'number' ? Math.round(v) : v)), [1, 4948, 'רווח בשנה', 148, 4800]);
+  assert.ok(Math.abs(sum(3) - r.kpis[2][1]) < 0.01 && Math.abs(sum(4) - r.kpis[1][1]) < 0.01);
+  assert.ok(CALCS.index.compute({ ...s, initial: 10000, rate: -5 }).table[0][3] < 0);
+});

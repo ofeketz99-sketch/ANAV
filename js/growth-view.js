@@ -34,9 +34,9 @@ const FIELDS = {
   target: ['יעד', '$', { lo: 1000, hi: 10000000, step: 1, log: true, sig: 3 }, 100, 1e10],
   trades: ['מספר עסקאות', 'עסקאות', { lo: 1, hi: 500, step: 1 }, 1, 5000],
   gain: ['רווח בעסקה מנצחת', '%', { lo: 0.5, hi: 100, step: 0.1, log: true }, 0.1, 500],
-  stop: ['מרחק לסטופ', '%', { lo: 0.5, hi: 50, step: 0.1, log: true }, 0.1, 100],
+  stop: ['ירידת מחיר עד הסטופ', '%', { lo: 0.5, hi: 50, step: 0.1, log: true }, 0.1, 100],
   size: ['גודל פוזיציה', '%', { lo: 1, hi: 100, step: 1, fine: 0.1 }, 0.1, 100],
-  risk: ['סיכון מרבי בעסקה', '%', { lo: 0.1, hi: 10, step: 0.05, log: true }, 0.01, 100],
+  risk: ['סיכון מרבי לתיק בעסקה', '%', { lo: 0.1, hi: 10, step: 0.05, log: true }, 0.01, 100],
   win: ['אחוז הצלחה', '%', { lo: 10, hi: 100, step: 1, fine: 0.1 }, 1, 100],
   fee: ['עמלה לכל צד', '$', { lo: 0, hi: 50, step: 0.5 }, 0, 1e6],
   slip: ['החלקה לכל צד', '%', { lo: 0, hi: 2, step: 0.05 }, 0, 10],
@@ -127,6 +127,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     const mult = $('[data-act="mult"]'), say = `היעד הוא פי ${+(x.target / x.start).toFixed(1)} מההתחלה. לחיצה קובעת פי ${nextMult()}`;
     mult.textContent = '×' + +(x.target / x.start).toFixed(x.target / x.start < 10 ? 1 : 0); mult.title = say; mult.setAttribute('aria-label', say);
     // The other side of the size: what it comes to in money, or the position that the risk allows.
+    sliders.get('stop')?.setHint(`\u2067הפסד של ${pc(s.risk)} מהתיק\u2069`);   // the drop is of the price; this is what it costs the account
     sliders.get('size')?.setHint(usd(x.start * s.size / 100));
     sliders.get('risk')?.setHint(`${pc(s.size)} · ${usd(x.start * s.size / 100)}`);
     const costs = [x.fee > 0 ? 'עמלה ' + ltr(x.feeType === 'usd' ? usd(x.fee) : pc(x.fee)) : '', x.slip > 0 ? 'החלקה ' + ltr(pc(x.slip)) : '', x.taxMode !== 'off' ? 'מס ' + ltr(pc(x.taxRate)) : ''].filter(Boolean).join(' · ');

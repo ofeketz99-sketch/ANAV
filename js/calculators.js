@@ -49,7 +49,8 @@ export const CALCS = {
         kpis: [['שווי בסוף התקופה', r.value], ['סך הפקדות', r.contributed], ['רווח', r.value - r.contributed],
           ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
         series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
-        table: yearly(r.monthlySeries, (start, end) => ['רווח בשנה', end - start]),
+        deposits: r.contributionSeries, goal: s.goal,
+        table: yearlyGains(r.monthlySeries, r.contributionSeries),
       };
     },
   },
@@ -73,7 +74,8 @@ export const CALCS = {
         kpis: [['שווי תיק משוער', r.value], ['סך ההפקדות', r.contributed], ['רווח / הפסד נומינלי', gain],
           ['שווי בכסף של היום', real], ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
         series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
-        table: yearly(r.monthlySeries, (start, end) => ['רווח בשנה', end - start]),
+        deposits: r.contributionSeries, goal: s.goal,
+        table: yearlyGains(r.monthlySeries, r.contributionSeries),
       };
     },
   },
@@ -163,3 +165,8 @@ export function yearly(monthly, rowOf) {
   }
   return rows;
 }
+// The same for a plan that is saved into: what was earned in the year (less than zero after a loss), and what was put in.
+export const yearlyGains = (monthly, deposits) => yearly(monthly, () => ['רווח בשנה', 0]).map(([y, end, label]) => {
+  const a = (y - 1) * 12, b = Math.min(y * 12, monthly.length - 1), paid = deposits[b] - deposits[a];
+  return [y, end, label, end - monthly[a] - paid, paid];
+});

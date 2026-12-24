@@ -423,7 +423,7 @@ function render({ smooth = false, soon = false } = {}) {
     return;
   }
   $('formNote').textContent = '';
-  drawKpis(res.kpis);
+  if (res.cards) morph($('kpis'), res.cards); else drawKpis(res.kpis);
   const leftCard = $('kpis').querySelector('.kpi-value'), tone = current === 'budget' ? leftTone(res.table.map(([, , label, val]) => [label, val])) : '';
   leftCard.classList.toggle('is-gain', tone === 'gain'); leftCard.classList.toggle('is-loss', tone === 'loss');
   if (current === 'position' && fitChart()) res = computeOf(current, s);
@@ -461,7 +461,7 @@ function compareText(name, now, other) {
 
 // The result cards stay in place while their numbers change, so a slider can move without the cards being rebuilt.
 function drawKpis(kpis) {
-  const cards = [...$('kpis').querySelectorAll('.kpi')];
+  const cards = [...$('kpis').querySelectorAll(':scope > .kpi')];
   if (cards.length === kpis.length && kpis.every(([, , note], i) => !!note === !!cards[i].children[2])) {
     kpis.forEach(([label, v, note], i) => {
       cards[i].children[0].textContent = label;

@@ -47,6 +47,18 @@ export function riskLadder(s, cur, count = 5, most = 100) {
 }
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 
+// The three results above the chart. The position with its units under it; then the loss and the gain side by side, as wide as they
+// are to each other, with the ratio between them. Always the same lines, so that no value changes the height of the screen.
+const unitsText = p => { const one = p.market === 'CRYPTO' ? ['יחידה אחת', 'יחידות'] : ['מניה אחת', 'מניות']; return p.qty === 1 ? one[0] : `${ltr(positionUnits(p.qty, ''))} ${one[1]}`; };
+export function positionCards(p) {
+  const none = !(p.qty > 0), sum = v => (none || !Number.isFinite(v) ? '–' : ltr((v < 0 ? '−' : '') + amount(p, Math.abs(v)))), also = v => (dollars(p, v) ? ltr(dollars(p, v)) + ' · ' : '');
+  const card = (cls, label, v, note, more = '', attrs = '') => `<article class="card kpi ${cls}"${attrs}><span class="kpi-label">${label}</span><strong class="kpi-value${none ? '' : cls === 'is-stop' || v < 0 ? ' is-loss' : cls === 'is-target' ? ' is-gain' : ''}">${sum(v)}</strong>${more}<small class="kpi-note">${note || '&nbsp;'}</small></article>`;
+  const why = { input: 'חסרים נתונים', fees: 'העמלות גדולות מהסיכון' }[p.limit] || 'התקציב קטן מיחידה אחת', capped = !none && p.limit === 'cap';
+  const used = p.budget > 0 ? Math.min(100, 100 * p.loss / p.budget) : 0, wide = none ? 50 : Math.min(70, Math.max(30, 100 * p.ratio / (1 + Math.max(0, p.ratio))));
+  return `<div class="pos-cards${none ? ' is-none' : ''}">${card('is-size' + (capped ? ' is-capped' : ''), 'גודל הפוזיציה', p.valueIls, none ? why : `<b>${unitsText(p)}</b> · ${capped ? `<em>נעצר בתקרה של ${ltr(positionPct(p.capPct))}</em>` : `${also(p.valueIls)}${ltr(positionPct(p.share))} מהתיק`}`)}
+    <div class="pos-pair">${card('is-stop', 'הפסד בסטופ', p.loss, none ? '' : `${also(p.loss)}${ltr(Math.round(used) + '%')} מסיכון של ${ltr(amount(p, p.budget))}`, `<span class="pos-used"><i style="width:${none ? 0 : used.toFixed(1)}%"></i></span>`, ` style="flex-grow:${(100 - wide).toFixed(1)}" title="${none ? '' : `${positionPct(p.lossPct)} מהתיק, עם עמלות`}"`)}${card('is-target', 'רווח ביעד', p.gain, none ? '' : also(p.gain) + 'אחרי עמלות', `<span class="pos-ratio" title="הרווח ביעד מול ההפסד בסטופ, אחרי עמלות">${none ? '–' : ltr(positionR(p.ratio))}</span>`, ` style="flex-grow:${wide.toFixed(1)}"`)}</div></div>`;
+}
+
 // The calculator itself, as the others: results for the cards, the table and the scenarios.
 export function computePosition(s, cur) {
   const p = positionIn(s, cur), none = !(p.qty > 0), price = v => positionPrice(v, p.sign);
@@ -58,6 +70,7 @@ export function computePosition(s, cur) {
       ['רווח ביעד', p.gain, none ? 'אין כמות לקנייה' : `${dollars(p, p.gain) ? ltr(dollars(p, p.gain)) + ' · ' : ''}${ltr(positionR(p.ratio))} אחרי עמלות`],
       ['נקודת איזון', price(p.breakeven), 'מחיר שמכסה את העמלות'],
     ],
+    cards: positionCards(p),
     series: null,
     chart: positionPanel(p),
     chartTitle: 'סטופ, כניסה ויעד',
@@ -205,11 +218,12 @@ function positionPanel(p) {
   const none = !(p.qty > 0);
   const reason = none && p.limit !== 'fees' ? 'התקציב קטן ממחיר של יחידה אחת. אפשר להקטין את המרחק לסטופ, להגדיל את הסיכון או לאפשר שברי מניות.' : REASON[p.limit](p);
   const g = positionGuides(p), said = x => x.band?.[3] || { good: 'נוח', ok: 'סביר', warn: 'גבוה' }[x.tone];
-  // Always the same three, and only what the cards above, the chart and the tables do not say already.
+  // Always the same four, and only what the cards above, the chart and the tables do not say already.
   const guides = [
     ['הצלחות לאיזון', g.winNeeded.value === null ? '–' : positionPct(g.winNeeded.value), g.winNeeded, 'כמה מהעסקאות צריכות להצליח כדי לא להפסיד'],
     ['ירידה אחרי 10 הפסדים', positionPct(g.streak.value), g.streak, 'כמה התיק יורד אחרי עשרה הפסדים ברצף. עד 10% נסבל'],
     ['עמלות', amount(p, p.fees), null, 'קנייה ומכירה יחד'],
+    ['נקודת איזון', none ? '–' : positionPrice(p.breakeven, p.sign), null, 'המחיר שמכסה את העמלות'],
   ];
   return `<div class="pos-panel">
     ${priceChart(p)}

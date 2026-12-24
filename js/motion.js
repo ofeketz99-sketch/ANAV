@@ -79,7 +79,7 @@ const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => play(c,
   [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
-const CONTAINERS = '#homeView, #homeBody, #quizView, #quizBody, .q-cols, #trainingView, #trainingBody, #calendarView, #calendarBody, .tr-grid, #calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
+const CONTAINERS = '#homeView, #homeBody, #quizView, #quizBody, .q-cols, #trainingView, #trainingBody, #calendarView, #calendarBody, .tr-grid, #calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .pos-cards, .grid-2, .port-panel, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
 const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .log-entry, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr';
 const onScreen = r => r.bottom > 0 && r.top < innerHeight;
 const centre = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -348,7 +348,7 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
 // ── Tilt: the box under the pointer, and only it, turns its face to the pointer, as if pressed into the page at that spot.
 // It never leaves its place, so it cannot touch its neighbours. Never a chart, a form's fields or a table ──
 const TILT = [ // selector, how deep the pressed edge sinks (px), how near the eye is (px): a low, wide item needs a near one to show
-  ['.main .kpi:not(:has(input))', 16, 700],
+  ['.main .kpi:not(:has(input), .pos-pair > *), .main .pos-pair', 16, 700],   // the loss and the gain are one box
   ['.tree-item:not(.float-panel *, .sheet *)', 15, 260],   // the menu only: in the settings and in windows nothing moves
   ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled)', 5, 300],
 ];

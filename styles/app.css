@@ -830,14 +830,30 @@ html:not(.lite) #positionTools { display: none; }
 .growth-dl dt { color: var(--ink-2); }
 .growth-dl dd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pos-foot { display: grid; align-content: center; gap: 4px; min-height: 46px; }
-/* Three equal parts over the whole width of the card: the name, and under it the number and what it means. */
-.pos-guides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+/* Four equal parts over the whole width of the card: the name, and under it the number and what it means. */
+.pos-guides { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
 .pos-guides > div { display: grid; justify-items: center; align-content: start; gap: 1px; padding-inline: 6px; text-align: center; } .pos-guides > div + div { border-inline-start: 1px solid var(--line); }
 .pos-guides dt { color: var(--ink-3); font-size: 13px; }
 .pos-guides dd { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pos-guides dd span { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
 .pos-guides [data-tone="good"] dd span { color: var(--gain); }
 .pos-guides [data-tone="warn"] dd span { color: var(--loss); }
+
+/* The results of a position: its size, and the loss beside the gain, each as wide as its share of the two. */
+.pos-cards { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 14px; min-width: 0; }
+.pos-cards .kpi { justify-content: center; border-width: 2px; } .pos-cards .kpi-value { font-size: 32px; line-height: 1.2; } .pos-cards .kpi-label, .pos-cards .kpi-note { font-size: 13px; }
+.pos-pair { display: flex; min-width: 0; border-radius: var(--r-card); box-shadow: var(--shadow-rest); } .main .pos-pair > .kpi { flex: 1 1 0; box-shadow: none; }
+.main .pos-cards .is-size { border-color: var(--ink-3); } .main .pos-cards .is-capped { border-color: var(--k-amber); }
+.is-size b { color: var(--ink); font-size: 15px; } .is-size em { color: var(--warn-ink); font-style: normal; font-weight: 600; }
+.main .pos-cards .is-stop { border-color: var(--loss-fill); border-start-end-radius: 0; border-end-end-radius: 0; background: linear-gradient(var(--loss-bg), var(--loss-bg)), var(--surface); }
+.main .pos-cards .is-target { position: relative; border-color: var(--gain-fill); border-start-start-radius: 0; border-end-start-radius: 0; background: linear-gradient(var(--gain-bg), var(--gain-bg)), var(--surface); }
+.pos-used { width: min(100%, 220px); height: 6px; margin-block: 4px 2px; border-radius: 3px; overflow: hidden; background: var(--rail); } .pos-used i { display: block; height: 100%; background: var(--loss-fill); }
+.pos-ratio { position: absolute; top: 50%; inset-inline-start: -1px; transform: translate(50%, -50%); padding: 4px 13px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-rest); font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.main .pos-cards.is-none .kpi { border-color: var(--line); background: var(--surface); } .is-none .kpi-value { color: var(--ink-3); } .is-none .pos-ratio { visibility: hidden; }
+@media (max-width: 640px) {
+  .pos-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; } .pos-cards .kpi { padding-inline: 8px; } .pos-cards .kpi-value { font-size: 24px; } .pos-pair { margin-bottom: 12px; } .pos-pair > .kpi { min-width: 42%; }
+  .pos-ratio { top: 100%; padding: 2px 10px; font-size: 14px; } .pos-guides { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; } .pos-guides > div:nth-child(3) { border-inline-start: 0; }
+}
 
 /* ── Growth of an account ── */
 .is-gain { color: var(--gain); }

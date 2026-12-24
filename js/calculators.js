@@ -7,6 +7,10 @@ import { signOf } from './money.js';
 
 export const loanTermYears = s => (Number.isFinite(s?.months) ? s.months / 12 : (Number.isFinite(s?.years) ? s.years : 5));
 
+// The parts of the budget that can be split, by their field, as the chart and the table call them.
+export const BUDGET_PARTS = { housing: 'דיור', bills: 'חשבונות', living: 'מחיה ותחבורה', spending: 'בזבוזים', savings: 'חיסכון' };
+export const YEARLY_PART = 'הוצאות שנתיות';
+
 export const CALCS = {
   mortgage: {
     title: 'מחשבון משכנתא', subtitle: 'החזר משכנתא, ריבית וטבלת סילוקין.',
@@ -87,7 +91,7 @@ export const CALCS = {
     compute(s, yearly = []) {
       if (s.income <= 0) return null;
       const spread = yearly.reduce((sum, x) => sum + (Number(x.amount) || 0), 0) / 12;
-      const categories = [['דיור', s.housing], ['חשבונות', s.bills], ['מחיה ותחבורה', s.living], ['בזבוזים', s.spending], ...(spread > 0 ? [['הוצאות שנתיות', spread]] : []), ['חיסכון', s.savings]];
+      const categories = [...['housing', 'bills', 'living', 'spending'].map(id => [BUDGET_PARTS[id], s[id]]), ...(spread > 0 ? [[YEARLY_PART, spread]] : []), [BUDGET_PARTS.savings, s.savings]];
       const committed = categories.reduce((sum, [, v]) => sum + v, 0);
       const left = s.income - committed;
       return {

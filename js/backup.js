@@ -39,7 +39,7 @@ export function backupText(data, now = new Date()) {
 // The parts the old site keeps under their own keys (anav.budget.v1, anav.portfolio.v1, anav.allocation.planner.v1).
 // Here they live in the same saved state, under these names.
 export const PARTS = ['budget', 'portfolio', 'allocation', 'growth', 'dashboards', 'quiz'];
-const CHOICES = ['settings', 'budgetUi', 'investUi', 'home', 'importMaps', 'training', 'budgetBoards', 'layouts', 'portfolioPlans', 'incomes'];
+const CHOICES = ['settings', 'budgetUi', 'investUi', 'home', 'importMaps', 'training', 'budgetBoards', 'layouts', 'portfolioPlans', 'incomes', 'budgetSplits'];
 const OLD_KEYS = { budget: 'anav.budget.v1', portfolio: 'anav.portfolio.v1', allocation: 'anav.allocation.planner.v1', growth: 'anav.growth.v1', dashboards: 'anav.dashboards.v1', quiz: 'anav.quiz.v1' };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -105,6 +105,7 @@ export function mergeRestore(current, incoming) {
   const out = { ...incoming };
   if (!isObj(out.portfolioPlans)) delete out.portfolioPlans;   // a damaged plan in a file does not take the place of a good one
   if (!isObj(out.incomes)) delete out.incomes;
+  if (!isObj(out.budgetSplits)) delete out.budgetSplits;
   for (const k of [...PARTS, ...CHOICES]) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
   return out;
 }

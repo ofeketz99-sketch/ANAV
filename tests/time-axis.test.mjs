@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeMarks, periodEnds, calm, curve } from '../js/time-axis.js';
-import { budgetFlowChart, splitOf } from '../js/budget-flow.js';
+import { budgetFlowChart, flowHeight, splitOf } from '../js/budget-flow.js';
 
 test('time marks: years for a long span, months for a short one, never too many', () => {
   assert.deepEqual(timeMarks(60, 8).map(m => m[1]), ['היום', 'שנה 1', 'שנה 2', 'שנה 3', 'שנה 4', 'שנה 5']);
@@ -26,14 +26,14 @@ test('the budget flow: what is left, or by how much it is over; an empty part is
   assert.ok(!/NaN|undefined/.test(ok + over + budgetFlowChart([], 1000, money)));
 });
 test('the savings fan out into their goals, and what has no goal is said', () => {
-  const money = v => '₪' + v, goals = [{ name: 'קרן', amount: 300 }, { name: '', amount: 100 }, { name: 'ריק', amount: 0 }], draw = (sum, more = {}) => budgetFlowChart([['דיור', 600], ['חיסכון', sum]], 2000, money, { goals, ...more });
+  const money = v => '₪' + v, goals = [{ name: 'קרן', amount: 300 }, { name: '', amount: 100 }, { name: 'ריק', amount: 0 }], draw = (sum, more = {}) => budgetFlowChart([['דיור', 600], ['חיסכון', sum]], 2000, money, { splits: { 'חיסכון': goals }, ...more });
   const even = draw(400), more = draw(500), less = draw(250);
   assert.ok(even.includes('קרן') && even.includes('יעד 2') && even.includes('₪300') && !even.includes('ריק') && !even.includes('בלי יעד'));
   assert.ok(more.includes('בלי יעד') && more.includes('₪100'));
   // Goals of more than is saved cannot be parts of it: the savings stay one ribbon.
   assert.ok(!less.includes('קרן') && less.includes('חיסכון') && less.includes('₪250'));
   assert.ok(!/NaN|undefined/.test(even + more + less + draw(400, { w: 300, h: 260 })));
-  assert.ok(budgetFlowChart([['חיסכון', 9]], 100, money, { goals: [{ name: '<b>', amount: 9 }] }).includes('&lt;b&gt;'));
+  assert.ok(budgetFlowChart([['חיסכון', 9]], 100, money, { splits: { 'חיסכון': [{ name: '<b>', amount: 9 }] } }).includes('&lt;b&gt;'));
 });
 test('too many goals for the height: the largest stay, the others are one, and the sum is whole', () => {
   const goals = Array.from({ length: 10 }, (_, i) => ({ name: 'יעד ' + i, amount: 10 * (i + 1) })), rows = splitOf(goals, 600, 5);
@@ -46,8 +46,20 @@ test('too many goals for the height: the largest stay, the others are one, and t
 test('the words of the budget flow never lie on each other', () => {
   const goals = [1, 2, 3, 4].map(i => ({ name: 'יעד ' + i, amount: 100 }));
   for (const h of [355, 420, 580]) {
-    const html = budgetFlowChart([['דיור', 6000], ['חשבונות', 10], ['מחיה', 5000], ['בזבוזים', 20], ['חיסכון', 400]], 18000, v => '₪' + v, { w: 310, h, goals });
+    const html = budgetFlowChart([['דיור', 6000], ['חשבונות', 10], ['מחיה', 5000], ['בזבוזים', 20], ['חיסכון', 400]], 18000, v => '₪' + v, { w: 310, h, splits: { 'חיסכון': goals } });
     const ys = [...html.matchAll(/<text[^>]* x="134\.0" y="([\d.]+)"/g)].map(m => Number(m[1]));
     assert.ok(ys.length >= 14 && ys.every((y, i) => y > 0 && y < h && (!i || y - ys[i - 1] >= 14)), h + ': ' + ys);
   }
+});
+test('the second stage is there only for an expense that is split, and its words never lie on each other', () => {
+  const items = [['דיור', 3050], ['חשבונות', 1000], ['מחיה', 750], ['חיסכון', 1150]], money = v => '₪' + v;
+  const draw = splits => { const h = Math.max(300, flowHeight(items, splits, 1000)); return [budgetFlowChart(items, 8000, money, { w: 1000, h, splits }), h]; };
+  const bars = html => new Set([...html.matchAll(/<rect x="([\d.]+)"/g)].map(m => m[1]));
+  assert.equal(bars(draw({})[0]).size, 2);
+  assert.equal(bars(draw({ 'דיור': [{ name: 'ריק', amount: 0 }] })[0]).size, 2);
+  const [html, h] = draw({ 'דיור': [{ name: 'שכירות', amount: 2800 }, { name: 'ועד', amount: 100 }], 'חשבונות': [1, 2, 3, 4, 5, 6].map(i => ({ name: 'ח' + i, amount: 100 })) });
+  assert.equal(bars(html).size, 3);
+  assert.ok(html.includes('שכירות') && html.includes('כל השאר') && !html.includes('בלי יעד') && !/NaN|undefined/.test(html));
+  const ys = [...html.matchAll(/<text[^>]* x="188\.0" y="([\d.]+)"/g)].map(m => Number(m[1]));
+  assert.ok(ys.length === 10 && ys.every((y, i) => y > 0 && y < h && (!i || y - ys[i - 1] >= 20)), String(ys));
 });

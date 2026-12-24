@@ -132,11 +132,12 @@
           </div>
           <button type="button" class="acct" id="allocOpen" aria-haspopup="dialog" aria-controls="alloc" aria-expanded="false" hidden><i data-icon="piggy-bank"></i><span id="allocSum"></span><i data-icon="chevron-down" class="chev"></i></button>
           <div class="acct-pop" id="alloc" popover="manual" role="dialog" aria-labelledby="allocTitle">
-            <div class="pop-head"><h3 id="allocTitle">פילוח החיסכון החודשי</h3><button type="button" class="icon-btn sq" id="allocReset" title="מחיקת כל היעדים" aria-label="מחיקת כל היעדים"><i data-icon="eraser"></i></button></div>
-            <p class="sub">שינוי של יעד מעדכן את החיסכון בתקציב.</p>
+            <div class="pop-head"><h3 id="allocTitle">פילוח התקציב</h3><button type="button" class="icon-btn sq" id="allocReset" title="מחיקת הפילוח" aria-label="מחיקת הפילוח"><i data-icon="eraser"></i></button></div>
+            <div class="inv-chips" id="allocParts" role="group" aria-label="מה לפלח"></div>
+            <p class="sub" id="allocHint"></p>
             <div class="alloc-bar" id="allocBar" aria-hidden="true"></div>
             <div class="sliders" id="allocList"></div>
-            <div class="alloc-foot"><button type="button" class="btn-ghost" id="allocAdd"><i data-icon="plus"></i> יעד חדש</button><span class="sub" id="allocNote" role="status"></span><button type="button" class="btn-ghost" id="allocSync" hidden></button></div>
+            <div class="alloc-foot"><button type="button" class="btn-ghost" id="allocAdd"><i data-icon="plus"></i> <span id="allocAddText"></span></button><span class="sub" id="allocNote" role="status"></span><button type="button" class="btn-ghost" id="allocSync" hidden></button></div>
           </div>
           <div class="form-actions">
             <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>

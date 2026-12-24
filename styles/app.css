@@ -266,6 +266,7 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 #allocList .slider-row { flex: none; --a400: var(--goal); --a500: var(--goal); } #allocList .slider-name { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; } #allocList .slider-name::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--goal); } #allocList .slider-hint { display: none; }
 .alloc-name { flex: 0 1 auto; field-sizing: content; min-width: 5ch; max-width: 100%; min-height: 0; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 500; text-overflow: ellipsis; pointer-events: auto; cursor: text; }
 .alloc-name:hover:not(:focus) { background: var(--surface); } .alloc-name:focus { outline: none; border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-halo); }
+#allocParts { margin-bottom: 10px; }
 .alloc-remove { border-color: transparent; background: none; color: var(--ink-3); } .alloc-remove svg { width: 14px; height: 14px; margin: 0; }
 .alloc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 36px; } .alloc-foot > .sub { margin: 0; font-size: 12.5px; } .alloc-foot > #allocSync { margin-inline-start: auto; }
 
@@ -600,7 +601,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* The chart fills its card, whatever the height of the sliders beside it. */
 .card:has(> .chart) { display: flex; flex-direction: column; }
 .card > .chart { position: relative; flex: 1 0 auto; height: auto; min-height: 260px; }
-@media (max-width: 760px) { .card > .chart:has(> svg.flow) { min-height: var(--flow-h, 260px); } }
+.card > .chart:has(> svg.flow) { min-height: var(--flow-h, 260px); }
 .chart > :is(svg.balance, svg.flow) { position: absolute; inset: 0; }
 .chart-line, .chart-area, .chart-rival { transition: d .18s cubic-bezier(.22, 1, .36, 1); }
 .bar-fill { background: linear-gradient(270deg, var(--a300), var(--a500)); }
@@ -944,7 +945,7 @@ html:not(.lite) #positionTools { display: none; }
 .growth-favs .subtle { flex: 1; padding: 7px 10px; text-align: start; }
 @media print { .growth-tools, #growthSaved, .growth-folds > .acct { display: none; }
   /* On paper there is nothing to open: what was folded is written out. */
-  .growth-folds { grid-template-columns: 1fr 1fr; } .growth-folds > .acct-pop:not(:empty, #gr-pop-sim), .has-items + .acct-pop { display: block !important; position: static; width: auto !important; border: 0; box-shadow: none; opacity: 1; scale: 1; translate: 0; } .growth-folds > .acct-pop::before { content: attr(aria-label); font-weight: 700; } .has-items + .acct-pop > :is(.sub:not(#yearlyTotal), .planned-sliders, .alloc-foot, button, form), .pop-head select { display: none; } }
+  .growth-folds { grid-template-columns: 1fr 1fr; } .growth-folds > .acct-pop:not(:empty, #gr-pop-sim), .has-items + .acct-pop { display: block !important; position: static; width: auto !important; border: 0; box-shadow: none; opacity: 1; scale: 1; translate: 0; } .growth-folds > .acct-pop::before { content: attr(aria-label); font-weight: 700; } .has-items + .acct-pop > :is(.sub:not(#yearlyTotal), .planned-sliders, .alloc-foot, #allocParts, button, form), .pop-head select { display: none; } }
 
 /* ── Settings pages, and links between screens ── */
 /* One grid for every page: the names in a column of one width, and all that is chosen fills the rest, from the same line to the panel's edge.

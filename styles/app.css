@@ -1713,7 +1713,7 @@ html:not(.lite) .lite-only { display: none; }
 .sec-tag { display: inline-flex; align-items: center; gap: 6px; min-width: 0; } .sec-tag > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-warn { color: var(--warn-ink); }
 #planBody { min-width: 0; } #planBody > .acct { margin: 0; background: var(--surface); box-shadow: var(--shadow-rest); }
-.plan-sum { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto auto; align-items: center; gap: 8px 22px; padding: 12px 18px; }
+.plan-sum { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto auto; align-items: center; gap: 8px 22px; padding: 12px 18px; } .plan-sum .btn-ghost { white-space: nowrap; }
 .plan-sums { display: flex; align-items: baseline; gap: 16px; min-width: 300px; font-size: 14px; } .plan-sums > strong { font-size: 17px; font-weight: 700; } .plan-sums > span { display: inline-flex; align-items: center; gap: 6px; } .plan-sums svg { width: 15px; height: 15px; }
 .plan-bar { position: relative; display: flex; gap: 2px; height: 14px; border-radius: 7px; background: var(--rail); overflow: hidden; } .plan-bar > i { flex: none; background: var(--sec); transition: width .25s ease; } .plan-bar > i[style*="width:0%"] { margin-inline-end: -2px; } .plan-bar > b { position: absolute; inset-block: 0; width: 3px; background: var(--ink); }
 .plan-state { min-width: 170px; color: var(--ink-3); font-size: 13px; }
@@ -1762,7 +1762,7 @@ html:not(.lite) .lite-only { display: none; }
   /* The list of sectors gives the height; the papers beside it are scrolled inside it. */
   .plan-list > .plan-foot { margin-top: auto; } .plan-side > .plan-papers { flex: 1; contain: size; }
 }
-@media (max-width: 1050px) { .plan-sum { grid-template-columns: 1fr auto; } .plan-bar { grid-column: 1 / -1; grid-row: 1; } .plan-state { grid-row: 3; } }
+@media (max-width: 1200px) { .plan-sum { grid-template-columns: 1fr auto; } .plan-bar { grid-column: 1 / -1; grid-row: 1; } .plan-state { grid-row: 3; } }
 @media (max-width: 760px) {
   .plan-row { grid-template-columns: 32px minmax(0, 1fr) 104px 28px; grid-template-areas: "sign name target menu" "sign now gap gap"; gap: 2px 8px; padding-block: 8px; } .plan-row > .plan-sign { grid-area: sign; } .plan-row > :is(.plan-name, .link-btn) { grid-area: name; } .plan-row > .plan-target { grid-area: target; } .plan-row > .plan-now { grid-area: now; } .plan-row > .plan-gap { grid-area: gap; } .plan-row > .icon-btn:last-child { grid-area: menu; }
   .plan-row > :is(.plan-grip, .plan-other, .plan-lock, i), .plan-row.is-top { display: none; }

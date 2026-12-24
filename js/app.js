@@ -1068,6 +1068,7 @@ function showView(name) {
   $('quizView').hidden = name !== 'quiz';
   $('trainingView').hidden = name !== 'training';
   $('calendarView').hidden = name !== 'calendar';
+  placeTools();   // before the screen is drawn: what fills the window measures from where it starts
 }
 // Exactly one item in the menu is the current page.
 function markMenu(area, key) {
@@ -1121,6 +1122,26 @@ function route() {
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
 const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', calendar: () => 'calendar', portfolio: () => portfolioView.view() })[areaNow()]();
+// In a wide window the head of the screen stands in the top bar: its name, what it is for, and its tools. The tools themselves
+// move, so they work the same in both places; in a narrower window and in print they are at the head of the screen.
+const wideBar = matchMedia('screen and (min-width: 1051px)'), headTools = new Map();
+const roomyBar = matchMedia('screen and (min-width: 1200px)');   // the line about the statements needs more room
+for (const q of [wideBar, roomyBar]) q.addEventListener('change', () => { placeTools(); syncTitle(); fitTables(); });
+function placeTools() {
+  for (const el of document.querySelectorAll('.main .page-head > :not(.eyebrow, h1, .sub), #trainTabs, #budHave, #budImportCard > .import-actions')) {
+    if (!headTools.has(el)) { const mark = document.createComment(''); el.before(mark); headTools.set(el, { mark, view: el.closest('.main > *') }); }
+  }
+  for (const [el, { mark, view }] of headTools) {
+    if ((el.id === 'budHave' ? roomyBar : wideBar).matches && !view.hidden) $('topTools').append(el);
+    else if (el.parentElement === $('topTools')) mark.after(el);
+  }
+}
+function syncTitle() {
+  const head = document.querySelector('.main > :not([hidden]) .page-head'), [name, why] = $('topTitle').querySelector('.top-name').children;
+  name.textContent = (head?.querySelector('h1')?.textContent || '').replace(/^מחשבון /, '');
+  why.textContent = why.title = name.title = head?.querySelector('.sub')?.textContent.trim() || '';
+}
+document.addEventListener('click', e => { const have = $('budHave'); if (have.open && have.parentElement === $('topTools') && !have.contains(e.target) && !e.target.closest('dialog')) have.open = false; });
 const narrow = matchMedia('(max-width: 640px)');   // a phone has room for the sign only
 narrow.addEventListener('change', () => syncTopbar());
 function syncTopbar() {
@@ -1128,6 +1149,7 @@ function syncTopbar() {
   pick.hidden = !list;
   if (list) pick.innerHTML = list.map(c => `<option value="${c}"${c === curOf(sheet) ? ' selected' : ''}>${narrow.matches ? CURRENCIES[c][0] : CURRENCIES[c].join(' ')}</option>`).join('');
   updateUndo();
+  syncTitle();
   document.querySelectorAll('[data-arrange-screen]').forEach(b => { b.hidden = !SCREENS[screenNow()] && screenNow() !== 'budgets/charts'; });
 }
 // The order of the cards inside a screen (panel-layout.js), set in the same small window as the home's.

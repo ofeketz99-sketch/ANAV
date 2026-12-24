@@ -197,9 +197,10 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     if (!cov.months.length) return;
     const miss = cov.missing, soft = cov.cards.flatMap(c => cov.months.filter(k => c.cells[k].state === 'partial').map(k => ({ card: c.card, month: k })));
     const say = l => l.slice(0, 4).map(where).join(', ') + (l.length > 4 ? ` ועוד ${l.length - 4}` : '');
-    $('budHaveSum').innerHTML = miss.length ? `<b>${miss.length === 1 ? 'חסר דף חיוב' : `חסרים ${miss.length} דפי חיוב`}:</b> ${say(miss)}` : soft.length ? `<b>לא סופי:</b> ${say(soft)}. כדאי לייבא שוב` : 'כל דפי החיוב נקלטו';
+    $('budHaveSum').innerHTML = miss.length ? `<b>${miss.length === 1 ? 'חסר דף חיוב' : `חסרים ${miss.length} דפי חיוב`}</b><span class="have-which">: ${say(miss)}</span>` : soft.length ? `<b>לא סופי</b><span class="have-which">: ${say(soft)}. כדאי לייבא שוב</span>` : 'כל דפי החיוב נקלטו';
     if (miss.length) $('budHaveSum').innerHTML += ' <button type="button" class="link-btn" data-manual-first>הזנת סכום</button>';
     $('budHave').classList.toggle('is-missing', miss.length > 0);
+    $('budHaveSum').title = miss.length ? say(miss) : soft.length ? `${say(soft)}. כדאי לייבא שוב` : '';
     const hand = (k, c, x) => `<td class="num"><button type="button" class="link-btn${x.manual ? '' : ' is-loss'}" data-manual="${k}|${esc(c.card)}" title="${x.manual ? 'שינוי הסכום שהוזן' : 'הזנת הסכום שחויב, גם 0'}">${x.manual ? ils(x.total) : 'חסר · הזנה'}</button>${x.manual ? '<small class="cell-note">הוזן ידנית</small>' : ''}</td>`;
     const cell = (x, k, c) => (x.manual || x.state === 'missing' ? hand(k, c, x) : x.state === 'final' ? `<td class="num" title="${x.chargeDate ? 'חיוב ' + day(x.chargeDate) : ''}">${ils(x.total)}</td>` : x.state === 'partial' ? `<td class="num" title="${x.asOf ? 'נכון ל־' + day(x.asOf) : ''}">${ils(x.total)}<small class="cell-note">לא סופי</small></td>` : '<td>–</td>');
     $('budHaveTable').innerHTML = `<thead><tr><th>חודש הקניות</th>${cov.cards.map(c => `<th>${esc(cardName(s, c.card))}</th>`).join('')}</tr></thead><tbody>${cov.months.slice().reverse().map(k => `<tr><td><b>${esc(B.monthName(k))}</b></td>${cov.cards.map(c => cell(c.cells[k], k, c)).join('')}</tr>`).join('')}</tbody>`;

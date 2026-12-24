@@ -40,7 +40,7 @@ const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב 
 const VIEW_SUB = {
   log: 'תיעוד קניה ומכירה כעסקה | תיעוד אחזקות | תנועת מזומן',
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
-  performance: '',
+  performance: 'איך התיק והעסקאות מתפתחים לאורך זמן.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
 };
 // A summary card, as in the old site: a label, the value, and a short line under it.

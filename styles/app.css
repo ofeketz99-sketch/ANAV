@@ -433,16 +433,7 @@ input[type="range"]:disabled { cursor: not-allowed; }
 .planned-list { position: relative; list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
 .planned-list li:not(.note) { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .is-leaving { position: absolute; pointer-events: none; }
-.mix-open { width: calc(100% - var(--set-name) - 8px); margin: 2px 0 0; margin-inline-start: calc(var(--set-name) + 8px); }
-[data-settings-page] .note.motion-note { margin-top: 8px; }
-.mix { margin: 10px 0 0; }
-.mix ul { display: grid; gap: 2px; margin: 8px 0; padding: 0; list-style: none; }
-.mix li { display: grid; grid-template-columns: 118px minmax(0, 1fr) 62px 26px; align-items: center; gap: 8px; font-size: 13px; }
-.mix li.is-off { color: var(--ink-3); }
-.mix li > .check { min-width: 0; font-size: 13px; }
-.mix input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); }
-.mix-pct { display: flex; flex-direction: row; align-items: center; gap: 3px; margin: 0; }
-.mix-pct input { width: 46px; min-height: 0; padding: 4px 5px; font-size: 13px; text-align: center; }
+[data-settings-page] .note.motion-note { min-height: 2lh; margin-top: 8px; }
 #backdropPick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
 #backdropPick button { display: grid; gap: 4px; padding: 4px 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); font-size: 11.5px; font-weight: 600; transition: border-color .12s ease, box-shadow .12s ease; }
 #backdropPick button:hover { border-color: var(--line-strong); }

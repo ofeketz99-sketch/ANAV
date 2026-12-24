@@ -10,10 +10,10 @@ import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, MIXED, motionOff, getKind, setKind, getMix, setMix, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
-import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js';
+import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
+import { WITHIN } from './transition-rules.js';
 import { initLite, isLite } from './lite.js';
 import { initPwa } from './pwa.js';
 import { initBackdrop } from './backdrop.js';
@@ -107,43 +107,15 @@ initPress();
 initTilt();
 initMarkers();
 const fitTables = initFill($('main'));
-$('transitionPick').innerHTML = Object.entries(KINDS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
-$('transitionPick').value = getKind();
-$('transitionPick').addEventListener('change', e => { setKind(e.target.value); drawMix(); showTransition(); });
-$('transitionTry').addEventListener('click', () => showTransition());
-$('mixOpen').addEventListener('click', () => { setKind($('transitionPick').value = 'mix'); drawMix(); $('transitionMix').querySelector('input').focus(); });
-drawMix();
-// The user's own rotation: each transition with its chance, and a look at it alone.
-function drawMix() {
-  const box = $('transitionMix');
-  box.hidden = getKind() !== 'mix';
-  $('mixOpen').hidden = !box.hidden;
-  if (box.hidden) return;
-  if (!box.childElementCount) box.innerHTML = `<p class="note">האחוזים תמיד משלימים ל־100: העלאה של מעבר אחד מקטינה את האחרים באותו יחס.</p><ul>${MIXED.map(k => `<li data-mix="${k}"><label class="check"><input type="checkbox" /> ${KINDS[k]}</label><input type="range" min="0" max="100" step="any" aria-label="הסיכוי של ${KINDS[k]}" /><label class="mix-pct"><input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="הסיכוי של ${KINDS[k]} באחוזים" />%</label><button type="button" class="icon-btn mini" aria-label="הדגמה של ${KINDS[k]}" title="הדגמה">${icon('play')}</button></li>`).join('')}</ul><button type="button" class="btn-ghost" data-mix-even>סיכוי שווה לכולם</button>`;
-  const mix = getMix(), shown = shownShares(mix);
-  for (const li of box.querySelectorAll('[data-mix]')) {
-    const k = li.dataset.mix, [on, range, num] = li.querySelectorAll('input');
-    on.checked = mix[k] > 0;
-    on.disabled = range.disabled = num.disabled = MIXED.every(o => o === k || !mix[o]);   // the last one cannot leave
-    range.value = mix[k];
-    if (num !== document.activeElement) num.value = shown[k];
-    li.classList.toggle('is-off', !(mix[k] > 0));
-  }
-}
-$('transitionMix').addEventListener('input', e => {
-  const k = e.target.closest('[data-mix]')?.dataset.mix;
-  if (!k || (e.target.type === 'number' && e.target.value === '')) return;
-  setMix(e.target.type === 'checkbox' ? toggleKind(getMix(), k, e.target.checked) : setShare(getMix(), k, e.target.value));
-  drawMix();
+$('transitionPick').value = transitionsOn() ? 'on' : 'none';
+$('transitionPick').addEventListener('change', e => setTransitions(e.target.value !== 'none'));
+// A look at the transitions, one at each press: the open page changes places with itself.
+let shownKind = -1;
+$('transitionTry').addEventListener('click', () => {
+  const kinds = Object.keys(KINDS), as = kinds[shownKind = (shownKind + 1) % kinds.length];
+  $('transitionNote').textContent = `הדגמה: ${KINDS[as]}, ${WITHIN.includes(as) ? 'בתוך אזור' : 'בין אזורים'}. לחיצה נוספת מציגה את הבא.`;
+  pageTransition($('main'), () => {}, { replay: true, as });
 });
-$('transitionMix').addEventListener('focusout', drawMix);   // a number left empty or out of range is written as it is
-$('transitionMix').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if ('mixEven' in b.dataset) { setMix(evenMix(MIXED, MIXED.filter(k => k !== 'none'))); drawMix(); } else showTransition(b.closest('[data-mix]').dataset.mix);
-});
-// The open page changes places with itself, so the choice can be seen at once: one that was asked for by name, on any page.
-function showTransition(as = ['random', 'mix'].includes(getKind()) ? '' : getKind()) { pageTransition($('main'), () => {}, { replay: true, as }); }
 
 // ── Calculator screens ────────────────────────────────────────
 let current = 'mortgage';

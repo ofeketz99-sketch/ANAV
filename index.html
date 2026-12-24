@@ -576,10 +576,8 @@
           <h3>תנועה</h3>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
           <div class="set-row"><label for="pressPick">אפקטי לחיצה</label><select id="pressPick"></select></div>
-          <div class="set-row"><label for="transitionPick">מעבר בין אזורים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
-          <button type="button" class="btn-ghost mix-open" id="mixOpen">עריכת הרוטציה שלי</button>
-          <div class="mix" id="transitionMix" hidden></div>
-          <p class="note motion-note">בין דפים של אותו אזור, למשל ממשכנתא להלוואה, המעבר הוא תמיד "אחד אחד". בדף עם תיבה גדולה מופיעים רק מעברים רגועים. מעבר אחר שנבחר מוחלף שם בעמעום.</p>
+          <div class="set-row"><label for="transitionPick">מעבר בין מסכים</label><select id="transitionPick"><option value="on">לפי אזור</option><option value="none">ללא מעבר</option></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <p class="note motion-note" id="transitionNote" role="status">בתוך אזור: היפוך, שינוי צורה, פופ ואחד אחד. בין אזורים: מפל ואיסוף לנקודה. תיבה גדולה תמיד מתחלפת בשקט במקומה.</p>
           <h3 id="backdropLabel">רקע</h3>
           <div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div>
           <div class="set-row"><label for="backdropMove">תנועת הרקע</label><select id="backdropMove"></select></div>

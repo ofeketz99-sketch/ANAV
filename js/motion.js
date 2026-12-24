@@ -2,28 +2,18 @@
 // The new page is always applied at once; what leaves the screen is a picture of the old one, so a quick click never
 // meets a half-switched page. With reduced motion, or in a hidden tab, things simply switch.
 
-import { readMix, pickSuitable, suitable } from './transition-mix.js';
+import { WITHIN, BETWEEN, turns, isBig, canMorph } from './transition-rules.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const motionOff = () => reduced.matches || document.hidden;
 
-// ── Which transition: between screens of one area always the same one, "one by one" (WITHIN), so moving about in an area feels
-// like one place. Between areas one of the others: random by default. mix: the user's own rotation (transition-mix.js) ──
-const WITHIN = 'sequence';
-export const KINDS = { random: 'אקראי', mix: 'הרוטציה שלי', morph: 'שינוי צורה', cascade: 'מפל', flip: 'היפוך כרטיסים', gather: 'איסוף לנקודה', pop: 'החלפה בפופ', fade: 'החלפה בעמעום', none: 'ללא מעבר' };
-const KIND_KEY = 'anav.transition', MIX_KEY = 'anav.transition.mix';
-// What a rotation is made of. Switching with no transition can be a part of it, but only when asked for.
-export const MIXED = Object.keys(KINDS).filter(k => k !== 'random' && k !== 'mix');
-export function getKind() {
-  try { const k = localStorage.getItem(KIND_KEY); return Object.hasOwn(KINDS, k) ? k : 'random'; } catch (_) { return 'random'; }
-}
-export function setKind(k) { try { localStorage.setItem(KIND_KEY, k); } catch (_) { /* no storage */ } }
-export function getMix() {
-  let raw = null;
-  try { raw = JSON.parse(localStorage.getItem(MIX_KEY) || 'null'); } catch (_) { /* unreadable: all alike */ }
-  return readMix(raw, MIXED, MIXED.filter(k => k !== 'none'));
-}
-export function setMix(mix) { try { localStorage.setItem(MIX_KEY, JSON.stringify(mix)); } catch (_) { /* no storage */ } }
+// ── Which transition: inside an area one list, between areas another (transition-rules.js), each by turns ──
+export const KINDS = { flip: 'היפוך כרטיסים', morph: 'שינוי צורה', pop: 'החלפה בפופ', sequence: 'אחד אחד', cascade: 'מפל', gather: 'איסוף לנקודה' };
+const KIND_KEY = 'anav.transition';
+// Anything but "none" is on, also the name of a single transition that was kept here before.
+export function transitionsOn() { try { return localStorage.getItem(KIND_KEY) !== 'none'; } catch (_) { return true; } }
+export function setTransitions(on) { try { localStorage.setItem(KIND_KEY, on ? 'on' : 'none'); } catch (_) { /* no storage */ } }
+const nextWithin = turns(WITHIN), nextBetween = turns(BETWEEN);
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const shuffle = list => {
@@ -31,18 +21,6 @@ const shuffle = list => {
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 };
-// Each kind comes up once before any repeats, and never the same one twice in a row. `fit`: the kinds that suit this
-// change of pages. One that does not suit waits in the bag for a page that it does.
-let bag = [], lastKind = '';
-function nextKind(fit) {
-  const chosen = getKind();
-  if (chosen === 'mix') return pickSuitable(getMix(), fit, Math.random());
-  if (chosen !== 'random') return fit.includes(chosen) ? chosen : 'fade';
-  if (!bag.length) bag = shuffle(MIXED.filter(k => k !== 'none'));
-  const can = k => k !== 'none' && k !== lastKind && fit.includes(k), at = bag.findLastIndex(can);
-  return (lastKind = at < 0 ? (shuffle(fit.filter(can))[0] ?? 'fade') : bag.splice(at, 1)[0]);
-}
-
 const ease = {
   in: t => t ** 2.6,
   inOut: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
@@ -151,12 +129,19 @@ function spark(layer, at, origin, delay, dur) {
   play(dot, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.6 }, { transform: 'scale(0)', opacity: 0 }], { duration: dur, delay, easing: 'ease-in-out', fill: 'both' });
 }
 
+// What a big box does in every transition, in place of what the small ones do: it is exchanged where it stands.
+const STILL = {
+  leave: (g, delay = 0) => fly(g.el, {}, { s: 0.985 }, { dur: 120, delay, easing: ease.in, opacity: t => 1 - t, fill: 'both' }),
+  arrive: (u, delay) => fly(u.el, { y: 10, s: 0.985 }, {}, { dur: 200, delay, opacity: t => t * 2 }),
+};
+
 // How each kind leaves. Returns the moment (ms) the screen is clear.
 const LEAVE = {
   // Every box falls off the screen at its own moment and its own speed; the new ones start as the last are leaving.
   cascade(ghosts) {
-    let last = 0;
+    let last = 150;
     for (const g of ghosts) {
+      if (g.big) { STILL.leave(g); continue; }
       const delay = rand(0, 60), dur = rand(140, 200);
       last = Math.max(last, delay + dur);
       fly(g.el, {}, { y: innerHeight - g.rect.top + 60, r: rand(-9, 9) }, { dur, delay, easing: t => t ** 2.2, fill: 'both' });
@@ -165,14 +150,15 @@ const LEAVE = {
   },
   gather(ghosts, { from }) {
     for (const g of ghosts) {
+      if (g.big) { STILL.leave(g, 40); continue; }
       const c = centre(g.rect);
       fly(g.el, {}, { x: from.x - c.x, y: from.y - c.y, s: 0.03, r: rand(-40, 40) }, { dur: 160, delay: rand(0, 40), easing: ease.in, bend: rand(-140, 140), opacity: t => (t < 0.8 ? 1 : (1 - t) * 5), fill: 'both' });
     }
     return 170;
   },
-  sequence(ghosts, { calm }) {
+  sequence(ghosts) {
     const step = Math.min(16, 90 / Math.max(1, ghosts.length));
-    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, calm ? { s: 0.985 } : { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 90, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
+    shuffle(ghosts).forEach((g, i) => fly(g.el, {}, g.big ? { s: 0.985 } : { x: rand(-26, 26), y: rand(-26, 26), s: 0.86, r: rand(-4, 4) }, { dur: 90, delay: i * step, easing: ease.in, opacity: t => 1 - t, fill: 'both' }));
     return ghosts.length * step + 50;
   },
 };
@@ -180,7 +166,7 @@ const LEAVE = {
 const ARRIVE = {
   cascade: (u, delay) => fly(u.el, { y: -u.rect.bottom - 40, r: rand(-3, 3) }, {}, { dur: rand(220, 310), delay: delay + rand(0, 90), easing: ease.drop }),
   gather: (u, delay, { to }) => { const c = centre(u.rect); return fly(u.el, { x: to.x - c.x, y: to.y - c.y, s: 0.03, r: rand(-30, 30) }, {}, { dur: 240, delay: delay + rand(0, 50), bend: rand(-130, 130), opacity: appear }); },
-  sequence: (u, delay, { order, step, calm }) => fly(u.el, calm ? { y: 10, s: 0.985 } : { y: 22, s: 0.9 }, {}, { dur: 180, delay: delay + order.get(u) * step, easing: calm ? ease.out : ease.back, opacity: t => t * 2 }),
+  sequence: (u, delay, { order, step }) => fly(u.el, u.big ? { y: 10, s: 0.985 } : { y: 22, s: 0.9 }, {}, { dur: 180, delay: delay + order.get(u) * step, easing: u.big ? ease.out : ease.back, opacity: t => t * 2 }),
 };
 
 // Each new box with the old box nearest to it; `left` are old boxes nobody took.
@@ -198,13 +184,14 @@ function pairUp(units, ghosts) {
 // Kinds where the old page and the new one move together. Each returns the animations of the new boxes.
 const TOGETHER = {
   // Every box becomes the box that takes its place.
-  morph(units, ghosts) {
-    const { pairs, left } = pairUp(units, ghosts);
+  morph(units, ghosts, { pairs, left, screen }) {
     const over = (a, b) => { const p = centre(a), q = centre(b); return `translate(${p.x - q.x}px, ${p.y - q.y}px) scale(${a.width / b.width}, ${a.height / b.height})`; };
     const timing = { duration: 320, easing: 'cubic-bezier(.45, 0, .1, 1)' };
-    for (const g of left) { melt(g.el, { dur: 110 }); fly(g.el, {}, { s: 0.94 }, { dur: 150, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }); }
+    for (const g of left) { if (g.big) { STILL.leave(g); continue; } melt(g.el, { dur: 110 }); fly(g.el, {}, { s: 0.94 }, { dur: 150, easing: ease.inOut, opacity: t => 1 - t, fill: 'both' }); }
     return units.flatMap(u => {
       const g = pairs.get(u);
+      if (g && !canMorph(g.rect, u.rect, screen)) { STILL.leave(g); return [STILL.arrive(u, 100)]; }
+      if (!g && u.big) return [STILL.arrive(u, 100)];
       if (!g) return [fly(u.el, { s: 0.94 }, {}, { dur: 180, delay: 120, opacity: t => t * 1.5 }), ...clearUp(u.el, { dur: 190, delay: 120 })];
       melt(g.el, { dur: 110 });
       play(g.el, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.36 }, { opacity: 0, offset: 0.56 }, { transform: over(u.rect, g.rect), opacity: 0 }], { ...timing, fill: 'both' });
@@ -215,8 +202,8 @@ const TOGETHER = {
   // Cards turn over, from the menu's side outwards.
   flip(units, ghosts, { box }) {
     const turn = d => `perspective(1400px) rotateY(${d}deg)`, lag = r => 90 * (box.right - r.right) / box.width + 40 * Math.max(0, r.top - box.top) / innerHeight;
-    for (const g of ghosts) play(g.el, [{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 110, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
-    return units.map(u => play(u.el, [{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 200, delay: 110 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
+    for (const g of ghosts) if (g.big) STILL.leave(g); else play(g.el, [{ transform: turn(0), opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: turn(-90), opacity: 0 }], { duration: 110, delay: lag(g.rect), easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'both' });
+    return units.map(u => u.big ? STILL.arrive(u, 110) : play(u.el, [{ transform: turn(90), opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: turn(0), opacity: 1 }], { duration: 200, delay: 110 + lag(u.rect), easing: 'cubic-bezier(.15, .7, .25, 1)', fill: 'backwards' }));
   },
 };
 
@@ -231,11 +218,11 @@ function finish() {
 reduced.addEventListener('change', finish);
 
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
- * `replay`: the same page again, to show what the chosen transition looks like. `as`: this transition, whatever is chosen.
- * A page with a big box, the old or the new, gets only a calm transition (`suitable` in transition-mix.js), unless `as` asks. */
+ * `replay`: the same page again, to show what a transition looks like. `as`: this transition, whatever the turn is.
+ * In all of them a big box, the old or the new, is only exchanged in its place (`STILL`). */
 export function pageTransition(root, apply, { first = false, replay = false, as = '', area = () => null } = {}) {
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
-  if (motionOff() || (as || (!first && getKind())) === 'none') { finish(); apply(); toTop(); return; }
+  if (motionOff() || (!as && !first && !transitionsOn())) { finish(); apply(); toTop(); return; }
 
   // A click while the old page is still leaving: let it finish, and only change what comes in.
   const now = performance.now();
@@ -271,17 +258,16 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
   }
 
   const screen = { width: innerWidth, height: innerHeight }, { pairs, left } = pairUp(units, ghosts);
-  const fit = suitable(MIXED, [...units.map(u => [pairs.get(u)?.rect, u.rect]), ...[...left].map(g => [g.rect, null])], screen);
-  const calm = fit.length < MIXED.length, kind = as || (first || inside ? WITHIN : nextKind(fit));
+  for (const x of [...units, ...ghosts]) x.big = isBig(x.rect, screen);
+  const kind = as || (first ? 'sequence' : inside ? nextWithin() : nextBetween());
   layer.dataset.kind = kind;
-  if (kind === 'none') { entering.forEach(a => a.cancel()); finish(); layer.remove(); return; }
 
   const box = root.getBoundingClientRect();
   const stage = { left: box.left + 60, right: box.right - 60, top: Math.max(90, box.top), bottom: innerHeight - 60 };
   const side = x => ({ x, y: rand(stage.top + 60, stage.bottom - 60) });
   const [from, to] = shuffle([side(stage.left), side(stage.right)]);
   const step = Math.min(20, 120 / Math.max(1, units.length));
-  const scene = { box, from, to, step, calm, order: new Map(shuffle(units).map((u, i) => [u, i])) };
+  const scene = { box, from, to, step, pairs, left, screen, order: new Map(shuffle(units).map((u, i) => [u, i])) };
 
   let clear = 0, end, charts = 100;
   const separate = !!ARRIVE[kind] || !!leaving;
@@ -290,8 +276,9 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     clear = leaving ? (run.enterAt - now) / PACE : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
     if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
+      if (u.big && arrive !== ARRIVE.sequence) { entering.push(STILL.arrive(u, clear + 40)); continue; }
       entering.push(arrive(u, clear, scene));
-      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60), calm));
+      if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60), u.big));
     }
     end = clear + 300;
     if (arrive === ARRIVE.cascade) charts = 200;
@@ -300,21 +287,20 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     end = 400;
     if (kind === 'morph') charts = 160;
   } else {
-    // Each new box takes the place of the old box nearest to it, at its own random moment.
-    const pop = kind === 'pop';
+    // Pop: each new box takes the place of the old box nearest to it, at its own random moment.
     const swapOut = (g, d) => {
-      melt(g.el, { dur: pop ? 100 : 160, delay: d });
-      if (pop) fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 130, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.8 - t * 1.8, fill: 'both' });
-      else fly(g.el, {}, {}, { dur: 200, delay: d, opacity: t => 1.5 - t * 1.5, fill: 'both' });
+      if (g.big) { STILL.leave(g, d); return; }
+      melt(g.el, { dur: 100, delay: d });
+      fly(g.el, {}, { s: 0.55, r: rand(-7, 7) }, { dur: 130, delay: d, easing: t => ease.in(t) - 0.35 * Math.sin(Math.PI * t) * (1 - t), opacity: t => 1.8 - t * 1.8, fill: 'both' });
     };
     for (const u of units) {
-      const d = rand(0, pop ? 90 : 60);
+      const d = rand(0, 90);
       if (pairs.get(u)) swapOut(pairs.get(u), d);
-      if (pop) entering.push(fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 220, delay: d + 80, easing: ease.back, opacity: appear }), ...clearUp(u.el, { dur: 200, delay: d + 100 }));
-      else entering.push(fly(u.el, {}, {}, { dur: 220, delay: d + 100, opacity: t => t * 1.4 }), ...clearUp(u.el, { dur: 240, delay: d + 110 }));
+      if (u.big) entering.push(STILL.arrive(u, d + 80));
+      else entering.push(fly(u.el, { s: 0.5, r: rand(-6, 6) }, {}, { dur: 220, delay: d + 80, easing: ease.back, opacity: appear }), ...clearUp(u.el, { dur: 200, delay: d + 100 }));
     }
     for (const g of left) swapOut(g, rand(0, 60));
-    charts = pop ? 140 : 160;
+    charts = 140;
     end = 350;
   }
   entering.push(...drawCharts(root, clear + charts));

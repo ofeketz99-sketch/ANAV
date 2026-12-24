@@ -20,17 +20,19 @@ export const ChartData=(()=>{
   }
   // ---------- datasets ----------
   function build(ctx){
-    const {pf,calc,daily,E}=ctx;
+    const {pf,calc,daily,E,plan}=ctx;
     const ins=s=>E.instrumentOf(pf,s);
+    // The sector of the active plan, beside the one written on the paper. tones: the colour each has in the plan.
+    const NO_PLAN='אין תכנית',LOOSE='לא משויך',planOf=s=>plan?plan.of(s)||LOOSE:NO_PLAN,planField={label:'סקטור בתכנית',type:'cat',tones:plan?{[LOOSE]:7,...Object.fromEntries(plan.sectors.map(s=>[s.name,s.color]))}:null};
     const ds={};
     ds.trades={label:'עסקאות',key:'trades',fields:{
         endDate:{label:'תאריך סגירה',type:'date'},startDate:{label:'תאריך פתיחה',type:'date'},
-        symbol:{label:'נייר',type:'cat'},market:{label:'שוק',type:'cat'},sector:{label:'סקטור',type:'cat'},kind:{label:'סוג נכס',type:'cat'},
+        symbol:{label:'נייר',type:'cat'},market:{label:'שוק',type:'cat'},sector:{label:'סקטור',type:'cat'},planSector:planField,kind:{label:'סוג נכס',type:'cat'},
         status:{label:'מצב',type:'cat'},result:{label:'תוצאה',type:'cat'},tag:{label:'תגית',type:'cat'},style:{label:'סוג עסקה',type:'cat'},
         netUSD:{label:'נטו ($)',type:'num',unit:'USD'},netILS:{label:'נטו (₪)',type:'num',unit:'ILS'},
         feesUSD:{label:'עמלות ($)',type:'num',unit:'USD'},returnPct:{label:'תשואה לעסקה',type:'num',unit:'pct'},days:{label:'ימי החזקה',type:'num',unit:'days'}},
       rows:calc.trades.map(t=>{const i=ins(t.symbol),tags=t.plan?.tags||[];return {id:t.id,endDate:t.endDate,startDate:t.startDate,symbol:t.symbol,market:E.MARKETS[t.market].label,
-        sector:i.sector||'לא מוגדר',kind:KIND[i.kind]||(t.market==='CRYPTO'?'קריפטו':'לא מוגדר'),status:t.status==='open'?'פתוחה':'סגורה',
+        sector:i.sector||'לא מוגדר',planSector:planOf(t.symbol),kind:KIND[i.kind]||(t.market==='CRYPTO'?'קריפטו':'לא מוגדר'),status:t.status==='open'?'פתוחה':'סגורה',
         result:t.status!=='closed'?'פתוחה':t.net>0?'רווח':t.net<0?'הפסד':'איזון',tag:tags[0]||'ללא תגית',tags,style:t.plan?.style||'לא הוגדר',
         netUSD:t.status==='closed'&&t.currency==='USD'?t.net:null,netILS:t.status==='closed'&&t.currency==='ILS'?t.net:null,
         feesUSD:t.currency==='USD'?t.fees:null,returnPct:t.returnPct,days:t.days};})};
@@ -45,10 +47,10 @@ export const ChartData=(()=>{
           feeUSD:trade&&cur==='USD'?fee:null,feeILS:trade&&cur==='ILS'?fee:null,
           depositsILS:(t.type==='deposit'||t.type==='withdrawal')&&t.currency==='ILS'?f.ILS:null,realizedUSD:cur==='USD'&&info.realized!==undefined?info.realized:null};})};
     ds.holdings={label:'אחזקות',key:'holdings',fields:{
-        symbol:{label:'נייר',type:'cat'},sector:{label:'סקטור',type:'cat'},kind:{label:'סוג נכס',type:'cat'},currency:{label:'מטבע',type:'cat'},market:{label:'שוק',type:'cat'},
+        symbol:{label:'נייר',type:'cat'},sector:{label:'סקטור',type:'cat'},planSector:planField,kind:{label:'סוג נכס',type:'cat'},currency:{label:'מטבע',type:'cat'},market:{label:'שוק',type:'cat'},
         valueIls:{label:'שווי (₪)',type:'num',unit:'ILS'},weight:{label:'משקל בתיק',type:'num',unit:'pct'},
         unrealizedUSD:{label:'רווח לא ממומש ($)',type:'num',unit:'USD'},unrealizedPct:{label:'רווח לא ממומש %',type:'num',unit:'pct'}},
-      rows:calc.holdings.map(h=>{const i=ins(h.symbol);return {id:h.symbol,symbol:h.symbol,sector:i.sector||'לא מוגדר',kind:KIND[i.kind]||(h.market==='CRYPTO'?'קריפטו':'לא מוגדר'),
+      rows:calc.holdings.map(h=>{const i=ins(h.symbol);return {id:h.symbol,symbol:h.symbol,sector:i.sector||'לא מוגדר',planSector:planOf(h.symbol),kind:KIND[i.kind]||(h.market==='CRYPTO'?'קריפטו':'לא מוגדר'),
         currency:h.currency==='USD'?'דולר':'שקל',market:E.MARKETS[h.market].label,valueIls:h.valueIls,weight:h.weight,
         unrealizedUSD:h.currency==='USD'?h.unrealized:null,unrealizedPct:h.unrealizedPct};})};
     // The return since the first day, without the money that was put in or taken out: the changes of the days, chained.
@@ -178,7 +180,7 @@ export const ChartData=(()=>{
       if(tot.length>1)refs.push({label:'ממוצע',value:tot.reduce((a,v)=>a+v,0)/tot.length});
       if(ms[0].agg==='sum'&&!(cfg.filters||[]).some(f=>f?.value))for(const l of d.limits||[])if(l.x===cfg.x&&l.grain===(cfg.grain||'month')&&l.field===ms[0].field)refs.push({label:l.label,value:l.value,note:`${tot.filter(v=>v>l.value).length} מתוך ${tot.length} חודשים מעליה`});
     }
-    return {refs,plain:!!ms[0].f.plain,ordered:!!xf.order,kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
+    return {refs,tones:xf.tones||null,groupTones:ms.length===1&&gf?.tones||null,plain:!!ms[0].f.plain,ordered:!!xf.order,kind:xf.type==='date'?'time':'cat',xs,series,units,count:rows.length,grain:cfg.grain||'month'};
   }
   return {build,check,suggest,compute,aggsFor,bucket,MAX_METRICS,UNIT,AGGS,TYPES,GRAINS};
 })();

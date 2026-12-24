@@ -89,6 +89,7 @@
             <h2>נתונים</h2>
             <p class="note" id="formNote" role="status"></p>
             <div class="data-tools" id="dataTools" role="group" aria-label="פעולות על הנתונים">
+              <button type="button" id="positionCap" class="btn-ghost pos-cap" hidden></button>
               <span id="positionTools" hidden>
                 <span id="positionSaved" hidden></span>
                 <button type="button" id="positionSave" class="icon-btn sq" title="שמירת הפוזיציה" aria-label="שמירת הפוזיציה"><i data-icon="bookmark"></i></button>
@@ -465,6 +466,7 @@
             <label>סטופ (מחיר עצירה, אופציונלי)<input name="stop" type="number" min="0" step="any" inputmode="decimal" /></label>
             <label>עמלה<input name="fee" type="number" min="0" step="any" inputmode="decimal" /></label>
             <label>שער דולר ביום העסקה (אופציונלי)<input name="fxRate" type="number" min="0" step="any" inputmode="decimal" /><button type="button" class="offer" id="txFxOffer" hidden></button></label>
+            <p class="tx-plan is-wide" id="txPlan" role="status" hidden></p>
           </div>
           <div class="tx-cash" id="txCash" hidden>
             <label class="cash-symbol">סימול (לדיבידנד או עמלה, אופציונלי)<input name="cashSymbol" type="text" maxlength="40" /></label>

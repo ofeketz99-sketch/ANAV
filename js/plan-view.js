@@ -184,13 +184,31 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     if (!plan || P.isNewer(raw())) { box.innerHTML = '<p class="plan-none">אין עדיין תכנית. בתכנון קובעים כמה מהתיק הולך לכל סקטור, וכאן רואים כמה באמת נמצא בו.</p><div class="form-actions plan-go"><button type="button" class="btn-primary" data-plan-go>לתכנון תיק</button></div>'; return; }
     const r = P.compare(plan, calc), most = longest(r), missing = missingText(r), warn = [missing, r.sectors.some(s => s.negative) ? 'המזומן שלילי' : '', ...r.caps.filter(c => c.over).map(c => `"${esc(c.name)}": ${pct(c.weight)}, מעל התקרה של ${pct(c.limit, two)}`), r.countOver ? `${r.count} מניות, והמרבי הוא ${plan.defaults.count}` : ''].filter(Boolean);
     const paper = (p, loose) => `<div class="pvs-paper"><b dir="ltr">${esc(p.symbol)}</b><span class="${p.overCap ? 'is-warn' : ''}">${p.held ? pct(p.weight) : P.STATES[p.state]}</span>${loose ? toSector(plan, p) : `<span>יעד ${pct(p.target, two)}</span><span class="${p.overCap ? 'is-warn' : ''}">תקרה ${pct(p.cap, two)}</span>`}</div>`;
-    const line = (s, loose) => `<details class="pvs" data-pvs="${esc(s.id)}"${opened.has(s.id) ? ' open' : ''}${loose && !s.held ? ' hidden' : ''}><summary>${tagOf(s)}${meter(s.weight, s.targetPct, most, s.color)}<b>${s.weight === null && s.value !== null ? money(s.value) : pct(s.weight)}</b><span>${pct(s.targetPct)}</span><span class="plan-gap" data-status="${loose || s.negative ? 'over' : s.status}">${loose ? 'צריך שיוך' : `${gapWord(s.status, s.gapPct, pct)}${['short', 'over'].includes(s.status) ? `<small>${money(Math.abs(s.gapIls))}</small>` : ''}`}</span><i class="chev">${icon('chevron-down')}</i></summary>
+    const line = (s, loose) => `<details class="pvs" data-pvs="${esc(s.id)}"${opened.has(s.id) ? ' open' : ''}${loose && !s.held ? ' hidden' : ''}><summary>${tagOf(s)}${meter(s.weight, s.targetPct, most, s.color)}<b>${s.weight === null && s.value !== null ? money(s.value) : pct(s.weight)}</b><span>${s.target && s.targetPct === null ? money(s.targetIls) : pct(s.targetPct)}</span><span class="plan-gap" data-status="${loose || s.negative ? 'over' : s.status}">${loose ? 'צריך שיוך' : `${gapWord(s.status, s.gapPct, pct)}${['short', 'over'].includes(s.status) ? `<small>${money(Math.abs(s.gapIls))}</small>` : ''}`}</span><i class="chev">${icon('chevron-down')}</i></summary>
       <div class="pvs-papers">${s.cash ? `<p class="sub">${ils(calc.cash.ILS)} · ${usd(calc.cash.USD)}</p>` : s.papers.filter(p => !loose || p.held).map(p => paper(p, loose)).join('') || '<p class="sub">אין מניות בסקטור הזה.</p>'}</div></details>`;
     put(box, `<p class="note live-line pvs-warn is-warn"><span>${warn.join(' · ')}</span></p><div class="pvs is-top" aria-hidden="true"><span>סקטור</span><span></span><span>בפועל</span><span>יעד</span><span>הפער</span></div>${r.sectors.map(s => line(s)).join('')}${line({ ...NOWHERE, ...r.loose, id: LOOSE, targetPct: null, status: 'none', gapPct: null }, true)}`);
   }
   /** Puts a held paper in a sector of the active plan, from another screen. The undo of this screen takes it back. */
-  function assignActive(symbol, to) {
-    const s = state(), plan = P.activePlan(s), next = plan && P.assign(plan, heldPaper(symbol), to);
+  // The line of the buy form. picked: the sector chosen there for a paper that has none; it is kept only once the buy is saved.
+  const needsSector = symbol => { const plan = P.activePlan(state()); return !!plan && !P.isNewer(raw()) && !P.sectorOfPaper(plan, symbol); };
+  function renderBuy(box, buy, picked) {
+    const now = P.activePlan(state());
+    box.hidden = !buy || !now || P.isNewer(raw());
+    if (box.hidden) return;
+    const loose = buy.symbol && needsSector(buy.symbol), plan = loose && picked ? P.assign(now, { symbol: buy.symbol, market: buy.market }, picked) : now, r = P.afterBuy(plan, compute(), buy), parts = [], warn = [];
+    const room = (left, what) => (left < -0.005 ? warn : parts).push(left < -0.005 ? `${pct(-left)} מעל ${what}` : `נשאר ${pct(left)} עד ${what}`);
+    if (r?.missing) warn.push(missingText(r.missing));
+    else if (r) {
+      if (r.sector) { parts.push(`אחרי הקנייה ${pct(r.weight)}`); if (r.targetLeft !== null) room(r.targetLeft, 'היעד'); for (const c of r.caps) warn.push(`"${esc(c.name)}" ${pct(c.weight)}, מעל ${pct(c.limit, two)}`); }
+      if (r.capLeft !== null) room(r.capLeft, 'תקרת המניה');
+      if (r.countOver) warn.push(`${r.count} מניות, והמרבי הוא ${plan.defaults.count}`);
+    }
+    put(box, `<span${r?.sector && !loose ? '' : ' hidden'}>${tagOf(r?.sector || NOWHERE)}</span><select class="plan-to" data-k="buyto" data-buy-to data-value="${esc(picked || '')}" aria-label="שיוך המניה לסקטור"${loose && r ? '' : ' hidden'}><option value="">שיוך לסקטור…</option>${options(now)}</select><span>${parts.join(' · ')}</span><span class="is-warn"${warn.length ? '' : ' hidden'}>${warn.join(' · ')}</span>`);
+  }
+  /** For the position calculator: the room left up to the cap of a paper of the plan (portfolio-plan.js capRoom), or null. */
+  const roomFor = symbol => (P.isNewer(raw()) ? null : P.capRoom(P.activePlan(state()), compute(), symbol));
+  function assignActive(symbol, to, paper = heldPaper(symbol)) {
+    const s = state(), plan = P.activePlan(s), next = plan && P.assign(plan, paper, to);
     if (!next || next === plan) return;
     save(P.changePlan(s, plan.id, () => next));
     changed();
@@ -332,5 +350,5 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
   /** The sector of a paper in the active plan, to be shown beside its symbol. */
   const sectorOf = symbol => P.sectorOfPaper(P.activePlan(state()), symbol);
   const tag = symbol => { const s = sectorOf(symbol); return s ? tagOf(s) : ''; };
-  return { renderCard, sectorOf, tag, bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
+  return { renderCard, renderBuy, needsSector, roomFor, assign: assignActive, sectors: () => P.activePlan(state())?.sectors || [], sectorOf, tag, bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
 }

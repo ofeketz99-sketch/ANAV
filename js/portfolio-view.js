@@ -91,7 +91,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   const boards = createBoards({
     get: () => getStore().dashboards, set: d => { setStore({ ...getStore(), dashboards: d }); persist(); },
     period: key => PeriodFilter.parse(key, E.todayIso()), open: { trades: { says: 'לחיצה על עסקה פותחת את הניתוח שלה.', go: r => analysis.openTrade(r.id) } }, hasData: () => portfolio().transactions.length > 0,
-    datasets: () => ChartData.build({ pf: portfolio(), calc: computeNow(), daily: history.daily(), E }),
+    datasets: () => ChartData.build({ pf: portfolio(), calc: computeNow(), daily: history.daily(), E, plan: plan.active() ? { of: s => plan.sectorOf(s)?.name, sectors: plan.sectors() } : null }),
   });
   // The plan (plan-view.js): what is meant to be held, beside what the log says is held.
   const plan = createPlanView({ getStore, setStore, persist, compute: computeNow, papers, money: m => total(m), changed: () => render(), undone: () => onUndo() });
@@ -185,6 +185,14 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('priceStatus').innerHTML = `<i class="live-dot" data-live="${on ? 'on' : 'closed'}" aria-hidden="true"></i>${esc(parts.join(' · '))}`;
   }
 
+  // What the buy does to the plan, in one line whose place is kept, so that the form does not move while typing.
+  let buySector = '';
+  function drawBuyLine() {
+    const f = $('txForm').elements, symbol = E.cleanSymbol(f.symbol.value);
+    if (symbol !== $('txPlan').dataset.symbol) { buySector = ''; $('txPlan').dataset.symbol = symbol; }
+    plan.renderBuy($('txPlan'), f.type.value === 'buy' ? { symbol, market: f.market.value, qty: Number(f.qty.value), price: Number(f.price.value), fee: Number(f.fee.value || 0) } : null, buySector);
+  }
+
   function txFromForm() {
     const f = $('txForm').elements;
     const type = f.type.value;
@@ -228,13 +236,14 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const state = portfolio();
     const errors = E.validate(state, tx, marketOf(state));
     if (!showErrors(errors)) return;
-    const fromPlan = planned;
+    const fromPlan = planned, name = chosen?.symbol === tx.symbol ? chosen.name : '', to = tx.type === 'buy' && plan.needsSector(tx.symbol) ? buySector : '';
     const next = { ...raw(), transactions: [...(raw().transactions || []), tx] };
     const nextState = E.normalize(next);
     applyInstrument(nextState, tx);
     const style = tx.type === 'buy' ? $('txForm').elements.style.value : '';
     // A typed instrument's market and currency are saved with the portfolio, so the engine can read them back.
     save({ ...raw(), ...nextState });
+    if (to) plan.assign(tx.symbol, to, { symbol: tx.symbol, market: tx.market, name });
     if (style) setStyle(computeNow().trades.find(t => t.txIds.includes(tx.id))?.id, style);
     $('txForm').reset();
     $('txErrors').textContent = '';
@@ -409,6 +418,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     chosen = null;
     $('txTitle').textContent = 'רישום הכניסה ביומן';
     offerPrices();
+    drawBuyLine();
     (plan.symbol ? f.qty : f.symbol).focus();
   }
   // What the position calculator reads from here.
@@ -452,6 +462,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('txCash').hidden = trade;
     f.cashSymbol.parentElement.hidden = type !== 'dividend' && type !== 'fee';
     f.rate.parentElement.hidden = type !== 'fx';
+    drawBuyLine();
   }
 
   function render() {
@@ -601,9 +612,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     const f = $('txForm').elements;
     $('txType').addEventListener('change', () => { syncFormFields(); offerPrices(); });
     for (const el of [f.date, f.market]) el.addEventListener('change', offerPrices);
-    $('txForm').addEventListener('click', e => { const b = e.target.closest('.offer'); if (b) { e.preventDefault(); f[b.dataset.field].value = b.dataset.value; f[b.dataset.field].focus(); } });
+    $('txForm').addEventListener('click', e => { const b = e.target.closest('.offer'); if (b) { e.preventDefault(); f[b.dataset.field].value = b.dataset.value; f[b.dataset.field].focus(); drawBuyLine(); } });
+    $('txForm').addEventListener('input', e => { if (e.target.dataset.buyTo === undefined) drawBuyLine(); });
+    $('txForm').addEventListener('change', e => { if (e.target.dataset.buyTo !== undefined) buySector = e.target.value; drawBuyLine(); });
     const wrong = () => { $('txErrors').textContent = 'לא נמצא סימול כזה. סימול הוא אותיות באנגלית ומספרים.'; };
-    attachTicker(f.symbol, { data: papers, bad: wrong, pick: p => { chosen = p; $('txErrors').textContent = ''; const m = p.market || portfolio().instruments[p.symbol]?.market; if (m) f.market.value = m; offerPrices(); } });
+    attachTicker(f.symbol, { data: papers, bad: wrong, pick: p => { chosen = p; $('txErrors').textContent = ''; const m = p.market || portfolio().instruments[p.symbol]?.market; if (m) f.market.value = m; offerPrices(); drawBuyLine(); } });
     attachTicker(f.cashSymbol, { data: papers, bad: wrong, pick: () => { $('txErrors').textContent = ''; } });
     $('txSave').addEventListener('click', saveTx);
     f.style.addEventListener('change', () => chosenStyle(f.style, '', () => {}));

@@ -198,7 +198,7 @@ export function compare(plan, calc) {
     const money = cash ? { value: calc.cashIls ?? (calc.cash.USD ? null : calc.cash.ILS), known: calc.cash.ILS, missing: [] } : valueOf(papers.filter(p => p.held).map(p => held.get(p.symbol)));
     const weight = share(money.value), pct = targetPct(s.target, total), ils = targetIls(s.target, total), planned = round2(papers.reduce((sum, p) => sum + (p.target ?? 0), 0));
     return { ...s, cash, papers, ...money, weight, targetPct: pct, targetIls: ils, gapPct: pct === null || weight === null ? null : pct - weight, gapIls: ils === null || money.value === null ? null : ils - money.value,
-      status: s.target ? statusOf(weight, pct, plan.tolerance) : 'none', papersPct: planned, papersOver: pct !== null && planned > pct + EPS, negative: cash && (calc.cash.ILS < 0 || calc.cash.USD < 0) };
+      status: !s.target ? 'none' : pct === null ? 'unknown' : statusOf(weight, pct, plan.tolerance), papersPct: planned, papersOver: pct !== null && planned > pct + EPS, negative: cash && (calc.cash.ILS < 0 || calc.cash.USD < 0) };
   });
   // Held and in no sector, or written in the plan and left without one.
   const known = new Map(plan.papers.map(p => [p.symbol, p])), loose = [...calc.holdings.filter(h => !known.get(h.symbol)?.sectorId).map(h => paperOf(known.get(h.symbol), h)), ...plan.papers.filter(p => !p.sectorId && !held.has(p.symbol)).map(p => paperOf(p))];

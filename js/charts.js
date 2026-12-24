@@ -9,6 +9,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<':
 export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--c${i})`);
 export const COLOR_NAMES = ['הצבע הראשי', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק'];
 const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
+/** The colours names already have elsewhere (the sectors of the plan). Only when all have one and no two share it, and no other colour was chosen for the chart. */
+export const tonesFor = (tones, names, chosen) => { const t = tones && !chosen ? names.map(n => tones[n]) : []; return t.length && t.every(Boolean) && new Set(t).size === t.length ? t.map(i => COLORS[i - 1]) : null; };
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
 
 // ── Numbers ──
@@ -96,7 +98,7 @@ function axes(r, cfg, W, H, named, all = r.series) {
   if (bars || cfg.type === 'area') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
   const nt = niceTicks(lo, hi, 4, whole), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
   const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
-  const single = r.series.length === 1 && !r.series[0].group, col = j => colorAt(all.indexOf(r.series[j]) + (cfg.color || 0));   // its place among all of them, so that no two plots share a colour
+  const single = r.series.length === 1 && !r.series[0].group, own = tonesFor(r.groupTones, all.map(s => s.group), cfg.color), col = j => own?.[all.indexOf(r.series[j])] || colorAt(all.indexOf(r.series[j]) + (cfg.color || 0));   // its place among all of them, so that no two plots share a colour
   let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
   const room = r.grain === 'month' && r.kind !== 'cat' ? 34 : r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
   xs.forEach((x, i) => { if ((n - 1 - i) % every === 0) { const t = xLabel(x, r.grain); g += text(Math.min(W - 26, X(i)), H - 6, t.length > 14 ? t.slice(0, 13) + '…' : t, { anchor: X(i) + 28 > W && every === 1 && slot > 80 ? 'end' : 'middle' }); } });
@@ -162,8 +164,9 @@ function ring(r, cfg) {
   if (!total) return none('אין ערכים חיוביים לחלוקה.');
   const c = 80, R = 74, q = 48, at = (rad, a) => `${(c + rad * Math.cos(a)).toFixed(2)} ${(c + rad * Math.sin(a)).toFixed(2)}`;
   let a = -Math.PI / 2, g = '';
+  const own = tonesFor(r.tones, pts.map(p => p.x), cfg.color);
   const items = pts.map((p, i) => {
-    const part = p.y / total, b = a + part * Math.PI * 2, big = part > .5 ? 1 : 0, fill = colorAt(i + (cfg.color || 0));
+    const part = p.y / total, b = a + part * Math.PI * 2, big = part > .5 ? 1 : 0, fill = own?.[i] || colorAt(i + (cfg.color || 0));
     const d = part > .9999 ? `M${at(R, 0)}A${R} ${R} 0 1 1 ${at(R, Math.PI)}A${R} ${R} 0 1 1 ${at(R, 0)}M${at(q, 0)}A${q} ${q} 0 1 0 ${at(q, Math.PI)}A${q} ${q} 0 1 0 ${at(q, 0)}Z` : `M${at(R, a)}A${R} ${R} 0 ${big} 1 ${at(R, b)}L${at(q, b)}A${q} ${q} 0 ${big} 0 ${at(q, a)}Z`;
     a = b;
     g += `<path class="ch-hit ch-mark" d="${d}" fill="${fill}" fill-rule="evenodd" stroke="var(--surface)" stroke-width="2"${ids(p)}${tip(p.x, [['ערך', full(p.y, s.unit)], ['חלק', nf1.format(part * 100) + '%']])}/>`;

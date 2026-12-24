@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PortfolioEngine as E } from '../js/portfolio-engine.js';
 import { ChartData as C } from '../js/chart-data.js';
+import { tonesFor } from '../js/charts.js';
 // Chart data layer: datasets, rules that prevent meaningless charts, aggregation and drill-down. Made-up data.
 let n=0;const b=(d,s,q,p,f=7.5)=>({id:'b'+(++n),type:'buy',date:d,symbol:s,qty:q,price:p,fee:f}),sl=(d,s,q,p,f=7.5)=>({id:'s'+(++n),type:'sell',date:d,symbol:s,qty:q,price:p,fee:f});
 const pf=E.normalize({transactions:[
@@ -79,4 +80,16 @@ test('grouping and filters, and the shared period filter',()=>{
 test('weeks start on Monday; quarters',()=>{
   assert.equal(C.bucket('2026-03-05','week'),'2026-03-02');
   assert.equal(C.bucket('2026-05-20','quarter'),'2026-Q2');
+});
+
+test('the sector of the plan is a field of its own, beside the one written on the paper',()=>{
+  const plan={of:s=>({ALFA:'שבבים'})[s],sectors:[{name:'שבבים',color:2}]},d=C.build({pf,calc,daily:{rows:[]},E,plan});
+  assert.deepEqual(d.trades.rows.map(r=>[r.symbol,r.sector,r.planSector]).sort(),[['ALFA','טכנולוגיה','שבבים'],['BETA','אנרגיה','לא משויך'],['GAMA','לא מוגדר','לא משויך']]);
+  assert.equal(d.holdings.rows[0].planSector,'לא משויך');
+  assert.equal(C.compute({dataset:'trades',x:'planSector',metrics:[{agg:'count'}],type:'donut'},d).tones['שבבים'],2);
+  assert.equal(ds.trades.rows[0].planSector,'אין תכנית');
+});
+test('the colours of the sectors are used only when each has its own',()=>{
+  assert.deepEqual(tonesFor({a:3,b:1},['a','b'],0),['var(--c3)','var(--c1)']);
+  for(const args of [[{a:3,b:3},['a','b'],0],[{a:3},['a','b'],0],[{a:3,b:1},['a','b'],2],[null,['a'],0]])assert.equal(tonesFor(...args),null);
 });

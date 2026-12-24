@@ -114,6 +114,11 @@ test('a missing price or dollar rate is told, and nothing is guessed', () => {
   assert.equal(of(rate, b).value, null);
   assert.deepEqual(P.afterBuy(plan, calc({ quotes: prices.quotes, fx: {} }), { symbol: 'AAA', market: 'TASE', qty: 1, price: 100 }).missing, { prices: [], rate: true, empty: false });
 });
+test('a target in shekels is not called missing when the total is not known', () => {
+  const { plan, ids: [a, b] } = planned(['א', null], ['ב', null]), r = P.compare(P.patchSector(P.assign(plan, { symbol: 'AAA' }, a), a, { target: { by: 'ils', value: 3000 } }), calc({ quotes: { AAA: { price: 100 } }, fx: prices.fx }));
+  assert.deepEqual([of(r, a).status, of(r, a).targetIls, of(r, a).targetPct, of(r, b).status], ['unknown', 300000, null, 'none']);
+});
+
 test('cash below zero is shown as it is', () => {
   const r = P.compare(P.emptyPlan(), calc(prices, { ...log, transactions: log.transactions.filter(t => t.type !== 'fx').map(t => (t.type === 'deposit' ? { ...t, amount: 3000 } : t)) })), cash = of(r, P.CASH);
   assert.equal(cash.value, -100000); assert.ok(cash.weight < 0); assert.equal(cash.negative, true);

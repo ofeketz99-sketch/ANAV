@@ -252,7 +252,7 @@ function buildForm(key) {
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
   const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
-  if (current === 'position') syncPosition();
+  if (current === 'position') { syncPosition(); drawPlanCap(); } else $('positionCap').hidden = true;
   if (FOLDED[current]) $('accountSum').innerHTML = FOLDED[current].say((id, none) => {
     const f = fieldsNow(current).find(x => x[0] === id), v = values[current][id];
     return !f ? '' : none && !v ? none : `<bdi dir="ltr">${withUnit(v, unitNow(current, f))}</bdi>`;
@@ -810,6 +810,18 @@ function setPosition(patch) {
   render({ smooth: true });
   positionLive.tick();
 }
+// A paper of the plan has a cap: what is left up to it, after what is already held, is offered as the cap of the position. Only a press takes it.
+function drawPlanCap() {
+  const b = $('positionCap'), r = values.position.symbol ? portfolioView.plan.roomFor(values.position.symbol) : null;
+  b.hidden = !r;
+  if (!r) return;
+  const least = CALCS.position.fields.find(f => f[0] === 'maxPosAmt')[2], room = r.room === null ? null : Math.floor(convert(r.room / 100, 'ILS', curOf('position'), rates()) ?? -1), known = room !== null && room >= 0;
+  b.disabled = !known || room < least;
+  b.dataset.room = known ? room : '';
+  b.innerHTML = !known ? 'תקרה: חסר מחיר או שער' : room < least ? 'הגיעה לתקרה' : `עד התקרה <bdi dir="ltr">${money(room)}</bdi>`;
+  b.title = known ? `התקרה בתכנית התיק היא ${r.cap}% מהתיק. ${room < least ? 'מה שמוחזק כבר מגיע אליה.' : 'לחיצה קובעת את מה שנשאר עד אליה כתקרת הפוזיציה.'}` : 'שווי התיק לא ידוע, ולכן אי אפשר לחשב כמה נשאר עד התקרה.';
+}
+$('positionCap').addEventListener('click', () => { const room = Number($('positionCap').dataset.room); if (room > 0) setPosition({ capBy: 'amt', maxPosAmt: room }); });
 function syncPosition() {
   const box = $('positionSetup'), s = values.position, shape = [s.market, s.symbol, s.fractional].join('|');
   drawPaper();

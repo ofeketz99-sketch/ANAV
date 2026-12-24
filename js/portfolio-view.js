@@ -301,7 +301,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('portKpis').innerHTML =
       kpi('שווי תיק', r.totalIls === null ? DASH : total(r.totalIls), valueNote) +
       kpi('מזומן', both(r.cash), r.cash.USD < 0 ? 'מזומן דולרי שלילי: חסרה המרת מט״ח?' : 'נגזר מכל הפעולות') +
-      kpi('רווח שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
+      kpi('שינוי שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
       kpi('שער דולר (USDILS)', `<input class="kpi-input" id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" value="${rate}" placeholder="3.70" aria-label="שער דולר" />`, 'שקלים לדולר');
   }
   // יומן פעולות: the old log's five cards.

@@ -6,6 +6,7 @@ import { TILTS } from './motion.js';
 import { PRESSES } from './press.js';
 import { icon } from './icons.js';
 import { fileCounts } from './files-view.js';
+import { AVERAGES, LINES, WIDTHS, averagesOf } from './averages.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -14,7 +15,7 @@ const curOptions = (list, chosen) => options(list.map(c => [c, `${CURRENCIES[c][
 
 /**
  * areas: () => [{ id, title, items: [{ key, title }] }] in their order now · rates: () => ({ USD, EUR, GBP })
- * on: { look(patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value), files(tab) }
+ * on: { look(patch), average(n, patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value), files(tab) }
  * getStore: () => the whole saved state, for the list of files
  */
 export function createSettings({ get, getStore, areas, rates, on }) {
@@ -49,6 +50,9 @@ export function createSettings({ get, getStore, areas, rates, on }) {
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
     $('themePick').innerHTML = options(Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
+    $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg></span>
+      <input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" />
+      <select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
     $('pressPick').innerHTML = options(Object.entries(PRESSES), s.press || 'on');
   }
@@ -65,7 +69,8 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   $('tonesPick').addEventListener('change', e => on.look({ tones: e.target.value }));
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
   $('pressPick').addEventListener('change', e => on.look({ press: e.target.value }));
-  $('lookReset').addEventListener('click', () => { on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
+  $('averagesPick').addEventListener('input', e => { const { part } = e.target.dataset; if (part) on.average(e.target.closest('[data-average]').dataset.average, { [part]: part === 'width' ? Number(e.target.value) : e.target.value }); });
+  $('lookReset').addEventListener('click', () => { for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
 
   // ── Currency ──
   function drawMoney(note = '') {

@@ -7,7 +7,7 @@ import { inLight, rgbOf } from './look.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // In this fixed order (tokens.css), checked for colour blindness. A ninth part never gets a colour of its own.
 export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--c${i})`);
-export const COLOR_NAMES = ['הצבע הראשי', ...[2, 3, 4, 5, 6, 7, 8].map(i => 'גוון ' + i)];
+export const COLOR_NAMES = ['הצבע הראשי', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק'];
 const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
 

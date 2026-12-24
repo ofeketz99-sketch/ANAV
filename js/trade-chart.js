@@ -5,7 +5,7 @@ import { closes, sma, ema, rsi, stochRsi, macd } from './indicators.js';
 /** The indicators to choose from: [key, name, colour, on the price itself?, class of its line]. The exponential averages are dashed, and
     the longest average is thicker. */
 export const INDICATORS = [
-  ['sma20', 'ממוצע 20', 'var(--c2)', true], ['sma50', 'ממוצע 50', 'var(--c1)', true], ['sma150', 'ממוצע 150', 'var(--c4)', true], ['sma200', 'ממוצע 200', 'var(--c3)', true, 'is-long'],
+  ['sma20', 'ממוצע 20', 'var(--c2)', true], ['sma50', 'ממוצע 50', 'var(--c1)', true], ['sma150', 'ממוצע 150', 'var(--c3)', true], ['sma200', 'ממוצע 200', 'var(--c4)', true, 'is-long'],
   ['ema9', 'EMA 9', 'var(--c2)', true, 'is-dash'], ['ema21', 'EMA 21', 'var(--c4)', true, 'is-dash'], ['rsi', 'RSI', 'var(--c1)', false], ['stoch', 'Stoch RSI', 'var(--c1)', false], ['macd', 'MACD', 'var(--c1)', false],
 ];
 /** All that was chosen, computed over every bar given (never past them): { key: list or { … } }. */

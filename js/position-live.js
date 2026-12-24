@@ -44,7 +44,7 @@ export function createPositionLive({ get, put, quotes, busy, draw, past = () => 
     if (!body) setTimeout(() => who.delete(id), RETRY);
     if (idOf(get()) === id) draw();
   }
-  // The last days of the paper, for the chart. Once for each paper; without them the chart shows the plan alone.
+  // The last days of the paper, for the chart, and enough before them for an average of 200 days. Once for each paper; without them the chart shows the plan alone.
   const asked = new Set();
   async function days(s) {
     const id = idOf(s);
@@ -52,7 +52,7 @@ export function createPositionLive({ get, put, quotes, busy, draw, past = () => 
     asked.add(id);
     const iso = t => new Date(t).toISOString().slice(0, 10);
     try {
-      const r = await MarketData.fetchHistory(s.symbol, s.market, iso(Date.now() - 400 * 864e5), iso(Date.now()), {});
+      const r = await MarketData.fetchHistory(s.symbol, s.market, iso(Date.now() - 720 * 864e5), iso(Date.now()), {});
       if (r.bars.length > 5 && idOf(get()) === id) past(id, r.bars);
       else if (!r.bars.length || idOf(get()) !== id) asked.delete(id);
     } catch (_) { setTimeout(() => asked.delete(id), RETRY); }

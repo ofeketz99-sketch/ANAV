@@ -36,11 +36,8 @@
   --field: #fafbfe; --field-line: #e6e9f2; --field-line-hover: #cdd3e3; --rail: #dfe3ee; --knob: #ffffff; --mark-line: #a5adc2;
   --spine: #cbd1e0; --spine-near: #7c87a3;
   --warn: #d97706; --warn-ink: #92400e; /* what needs attention, and nothing else */
-  /* The colours of charts, in this order. All are neighbours of the accent (up to 40 degrees of hue to each side) and differ mostly in
-     how light they are, so they stay apart for the colour-blind as well: the first four from each other, and each from the next. The seventh is the neutral one. */
+  /* The colours of charts: the first is the accent, and look.js sets the other seven (seriesOf). */
   --c1: var(--accent);
-  --c2: oklch(from var(--accent) 0.621 0.1 calc(h - 40)); --c3: oklch(from var(--accent) 0.375 0.155 calc(h + 37)); --c4: oklch(from var(--accent) 0.68 0.17 calc(h + 15)); --c5: oklch(from var(--accent) 0.77 0.1 calc(h - 28));
-  --c6: oklch(from var(--accent) 0.421 0.1 calc(h + 5)); --c7: oklch(from var(--accent) 0.67 0.025 h); --c8: oklch(from var(--accent) 0.47 0.08 calc(h - 40));
   color-scheme: light;
   --edge: clamp(14px, 1.5vw, 32px); /* free space at the sides of the page */
   --page: 2240px;                   /* the page fills the window up to this width */
@@ -74,6 +71,4 @@
   --chart-grid: rgba(148, 163, 184, 0.13);
   --field: #111724; --field-line: #29324a; --field-line-hover: #3f4b69; --rail: #2c3650; --knob: #dfe5f2; --mark-line: #67738f;
   --spine: #36415b; --spine-near: #8390ad; --warn: #f0a43c; --warn-ink: #fbbf24;
-  --c2: oklch(from var(--accent) 0.88 0.06 calc(h - 30)); --c3: oklch(from var(--accent) 0.54 0.175 calc(h + 36)); --c4: oklch(from var(--accent) 0.58 0.17 calc(h - 32)); --c5: oklch(from var(--accent) 0.74 0.12 calc(h + 40));
-  --c6: oklch(from var(--accent) 0.86 0.06 calc(h + 40)); --c7: oklch(from var(--accent) 0.56 0.025 h); --c8: oklch(from var(--accent) 0.73 0.13 calc(h - 36));
 }

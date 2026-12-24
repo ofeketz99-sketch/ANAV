@@ -25,7 +25,8 @@ import { positionModes, positionModeValue } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
-import { positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { withAverage, averagesOf } from './averages.js';
+import { setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -165,6 +166,7 @@ function applyOrder() {
 }
 applyOrder();
 applyLook(store.settings);
+setAverages(store.settings);
 setTilt(store.settings?.tilt);
 setPress(store.settings?.press);
 initLite($('liteToggle'), () => { spines.reorder(); route(); });
@@ -429,6 +431,7 @@ function render({ smooth = false, soon = false } = {}) {
   if (current === 'position' && fitChart()) res = computeOf(current, s);
   const rival = comparedOf(current), other = rival && computeOf(current, rival.values, inputsOf(current, rival));
   if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
+  drawAverages();
   $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
   $('scheduleTitle').textContent = res.series ? 'טבלה שנתית' : 'פירוט';
   $('schedule').style.setProperty('--rows', res.table.length + 1);
@@ -884,6 +887,19 @@ function dropLine() {
   endStep();
   settle(from);
 }
+// The averages on the chart: a small switch for each beside the chart's name, and their look in the settings.
+function drawAverages() {
+  const html = current === 'position' ? averageChips(positionIn(values.position, curOf('position'))) : '', box = $('chartAverages');
+  box.hidden = !html;
+  morph(box, html);
+}
+$('chartAverages').addEventListener('click', e => {
+  const n = e.target.closest('[data-average]')?.dataset.average;
+  if (!n) return;
+  setSettings(withAverage(store.settings, n, { on: !averagesOf(store.settings)[n].on }));
+  setAverages(store.settings);
+  render();
+});
 // The line was let go: the scale of prices glides to the one that suits the new plan.
 function settle(from) {
   const open = () => current === 'position' && !$('calcView').hidden, end = () => { holdChart(null); if (open()) render(); };
@@ -1216,6 +1232,7 @@ document.addEventListener('visibilitychange', liveTick);
 // ── Settings (settings-view.js): kept in the store, so a backup carries them ──
 function applySettings() {
   applyLook(store.settings);
+  setAverages(store.settings);
   setTilt(store.settings?.tilt);
   setPress(store.settings?.press);
   applyOrder();
@@ -1228,6 +1245,7 @@ const settings = createSettings({
   areas: () => AREAS.map(a => ({ id: a.id, title: a.title, items: [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ key: x.dataset.sub || x.dataset.calc, title: x.textContent.trim(), hash: x.getAttribute('href') })) })),
   on: {
     look(patch) { setSettings(patch); applyLook(store.settings); setTilt(store.settings.tilt); setPress(store.settings.press); },
+    average(n, patch) { setSettings(withAverage(store.settings, n, patch)); applyLook(store.settings); },
     money(patch) { setSettings(patch); route(); },
     order(area, keys) { setSettings({ order: area ? { ...store.settings?.order, [area]: keys } : {} }); applyOrder(); spines.reorder(); },
     // The dollar goes to the investments; the others stay here.

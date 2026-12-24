@@ -3,6 +3,8 @@
 export const ACCENTS = { indigo: ['אינדיגו', '#4338ca'], blue: ['כחול', '#1d4ed8'], teal: ['טורקיז', '#0f766e'], green: ['ירוק', '#15803d'], amber: ['ענבר', '#b45309'], rose: ['ורוד', '#be185d'], purple: ['סגול', '#7e22ce'], slate: ['גרפיט', '#334155'] };
 export const TONES = { classic: ['ירוק ואדום', '#047857', '#be123c'], blue: ['כחול וכתום', '#1d4ed8', '#c2410c'], teal: ['טורקיז וסגול', '#0f766e', '#a21caf'] };
 
+import { averagesOf, dashOf } from './averages.js';
+
 const isHex = v => /^#[0-9a-f]{6}$/i.test(v || '');
 const parts = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 export function contrastOnWhite(hex) {
@@ -41,6 +43,24 @@ export function rgbOf(css) {
 const device = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 export const isDark = (settings, dark = !!device?.matches) => settings?.theme === 'dark' || (settings?.theme === 'auto' && dark);
 
+// The colours of charts after the accent, in this order: sea, gold, plum, light blue, olive, grey, deep sea. Colourful but muted, none as
+// strong as gain and loss. The first four, and each beside the next, stay apart for the colour-blind as well.
+const SERIES = { light: ['#2a9db0', '#c48a2c', '#a8478f', '#8499f5', '#6f8440', '#a4a8b8', '#1f5a76'], dark: ['#4cc3d3', '#dba84c', '#bd5aa0', '#4a78d8', '#7d9450', '#737383', '#c4dcf5'] };
+const lab = hex => {
+  const [r, g, b] = parts(hex).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0515 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+  return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+};
+export const apart = (a, b) => { const y = lab(b); return Math.hypot(...lab(a).map((v, i) => v - y[i])); };
+/** The seven colours beside this accent. The first that is too close to it gives its place to the original indigo,
+ *  and any that is still close to the accent goes to the end. */
+export function seriesOf(accent, dark) {
+  const list = [...SERIES[dark ? 'dark' : 'light']], near = list.findIndex(c => apart(c, accent) < 0.15);
+  if (near >= 0) { const indigo = dark ? onDark(ACCENTS.indigo[1]) : ACCENTS.indigo[1]; if (apart(indigo, accent) > 0.15) list[near] = indigo; }
+  const close = c => apart(c, accent) < 0.125;
+  return [...list.filter(c => !close(c)), ...list.filter(close)];
+}
+
 let now = {};
 function paint(settings, dark, root) {
   const accent = readable(accentOf(settings)), tone = TONES[settings?.tones] || TONES.classic, shade = dark ? onDark : v => v;
@@ -51,10 +71,16 @@ function paint(settings, dark, root) {
   }
   if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
   root.style.setProperty('--accent', shade(accent));
+  seriesOf(shade(accent), dark).forEach((c, i) => root.style.setProperty(`--c${i + 2}`, c));
   root.style.setProperty('--accent-own', accent);   // the backdrop is drawn from the colour itself
   root.toggleAttribute('data-tones', tone !== TONES.classic);
   root.style.setProperty('--gain', shade(tone[1]));
   root.style.setProperty('--loss', shade(tone[2]));
+  for (const [n, a] of Object.entries(averagesOf(settings))) {
+    root.style.setProperty(`--ma-${n}`, shade(a.color));
+    root.style.setProperty(`--ma-${n}-width`, a.width + 'px');
+    root.style.setProperty(`--ma-${n}-dash`, dashOf(a));
+  }
 }
 export function applyLook(settings, root = document.documentElement) {
   now = settings || {};

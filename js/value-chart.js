@@ -29,7 +29,7 @@ export function valueStory(rows, money) {
 export function valuePlot({ rows, show, money, width, height, marks, markLabel, more = () => [] }) {
   const s = showOf(show), net = s.flows && rows.some(r => Number.isFinite(r.net)), cash = s.cash && rows.some(r => Number.isFinite(r.cash));
   const list = steadyRows(rows).map(r => ({ ...r, paper: Number.isFinite(r.cash) && Number.isFinite(r.value) ? Math.max(0, r.value - r.cash) : null }));   // the cash of the log can pass the broker's value by a little
-  const lines = [{ key: 'value', label: 'שווי התיק', color: 'var(--c1)' }, ...(cash ? [{ key: 'paper', label: 'מתוכו בניירות', color: 'var(--c4)' }] : []), ...(net ? [{ key: 'net', label: 'הפקדות נטו', color: 'var(--c2)', dash: true }] : []), ...(s.steady ? [{ key: 'steady', label: 'כאילו לא הופקד ולא נמשך', color: 'var(--c7)', dash: true }] : [])];
+  const lines = [{ key: 'value', label: 'שווי התיק', color: 'var(--c1)' }, ...(cash ? [{ key: 'paper', label: 'מתוכו בניירות', color: 'var(--c3)' }] : []), ...(net ? [{ key: 'net', label: 'הפקדות נטו', color: 'var(--c2)', dash: true }] : []), ...(s.steady ? [{ key: 'steady', label: 'כאילו לא הופקד ולא נמשך', color: 'var(--c7)', dash: true }] : [])];
   const flows = net ? rows.slice(1).filter(r => r.flow).map(r => ({ date: r.date, v: r.flow })) : [];
   return timeChart({ rows: list, lines, flows, flowLabel: 'למטה: הפקדות מעל הקו, משיכות מתחתיו', marks, markLabel, width, height, money, label: 'שווי התיק לאורך זמן',
     more: r => [cash && Number.isFinite(r.cash) ? ['מזומן', money(r.cash)] : null, r.flow ? [r.flow > 0 ? 'הפקדה' : 'משיכה', money(Math.abs(r.flow))] : null, ...more(r)].filter(Boolean) });

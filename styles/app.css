@@ -818,6 +818,12 @@ html:not(.lite) #positionTools { display: none; }
 .pos-grid b { position: absolute; left: calc(100% + 10px); top: -9px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; line-height: 18px; font-variant-numeric: tabular-nums; }
 .chart .pos-past { position: absolute; left: 3px; top: 0; width: calc(var(--x) - 11px); height: 100%; min-height: 0; overflow: hidden; }
 .pos-past path { vector-effect: non-scaling-stroke; } .pos-past .is-up { --c: var(--gain-fill); } .pos-past .is-down { --c: var(--loss-fill); }
+/* The moving averages (js/averages.js): thin, over the candles. Their switches are as quiet as the chart's own small words. */
+.ma-line { fill: none; stroke-linejoin: round; stroke-linecap: round; } .ma-line.is-50 { stroke: var(--ma-50); stroke-width: var(--ma-50-width); stroke-dasharray: var(--ma-50-dash); } .ma-line.is-200 { stroke: var(--ma-200); stroke-width: var(--ma-200-width); stroke-dasharray: var(--ma-200-dash); }
+.ma-chips { display: flex; margin-block: -6px; } .ma-chip { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ma-chip svg { width: 16px; height: 4px; overflow: visible; } .ma-chip:hover:not(:disabled) { background: var(--accent-soft); } .ma-chip[aria-pressed="false"] { color: var(--ink-3); font-weight: 500; } .ma-chip[aria-pressed="false"] svg { opacity: .3; } .ma-chip:disabled { opacity: .45; cursor: default; }
+.ma-row { display: grid; grid-template-columns: 78px 30px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; } .ma-row + .ma-row { margin-top: 6px; } .ma-row > span { display: flex; align-items: center; gap: 8px; } .ma-row svg { width: 40px; height: 8px; }
+.ma-row select { min-width: 0; width: 100%; min-height: 0; padding-block: 6px; font-size: 13px; } .ma-row input { width: 30px; height: 30px; min-height: 0; padding: 3px; border-radius: 8px; cursor: pointer; }
 .pos-zone { position: absolute; left: var(--x); right: var(--axis); background: linear-gradient(var(--to, 0deg), color-mix(in srgb, var(--f) 8%, transparent), color-mix(in srgb, var(--f) 26%, transparent)); }
 .pos-zone.is-stop { --to: 180deg; }
 .pos-zone[data-line] { cursor: grab; touch-action: none; }

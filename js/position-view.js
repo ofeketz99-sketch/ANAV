@@ -5,6 +5,7 @@ import { signOf } from './money.js';
 import { niceTicks } from './trade-chart.js';
 import { icon } from './icons.js';
 import { topOf } from './fill.js';
+import { AVERAGES, averagesFor, averagesOf } from './averages.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
@@ -24,14 +25,30 @@ export function positionHints(p) {
 }
 
 // The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
-const past = new Map(), KEPT = 270;
+// Before the days that can be seen there are 200 more, so that the average of 200 days begins where the candles begin.
+const past = new Map(), SEEN = 270, KEPT = SEEN + 200;
 export const setBars = (id, list) => past.set(id, list.slice(-KEPT));
 const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
 
 // The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
 // paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
 const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
-export function positionIn(s, cur = 'ILS') { const p = planIn(s, cur), bars = barsOf(s).slice(-chartRoom(p).days); return { ...p, bars: held ? bars : daysThatFit(p, bars) }; }
+export function positionIn(s, cur = 'ILS') {
+  const p = planIn(s, cur), all = barsOf(s), room = all.slice(-Math.min(SEEN, chartRoom(p).days)), bars = held ? room : daysThatFit(p, room);
+  return { ...p, bars, averages: averagesFor(all, bars.length) };
+}
+// Which averages are shown (averages.js). Their look is in CSS variables, so only this is needed here.
+let shown = averagesOf();
+export const setAverages = settings => { shown = averagesOf(settings); };
+/** The small switches beside the chart's name: a piece of the line itself and its number. The value is with the pointer over it. */
+export function averageChips(p) {
+  if (!p.bars?.length) return '';
+  return Object.keys(AVERAGES).map(n => {
+    const v = p.averages[n].at(-1), [lo, hi] = priceRange(p), on = shown[n].on && v !== null;
+    const say = v === null ? `ממוצע ${n}: אין מספיק ימי מסחר` : `ממוצע ${n}: ${positionPrice(v, p.sign)}${v < lo || v > hi ? ', מחוץ לטווח הגרף' : ''}. לחיצה ${on ? 'מסתירה' : 'מציגה'}`;
+    return `<button type="button" class="ma-chip" data-average="${n}" aria-pressed="${on}" title="${say}" aria-label="${say}"${v === null ? ' disabled' : ''}><svg viewBox="0 0 16 4" aria-hidden="true"><path class="ma-line is-${n}" d="M1.5 2H14.5"/></svg>${n}</button>`;
+  }).join('');
+}
 function planIn(s, cur) {
   if (cur !== 'USD') return { ...positionPlan(s), accountCur: 'ILS' };
   if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
@@ -193,14 +210,20 @@ function spread(at, gap, pad) {
   return y;
 }
 // The candles fill their part of the chart whatever its width, so they are drawn in units of days and stretched.
-function pastCandles(bars, y) {
+function averageLines(averages, y) {
+  return Object.keys(AVERAGES).filter(n => shown[n].on).map(n => {
+    const d = averages[n].map((v, i) => (v === null ? '' : `${i + 0.5} ${y(v).toFixed(1)}`)).filter(Boolean).join('L');
+    return d && `<path class="ma-line is-${n}" d="M${d}"/>`;
+  }).join('');
+}
+function pastCandles(bars, y, averages) {
   const part = { up: ['', ''], down: ['', ''] };
   bars.forEach(([, o, h, l, c], i) => {
     const p = part[c >= o ? 'up' : 'down'], top = y(Math.max(o, c));
     p[0] += `M${i + 0.5} ${y(h).toFixed(1)}V${y(l).toFixed(1)}`;
     p[1] += `M${i + 0.16} ${top.toFixed(1)}h.68v${Math.max(1, y(Math.min(o, c)) - top).toFixed(1)}h-.68z`;
   });
-  return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${chartHeight()}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}</svg>`;
+  return `<svg class="pos-past" viewBox="0 0 ${bars.length} ${chartHeight()}" preserveAspectRatio="none" aria-hidden="true">${Object.entries(part).map(([k, [w, b]]) => `<path class="tc-wick is-${k}" d="${w}"/><path class="tc-body is-${k}" d="${b}"/>`).join('')}${averageLines(averages, y)}</svg>`;
 }
 const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 /** The time under the candles: [place from 0 to 1, text]. The first day of each month, or a few dates when there are not enough days. */
@@ -220,7 +243,7 @@ function priceChart(p) {
   const ticks = niceTicks(lo, hi, 4);
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
-      ${bars.length ? `${pastCandles(bars, raw)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
+      ${bars.length ? `${pastCandles(bars, raw, p.averages)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
       ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}

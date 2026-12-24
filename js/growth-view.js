@@ -289,7 +289,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       root.innerHTML = `<div class="page-head"><p class="eyebrow">מחשבון</p><h1 id="growthTitle">צמיחת תיק</h1><p class="sub">כמה עסקאות עד היעד, ואיך גודל הפוזיציה והסיכון משנים את הדרך.</p></div>
         <div class="kpis" id="growthKpis" aria-label="תוצאות"></div>
         <div class="growth-grid"><div class="growth-side"><section class="card"><div class="data-head"><h2>נתונים</h2><div class="data-tools" role="group" aria-label="פעולות על הנתונים">
-            ${[['share', 'link', 'העתקת קישור לשיתוף'], ['copy', 'copy', 'העתקת סיכום'], ['reset', 'rotate-ccw', 'איפוס לברירות המחדל']].map(([act, ico, say]) => `<button type="button" class="icon-btn sq" data-act="${act}" title="${say}" aria-label="${say}">${icon(ico)}</button>`).join('')}</div></div>
+            ${[['share', 'link', 'העתקת קישור לשיתוף'], ['copy', 'copy', 'העתקת סיכום'], ['reset', 'eraser', 'איפוס לברירות המחדל']].map(([act, ico, say]) => `<button type="button" class="icon-btn sq" data-act="${act}" title="${say}" aria-label="${say}">${icon(ico)}</button>`).join('')}</div></div>
           <div id="growthInputs"></div><p class="note" id="growthLimit" role="status"></p>
           ${Object.entries(SETS).map(([k, v]) => line(k, v)).join('')}
           <p class="note" id="growthStatus" role="status"></p></section><section class="card" id="growthSaved"></section></div>

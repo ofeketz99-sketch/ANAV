@@ -94,7 +94,7 @@
               </span>
               <button type="button" id="linksOpen" class="icon-btn sq" title="חיבור למסכים אחרים" aria-label="חיבור למסכים אחרים" aria-controls="linksBox" aria-expanded="false" hidden><i data-icon="link"></i><b class="sq-count" id="linksBadge"></b></button>
               <button type="button" id="unlockBtn" class="icon-btn sq" title="שחרור כל הנעילות" aria-label="שחרור כל הנעילות" hidden><i data-icon="lock-open"></i><b class="sq-count" id="unlockCount"></b></button>
-              <button type="button" id="resetBtn" class="icon-btn sq" title="איפוס לברירות המחדל" aria-label="איפוס לברירות המחדל"><i data-icon="rotate-ccw"></i></button>
+              <button type="button" id="resetBtn" class="icon-btn sq" title="איפוס לברירות המחדל" aria-label="איפוס לברירות המחדל"><i data-icon="eraser"></i></button>
             </div>
           </div>
           <div class="paper-box" id="paperBox" hidden><div id="positionSetup"></div><div id="paperHead" class="paper-head" hidden></div></div>
@@ -141,7 +141,7 @@
           </details>
         </section>
         <section class="card">
-          <div class="chart-head"><h2 id="chartTitle">לאורך זמן</h2></div>
+          <div class="chart-head"><h2 id="chartTitle">לאורך זמן</h2><span class="ma-chips" id="chartAverages" role="group" aria-label="ממוצעים נעים על הגרף" hidden></span></div>
           <div class="chart" id="chart" aria-label="גרף"></div>
           <div id="compareNote" class="compare-note" aria-live="polite"></div>
         </section>
@@ -514,6 +514,7 @@
           <div class="set-row"><label for="themePick">מצב תצוגה</label><select id="themePick"></select></div>
           <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
+          <div class="set-block"><span id="averagesLabel">ממוצעים בגרף הפוזיציה</span><div id="averagesPick" role="group" aria-labelledby="averagesLabel"></div></div>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
           <div class="set-row"><label for="pressPick">אפקטי לחיצה</label><select id="pressPick"></select></div>
           <div class="motion-pick"><label for="transitionPick">מעבר בין אזורים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>

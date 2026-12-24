@@ -32,20 +32,25 @@ export function onDark(hex) {
   while (contrast(out, DARK_SHEET) < 6 && l < 1) { l = Math.min(1, l + 0.01); out = make(); }
   return out;
 }
+/** Any CSS colour as [r, g, b] from 0 to 255: what is drawn outside the page (a picture, the graphics card) knows no variables. */
+export function rgbOf(css) {
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  c.fillStyle = css; c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
 const device = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 export const isDark = (settings, dark = !!device?.matches) => settings?.theme === 'dark' || (settings?.theme === 'auto' && dark);
 
 let now = {};
 function paint(settings, dark, root) {
-  const accent = readable(accentOf(settings)), plain = accent === ACCENTS.indigo[1], tone = TONES[settings?.tones] || TONES.classic, shade = dark ? onDark : v => v;
+  const accent = readable(accentOf(settings)), tone = TONES[settings?.tones] || TONES.classic, shade = dark ? onDark : v => v;
   if (dark !== (root.getAttribute('data-theme') === 'dark')) {
     // All at once: with the usual small fades each part would turn dark at a speed of its own.
     root.setAttribute('data-theming', '');
     setTimeout(() => root.removeAttribute('data-theming'), 80);
   }
   if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
-  root.toggleAttribute('data-accent', !plain);
-  if (plain && !dark) root.style.removeProperty('--accent'); else root.style.setProperty('--accent', shade(accent));
+  root.style.setProperty('--accent', shade(accent));
   root.style.setProperty('--accent-own', accent);   // the backdrop is drawn from the colour itself
   root.toggleAttribute('data-tones', tone !== TONES.classic);
   root.style.setProperty('--gain', shade(tone[1]));

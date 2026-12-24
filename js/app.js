@@ -1344,7 +1344,7 @@ $('importFile').addEventListener('change', async e => {
 // Changing an amount, deleting a goal or clearing the list sets the budget's savings to the goals' total (one undo step);
 // adding a goal (at zero) or renaming one does not. Changing the savings by hand never changes the goals.
 const ALLOC_LIMIT = CALCS.budget.fields.find(f => f[0] === 'savings')[3];
-const ALLOC_COLORS = ['#387d82', '#a78e6e', '#7289a5', '#b57868', '#7b8671', '#9b7aa0', '#c29c57'];
+const ALLOC_COLORS = [1, 2, 3, 4, 5, 6, 7].map(i => `var(--c${i})`);
 const allocMoney = { format: v => new Intl.NumberFormat('he-IL', { style: 'currency', currency: curOf('budget'), maximumFractionDigits: 2 }).format(v) };
 const allocItems = () => ALLOC.normalize(store.allocation || null, ALLOC_LIMIT, values.budget.savings).items;
 let allocOpener = null;

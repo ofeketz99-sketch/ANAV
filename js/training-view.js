@@ -241,7 +241,7 @@ export function createTraining({ get, set, onTab }) {
   }
   function read(i) {
     const c = now(), el = $('trainRead'), seen = c.f.bars.slice(0, c.f.at + 1 + c.shown), k = i === null ? seen.length - 1 : Math.min(seen.length - 1, Math.max(0, i)), [d, o, h, l, x] = seen[k], ch = k ? (x / seen[k - 1][4] - 1) * 100 : 0;
-    const names = INDICATORS.filter(q => q[3] && s.prefs.show.includes(q[0])).map(([key, name, col]) => { const v = chart.data[key][k]; return `<span style="--c:${col}"><i></i>${ltr(name)} ${v === null ? '–' : v.toFixed(1)}</span>`; }).join('');
+    const names = INDICATORS.filter(q => q[3] && s.prefs.show.includes(q[0])).map(([key, name, col, , cls = '']) => { const v = chart.data[key][k]; return `<span style="--c:${col}"><i class="${cls}"></i>${ltr(name)} ${v === null ? '–' : v.toFixed(1)}</span>`; }).join('');
     el.innerHTML = `<b>${c.phase === 'done' ? day(d) : k === c.f.at ? 'יום ההחלטה' : k > c.f.at ? `יום ${k - c.f.at} אחרי` : `${c.f.at - k} ימים לפני`}</b><span dir="ltr">O ${o.toFixed(2)} H ${h.toFixed(2)} L ${l.toFixed(2)} C ${x.toFixed(2)} <b class="${tone(ch)}">${signed(ch)}%</b></span>${names}`;
   }
   const at = e => { const r = $('trainChart').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -371,7 +371,7 @@ export function createTraining({ get, set, onTab }) {
     if (c.phase === 'load') return `${top}<section class="card empty-card tr-wait"><h2>טוען גרף…</h2><p class="sub">מחירים יומיים אמיתיים.</p></section>`;
     if (c.phase === 'error') return `${top}<section class="card empty-card"><h2>${esc(c.error)}</h2><button type="button" class="btn-primary" data-do="retry">ניסיון נוסף</button></section>`;
     const n = s.prefs.days || (small() ? 60 : 120);
-    return `${top}<div class="tr-grid"><section class="card tr-board"><div class="tr-tools"><div class="inv-chips" role="group" aria-label="אינדיקטורים">${INDICATORS.map(([k, name, col]) => `<button type="button" class="inv-chip" data-show="${k}" aria-pressed="${s.prefs.show.includes(k)}" style="--c:${col}"><i class="tr-key"></i>${ltr(name)}</button>`).join('')}</div></div>
+    return `${top}<div class="tr-grid"><section class="card tr-board"><div class="tr-tools"><div class="inv-chips" role="group" aria-label="אינדיקטורים">${INDICATORS.map(([k, name, col, , cls = '']) => `<button type="button" class="inv-chip" data-show="${k}" aria-pressed="${s.prefs.show.includes(k)}" style="--c:${col}"><i class="tr-key ${cls}"></i>${ltr(name)}</button>`).join('')}</div></div>
       <div class="tr-line"><div class="tr-read" id="trainRead"></div><div class="seg tr-days" role="group" aria-label="כמה ימים לראות"><span>ימים</span>${[60, 120, 200].map(d => `<button type="button" data-days="${d}" aria-pressed="${d === n}">${d}</button>`).join('')}</div></div><div id="trainChart" dir="ltr"></div>
       <p class="sub tr-foot">נרות יומיים אמיתיים. המחיר מנורמל: הסגירה ביום ההחלטה היא 100.<span id="trainHint"> גוררים את הקווים על הגרף, או מקלידים מספרים.</span></p></section>
       <section class="card tr-panel" id="trainSide"></section></div>`;

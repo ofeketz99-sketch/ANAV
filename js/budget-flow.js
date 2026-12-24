@@ -2,7 +2,7 @@
 // Each part has its name, sum and share beside it, so there is no legend. Pure: it returns HTML.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // One for each part, by its place in the budget, so a part keeps its colour when another is emptied.
-const COLORS = ['var(--k-violet)', 'var(--k-sea)', 'var(--k-amber)', 'var(--k-pink)', 'var(--k-blue)', 'var(--k-teal)'];
+const COLORS = [2, 3, 4, 5, 6, 7].map(i => `var(--c${i})`);   // the first is the income's
 
 /** items: [[name, sum]] · w, h: of its box · tone: of what is left ('gain' or '') */
 export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone = 'gain' } = {}) {

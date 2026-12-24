@@ -3,16 +3,18 @@
 // leaves the numbers for them. To stay light they are drawn about 24 times a second, below full resolution where the scene
 // is soft anyway, not at all in a hidden tab or during a page transition, and with less detail on a slow computer.
 
+import { rgbOf } from './look.js';
+
 /** Per scene: its shader, the resolution it needs (1: every pixel) and how strongly it shows (1: in full). The strengths are the
     highest at which grey text straight on the page (#475569) keeps a contrast of 4.5, in every main colour. */
 const HEAD = `precision highp float;
-uniform vec2 R; uniform vec3 A; uniform float P, T, D;
+uniform vec2 R; uniform vec3 A, C, H; uniform float P, T, D;
 const vec3 BG = vec3(.976, .984, 1.), W = vec3(1.);
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6. - 15.) + 10.);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-vec3 cool() { return mix(A, vec3(.15, .62, .95), .6); }
-vec3 warm() { return mix(A, vec3(.80, .40, .95), .55); }
+vec3 cool() { return mix(A, C, .6); }   // the main colour's neighbours on both sides of the circle
+vec3 warm() { return mix(A, H, .55); }
 `;
 const TAIL = `
 void main() {
@@ -122,23 +124,24 @@ export function createPainter(canvas) {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${kind}: ${gl.getShaderInfoLog(s)}`);
     }
     gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
-    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'P', 'T', 'D', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
+    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'C', 'H', 'P', 'T', 'D', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
   }
   return {
     draw(kind, time, colour, power = GL_SCENES[kind].power) {
       const { p, at } = program(kind), { width: w, height: h } = canvas;
       gl.viewport(0, 0, w, h); gl.useProgram(p);
-      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour.slice(0, 3)); gl.uniform1f(at.D, colour[3]); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
+      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour.slice(0, 3)); gl.uniform1f(at.D, colour[3]); gl.uniform3fv(at.C, colour.slice(4, 7)); gl.uniform3fv(at.H, colour.slice(7, 10)); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
       if (GL_SCENES[kind].blobs) gl.uniform4fv(at.B, blobsAt(time, w / h / 1.78));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     free() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
-/** The site's main colour now, as three parts from 0 to 1, and 1 in the dark look. */
+/** The site's main colour now, as three parts from 0 to 1, 1 in the dark look, and its neighbours: the cooler one and the warmer one. */
 export function colourNow() {
   const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent-own').trim(), dark = Number(document.documentElement.dataset.theme === 'dark');
-  return [...(/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) : [.263, .22, .792]), dark];
+  const own = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#4338ca', near = (c, turn) => rgbOf(`oklch(from ${own} .68 ${c} calc(h + ${turn}))`).map(v => v / 255);
+  return [...rgbOf(own).map(v => v / 255), dark, ...near(.16, -32), ...near(.2, 38)];
 }
 
 const FRAME = 1000 / 24, START = 40; // ms between pictures; the moment every scene starts from, and stays at when it is still
@@ -177,7 +180,7 @@ export function playScene(box, kind, { still, onFail }) {
   if (!painter) { queueMicrotask(fail); return { wake, stop }; }
   canvas.addEventListener('webglcontextlost', () => { if (!stopped) fail(); });
   size.observe(box);
-  look.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-accent', 'data-theme'] });
+  look.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
   wake();
   return { wake, stop };
 }

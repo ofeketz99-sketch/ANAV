@@ -5,7 +5,7 @@ import { arrangeWindow, layoutOf, picture } from './home-layout.js';
 /** screen → [its box, its name, the cards: id of the element, name, what its sketch shows, 'half' for one that shares a row with a half beside it on a wide screen]. */
 export const SCREENS = {
   'portfolio/log': ['logCard', 'יומן פעולות', [['logKpis', 'סיכום', 'kpis'], ['logCard', 'עסקאות, פעולות וכסף', 'table']]],
-  'portfolio/holdings': ['holdCard', 'תמונת מצב נוכחית', [['portKpis', 'סיכום התיק', 'kpis'], ['holdCard', 'אחזקות', 'table', 'half'], ['riskCard', 'סיכון פתוח', 'table', 'half']]],
+  'portfolio/holdings': ['holdCard', 'תמונת מצב נוכחית', [['portKpis', 'סיכום התיק', 'kpis'], ['holdCard', 'אחזקות', 'table', 'half'], ['planCard', 'תכנית מול ביצוע', 'bars', 'half'], ['riskCard', 'סיכון פתוח', 'table']]],
   'budgets/month': ['budMonthTable', 'החודש', [['budSummary', 'סיכום החודש', 'kpis'], ['budGoals', 'יעדים לחודש', 'bars'], ['budMonthCharts', 'גרפים', 'bars'], ['budMonthTable', 'החיובים', 'table']]],
   'budgets/months': ['budMonthsCard', 'מגמות', [['budFindings', 'מסקנות', 'list', 'half'], ['budMonthsCharts', 'גרף החודשים', 'bars', 'half'], ['budMonthsCard', 'קטגוריות לפי חודש', 'table'], ['budCmp', 'השוואה בין חודשים', 'table', 'half'], ['budShops', 'בתי העסק הגדולים', 'table', 'half'], ['budSizes', 'לפי גודל חיוב', 'table', 'half'], ['budDays', 'לפי יום בשבוע', 'table', 'half']]],
   'budgets/fixed': ['budStandingCard', 'התחייבויות', [['budStandingCard', 'הוראות קבע ומינויים', 'table'], ['budRepeatsCard', 'חוזרים כל חודש', 'table'], ['budInstCard', 'תשלומים', 'table']]],

@@ -331,11 +331,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
 
   function renderHoldings(r) {
-    const quotes = marketOf().quotes, now = Date.now();
+    const quotes = marketOf().quotes, now = Date.now(), tags = !!plan.active();   // with a plan, its sectors take the place of the one written on the paper
     const from = h => PositionQuote.describe(quotes[h.symbol], MarketData.kindOf(h.symbol, h.market), now, MarketData.SOURCES, MarketData.isStale);
     const today = h => { const d = dayChange(quotes[h.symbol]); return d === null ? DASH : `<span dir="ltr" class="${d > 0.005 ? 'is-gain' : d < -0.005 ? 'is-loss' : ''}">${signed(d)}</span>`; };
     const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}">
-      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${h.name || portfolio().instruments[h.symbol]?.sector ? `<small class="cell-note">${[h.name, portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
+      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${tags ? plan.tag(h.symbol) : ''}${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].some(Boolean) ? `<small class="cell-note">${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
       <td class="num">${h.valueIls === null ? 'חסר מחיר' : total(h.valueIls)}</td>
@@ -477,6 +477,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     } else if (view === 'holdings') {
       renderHoldingsKpis(r);
       renderHoldings(r);
+      plan.renderCard(r);
       renderLive();
       renderRisk(r);
     } else if (view === 'plan') plan.render();
@@ -622,6 +623,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('periodPick').addEventListener('change', e => (e.target.value === 'dates' ? askDates() : setPeriod(e.target.value)));
     $('fillRates').addEventListener('click', async () => { const text = await analysis.fillRates(); if (text) tell(text); });
     $('portfolioView').addEventListener('click', e => {
+      if (e.target.closest('[data-plan-go]')) { onTab('plan'); return; }
       const one = e.target.closest('[data-open-trade]');
       if (one) { analysis.openTrade(one.dataset.openTrade); return; }
       const m = e.target.closest('[data-log-mode]');

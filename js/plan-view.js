@@ -177,6 +177,25 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     rulesPop.place();
   }
 
+  // ── תכנית מול ביצוע: the active plan beside what is held, in the holdings screen ──
+  const opened = new Set();
+  function renderCard(calc) {
+    const box = $('planCardBody'), plan = P.activePlan(state());
+    if (!plan || P.isNewer(raw())) { box.innerHTML = '<p class="plan-none">אין עדיין תכנית. בתכנון קובעים כמה מהתיק הולך לכל סקטור, וכאן רואים כמה באמת נמצא בו.</p><div class="form-actions plan-go"><button type="button" class="btn-primary" data-plan-go>לתכנון תיק</button></div>'; return; }
+    const r = P.compare(plan, calc), most = longest(r), missing = missingText(r), warn = [missing, r.sectors.some(s => s.negative) ? 'המזומן שלילי' : '', ...r.caps.filter(c => c.over).map(c => `"${esc(c.name)}": ${pct(c.weight)}, מעל התקרה של ${pct(c.limit, two)}`), r.countOver ? `${r.count} מניות, והמרבי הוא ${plan.defaults.count}` : ''].filter(Boolean);
+    const paper = (p, loose) => `<div class="pvs-paper"><b dir="ltr">${esc(p.symbol)}</b><span class="${p.overCap ? 'is-warn' : ''}">${p.held ? pct(p.weight) : P.STATES[p.state]}</span>${loose ? toSector(plan, p) : `<span>יעד ${pct(p.target, two)}</span><span class="${p.overCap ? 'is-warn' : ''}">תקרה ${pct(p.cap, two)}</span>`}</div>`;
+    const line = (s, loose) => `<details class="pvs" data-pvs="${esc(s.id)}"${opened.has(s.id) ? ' open' : ''}${loose && !s.held ? ' hidden' : ''}><summary>${tagOf(s)}${meter(s.weight, s.targetPct, most, s.color)}<b>${s.weight === null && s.value !== null ? money(s.value) : pct(s.weight)}</b><span>${pct(s.targetPct)}</span><span class="plan-gap" data-status="${loose || s.negative ? 'over' : s.status}">${loose ? 'צריך שיוך' : `${gapWord(s.status, s.gapPct, pct)}${['short', 'over'].includes(s.status) ? `<small>${money(Math.abs(s.gapIls))}</small>` : ''}`}</span><i class="chev">${icon('chevron-down')}</i></summary>
+      <div class="pvs-papers">${s.cash ? `<p class="sub">${ils(calc.cash.ILS)} · ${usd(calc.cash.USD)}</p>` : s.papers.filter(p => !loose || p.held).map(p => paper(p, loose)).join('') || '<p class="sub">אין מניות בסקטור הזה.</p>'}</div></details>`;
+    put(box, `<p class="note live-line pvs-warn is-warn"><span>${warn.join(' · ')}</span></p><div class="pvs is-top" aria-hidden="true"><span>סקטור</span><span></span><span>בפועל</span><span>יעד</span><span>הפער</span></div>${r.sectors.map(s => line(s)).join('')}${line({ ...NOWHERE, ...r.loose, id: LOOSE, targetPct: null, status: 'none', gapPct: null }, true)}`);
+  }
+  /** Puts a held paper in a sector of the active plan, from another screen. The undo of this screen takes it back. */
+  function assignActive(symbol, to) {
+    const s = state(), plan = P.activePlan(s), next = plan && P.assign(plan, heldPaper(symbol), to);
+    if (!next || next === plan) return;
+    save(P.changePlan(s, plan.id, () => next));
+    changed();
+  }
+
   // ── Actions ──
   async function dropSector(id) {
     const plan = planNow(), s = plan.sectors.find(x => x.id === id), inside = plan.papers.filter(p => p.sectorId === id).length, others = plan.sectors.filter(x => x.id !== id && x.id !== P.CASH);
@@ -277,7 +296,9 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
   }
 
   function bind() {
-    const box = $('planBody');
+    const box = $('planBody'), card = $('planCardBody');
+    card.addEventListener('toggle', e => { const id = e.target.dataset?.pvs; if (id) opened[e.target.open ? 'add' : 'delete'](id); }, true);
+    card.addEventListener('change', e => { if (e.target.dataset.to && e.target.value) assignActive(e.target.dataset.to, e.target.value); });
     bindMenu($('planMore'), $('planMenu'));
     $('planMenu').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (b) PLANS[b.dataset.plan](planNow()); });
     $('planPick').addEventListener('change', e => { shown = e.target.value; chosen = null; render(); });
@@ -308,5 +329,8 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('portfolioView').hidden && !$('planPanel').hidden && !e.target.closest?.('input, textarea, select, dialog')) { e.preventDefault(); undo(); }
     });
   }
-  return { bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
+  /** The sector of a paper in the active plan, to be shown beside its symbol. */
+  const sectorOf = symbol => P.sectorOfPaper(P.activePlan(state()), symbol);
+  const tag = symbol => { const s = sectorOf(symbol); return s ? tagOf(s) : ''; };
+  return { renderCard, sectorOf, tag, bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
 }

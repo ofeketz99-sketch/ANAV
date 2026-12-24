@@ -31,7 +31,7 @@ const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
 // The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
 // paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
 const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
-export function positionIn(s, cur = 'ILS') { const p = planIn(s, cur); return { ...p, bars: barsOf(s).slice(-chartRoom(p).days) }; }
+export function positionIn(s, cur = 'ILS') { const p = planIn(s, cur), bars = barsOf(s).slice(-chartRoom(p).days); return { ...p, bars: held ? bars : daysThatFit(p, bars) }; }
 function planIn(s, cur) {
   if (cur !== 'USD') return { ...positionPlan(s), accountCur: 'ILS' };
   if (positionMarkets[s.market]?.cur !== 'ILS') return { ...positionPlan({ ...s, fx: 1 }), accountCur: 'USD' };
@@ -129,17 +129,29 @@ export function chartRoom(p) {
   const axis = Math.round(24 + 7.6 * Math.max(7, ...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
   const long = list => list.join(' ').length, zone = Math.round(54 + 7.4 * Math.max(width < 400 ? 5 : 11, long(words.target), long(words.stop)));
   if (held) return { axis: Math.max(held.axis, axis), zone: Math.max(held.zone, zone), words, days: held.days };
-  return { axis, zone, words, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
+  return { axis, zone, words, days: p.bars?.length || Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
 }
 // While a line is dragged the chart stands still: the same scale of prices, the same days and the same height. Only the line moves.
 let still = null, held = null;
 export const holdChart = (range, room = held) => { still = range; held = range && room; };
+// Every candle that is drawn is drawn whole: the scale holds all of them and the plan.
+const spanOf = p => [Math.min(p.stop, p.entry), Math.max(p.target, p.entry)];
 export function priceRange(p) {
-  const top = Math.max(p.target, p.entry), band = top - p.stop;
-  // The candles may widen the scale, but the plan always keeps a good part of the height.
-  const seen = p.bars || [], low = Math.min(p.stop, ...seen.map(b => b[3])), high = Math.max(top, ...seen.map(b => b[2]));
-  const from = Math.max(low, p.stop - band * 1.1), to = Math.min(high, top + band * 1.1), edge = (to - from) * 0.08;
+  const [low, high] = spanOf(p), seen = p.bars || [], from = Math.min(low, ...seen.map(b => b[3])), to = Math.max(high, ...seen.map(b => b[2])), edge = (to - from) * 0.08;
   return still || [Math.max(0, from - edge), to + edge];
+}
+// A plan much smaller than what the price did would be a thin line, so then the chart begins later: the last days beside which the plan
+// still takes a sixth of the height, and never fewer than FEW, where the candles would be too wide.
+const PLAN_PART = 1 / 6, FEW = 40;
+function daysThatFit(p, bars) {
+  const [low, high] = spanOf(p), most = (high - low) / PLAN_PART;
+  let lo = low, hi = high, n = 0;
+  for (; n < bars.length; n++) {
+    const [, , h, l] = bars[bars.length - 1 - n];
+    lo = Math.min(lo, l); hi = Math.max(hi, h);
+    if (n >= FEW && hi - lo > most) break;
+  }
+  return n ? bars.slice(-n) : bars;
 }
 // A dragged line's price as the value it sets, in the way the stop or the target is set now: [field, value].
 export function lineValue(s, p, kind, price) {

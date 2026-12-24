@@ -25,6 +25,19 @@ test('a wider chart shows more days, and the last day is always there', () => {
   delete globalThis.document;
 });
 
+test('no candle is cut: the scale holds them all, and a small plan shows fewer days', () => {
+  // A year that fell from 300 to 100, and stayed there for its last 60 days.
+  setBars('FALL|US', Array.from({ length: 200 }, (_, i) => { const v = i < 140 ? 300 - 200 * i / 140 : 100; return [`d${i}`, v, v + 2, v - 2, v]; }));
+  at(1100);
+  const whole = v => { const p = positionIn({ ...s, symbol: 'FALL', target: 'pct', ...v }), [lo, hi] = priceRange(p); assert.ok(p.bars.every(b => b[3] >= lo && b[2] <= hi) && lo <= p.stop && hi >= p.target); return [p, (p.target - p.stop) / (hi - lo)]; };
+  const [wide] = whole({ stop: 18, tpPct: 55 }), [small, part] = whole({ stop: 4, tpPct: 6 }), [tiny] = whole({ stop: 0.2, tpPct: 0.3 });
+  assert.equal(wide.bars.length, 200);
+  assert.ok(small.bars.length > 60 && small.bars.length < 100 && part > 0.14, `${small.bars.length} days, ${part}`);
+  assert.equal(tiny.bars.length, 40);
+  assert.equal(chartRoom(small).days, small.bars.length); // a drag keeps the days that are drawn
+  delete globalThis.document;
+});
+
 test('each line moves alone in every way it can be set, and the area moves the three together', () => {
   const range = [80, 130], near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.02, `${why}: ${a} and not ${b}`);
   for (const stopBy of ['pct', 'price']) for (const target of ['rr', 'pct', 'price']) {

@@ -15,6 +15,7 @@ import { evenMix, setShare, toggleKind, shownShares } from './transition-mix.js'
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { initLite, isLite } from './lite.js';
+import { initPwa } from './pwa.js';
 import { initBackdrop } from './backdrop.js';
 import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
@@ -1508,6 +1509,8 @@ $('importFile').addEventListener('change', async e => {
   if (!files.isOpen()) go('#portfolio/log');
   await portfolioView.importFiles(chosen);
 });
+
+initPwa($('installApp'), $('barColor'));
 
 // ── One file: everything on the site, in one file that keeps itself up to date in a folder the user chose (folder-file.js, site-file.js) ──
 if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined') {

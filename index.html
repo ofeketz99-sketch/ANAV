@@ -9,6 +9,8 @@
   <link rel="icon" href="icons/icon-192.png?v=2" type="image/png" sizes="192x192" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2" />
   <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" id="barColor" content="#F9FBFF" />
+  <meta name="apple-mobile-web-app-title" content="A.NAV" />
   <script>/* before the first paint: no white flash in the dark look (js/look.js) */
     try { const t = localStorage.getItem('anav.theme'); if (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'; } catch (_) { /* no storage */ }</script>
   <link rel="stylesheet" href="styles/tokens.css" />
@@ -533,6 +535,7 @@
             <button type="button" data-settings="data" aria-pressed="true">נתונים</button><button type="button" data-settings="files" aria-pressed="false">קבצים</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
           </div>
           <div data-settings-page="data">
+          <button type="button" class="tree-item tree-btn" id="installApp" hidden><i class="ico" data-icon="monitor-down"></i>התקנה כאפליקציה</button>
           <div class="site-file" id="siteFile" hidden>
             <button type="button" class="tree-item tree-btn" id="siteFileBtn"><i class="ico" data-icon="refresh-ccw"></i><span id="siteFileText"></span></button>
             <p class="note" id="siteFileNote" role="status"></p>

@@ -29,7 +29,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
   const now = () => document.querySelector('[data-settings][aria-pressed="true"]').dataset.settings;
 
   function drawStart() {
-    $('startPick').innerHTML = `<option value="">המסך האחרון שהיה פתוח</option><option value="#home"${get().start === '#home' ? ' selected' : ''}>בית</option>` + areas().map(a =>
+    $('startPick').innerHTML = `<option value="">האחרון שהיה פתוח</option><option value="#home"${get().start === '#home' ? ' selected' : ''}>בית</option>` + areas().map(a =>
       `<optgroup label="${a.title}">${options(a.items.map(i => [i.hash, i.title]), get().start)}</optgroup>`).join('');
   }
   $('startPick').addEventListener('change', e => on.start(e.target.value));
@@ -50,8 +50,7 @@ export function createSettings({ get, getStore, areas, rates, on }) {
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
     $('themePick').innerHTML = options(Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
-    $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg></span>
-      <input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" />
+    $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg><input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" /></span>
       <select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
     $('pressPick').innerHTML = options(Object.entries(PRESSES), s.press || 'on');

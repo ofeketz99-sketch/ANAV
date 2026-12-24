@@ -590,7 +590,14 @@ function drawSavedPositions() {
   box.hidden = !list.length;
   box.innerHTML = list.length ? `<label class="icon-btn sq" title="פתיחת פוזיציה שמורה">${icon('folder-open')}<b class="sq-count">${list.length}</b><select id="positionOpen" aria-label="פתיחת פוזיציה שמורה"><option value="">פתיחת פוזיציה (${list.length})</option>${list.slice().reverse().map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select></label>` : '';
 }
-$('positionSaved').addEventListener('change', e => { const rec = scenariosOf('position').find(x => x.id === e.target.value); if (rec) { loadScenario(rec.id); $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(rec.name)}" נפתחה עם המחיר שנשמר.</span>`; } });
+$('positionSaved').addEventListener('change', e => { const rec = scenariosOf('position').find(x => x.id === e.target.value); if (rec) { loadScenario(rec.id); noteDone(`הפוזיציה "${escapeHtml(rec.name)}" נפתחה עם המחיר שנשמר.`); } });
+// Beside the card's name, for a few seconds: something was done, and nothing has to follow.
+function noteDone(html) {
+  const box = $('formNote');
+  box.innerHTML = `<span class="note-ok">${html}</span>`;
+  const said = box.firstChild;
+  setTimeout(() => said.remove(), 5000);
+}
 $('positionKeep').addEventListener('click', () => $('positionSave').click());
 $('positionSave').addEventListener('click', () => {
   const s = values.position, sheet = openSheet({ title: 'שמירת פוזיציה', sub: 'נשמרים כל הנתונים: הנייר, המחיר, הסטופ, היעד והסיכון.', html: `<form><label>שם<input name="name" type="text" maxlength="42" required value="${escapeHtml([s.symbol || 'פוזיציה', new Date().toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })].join(' '))}" /></label><p class="note"><span class="note-ok">שם שכבר קיים יוחלף בנתונים החדשים.</span></p><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
@@ -604,7 +611,7 @@ $('positionSave').addEventListener('click', () => {
     store.scenarios = { ...store.scenarios, position: kept };
     saveScenario(name);
     sheet.close();
-    $('formNote').innerHTML = `<span class="note-ok">הפוזיציה "${escapeHtml(name)}" נשמרה.</span>`;
+    noteDone(`הפוזיציה "${escapeHtml(name)}" נשמרה.`);
     celebrate();
   });
 });

@@ -87,6 +87,7 @@
         <section class="card">
           <div class="data-head">
             <h2>נתונים</h2>
+            <p class="note" id="formNote" role="status"></p>
             <div class="data-tools" id="dataTools" role="group" aria-label="פעולות על הנתונים">
               <span id="positionTools" hidden>
                 <span id="positionSaved" hidden></span>
@@ -129,7 +130,6 @@
             <p class="sub" id="yearlyTotal"></p>
           </div>
           <button type="button" class="acct" id="allocOpen" aria-haspopup="dialog" aria-controls="allocPanel" hidden><i data-icon="piggy-bank"></i><span>פילוח החיסכון החודשי</span><i data-icon="chevron-left" class="chev"></i></button>
-          <p class="note" id="formNote" role="status"></p>
           <div class="form-actions">
             <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
           </div>
@@ -511,17 +511,21 @@
           </div>
           <div data-settings-page="files" id="filesPage" hidden></div>
           <div data-settings-page="look" hidden>
+          <h3>צבעים</h3>
           <div class="set-row"><label for="themePick">מצב תצוגה</label><select id="themePick"></select></div>
           <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
-          <div class="set-block"><span id="averagesLabel">ממוצעים בגרף הפוזיציה</span><div id="averagesPick" role="group" aria-labelledby="averagesLabel"></div></div>
+          <h3 id="averagesLabel">ממוצעים בגרף הפוזיציה</h3>
+          <div id="averagesPick" role="group" aria-labelledby="averagesLabel"></div>
+          <h3>תנועה</h3>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
           <div class="set-row"><label for="pressPick">אפקטי לחיצה</label><select id="pressPick"></select></div>
-          <div class="motion-pick"><label for="transitionPick">מעבר בין אזורים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <div class="set-row"><label for="transitionPick">מעבר בין אזורים</label><select id="transitionPick"></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
           <button type="button" class="btn-ghost mix-open" id="mixOpen">עריכת הרוטציה שלי</button>
           <div class="mix" id="transitionMix" hidden></div>
           <p class="note motion-note">בין דפים של אותו אזור, למשל ממשכנתא להלוואה, המעבר הוא תמיד "אחד אחד". בדף עם תיבה גדולה מופיעים רק מעברים רגועים. מעבר אחר שנבחר מוחלף שם בעמעום.</p>
-          <div class="backdrop-pick"><span id="backdropLabel">רקע</span><div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div></div>
+          <h3 id="backdropLabel">רקע</h3>
+          <div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div>
           <div class="set-row"><label for="backdropMove">תנועת הרקע</label><select id="backdropMove"></select></div>
           <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
           </div>

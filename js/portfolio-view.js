@@ -17,6 +17,7 @@ import { dayChange } from './position-live.js';
 import { createHistory } from './history.js';
 import { createAnalysis } from './analysis-view.js';
 import { createBoards } from './boards-view.js';
+import { createPlanView } from './plan-view.js';
 import { styleOptions, chosenStyle } from './trade-style.js';
 import { icon } from './icons.js';
 import { PeriodFilter } from './period.js';
@@ -33,13 +34,14 @@ const usd = minor => (minor === null || minor === undefined ? '–' : (minor < 0
 const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? '–' : fmt2.format(v) + '%');
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה', withdrawal: 'משיכה', fx: 'המרת מט״ח', dividend: 'דיבידנד', fee: 'עמלה' };
-export const PORT_VIEWS = ['log', 'holdings', 'performance', 'cash', 'analysis', 'boards'];
+export const PORT_VIEWS = ['log', 'holdings', 'plan', 'performance', 'cash', 'analysis', 'boards'];
 /** Screens that became a part of another one: their addresses still open that part. */
 export const PORT_PART = { cash: 'log', boards: 'performance' };
-const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות' };
+const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', plan: 'תכנון תיק', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות' };
 const VIEW_SUB = {
   log: 'תיעוד קניה ומכירה כעסקה | תיעוד אחזקות | תנועת מזומן',
   holdings: 'אחזקות, סכומי קניה ופילוח תיק',
+  plan: 'כמה מהתיק הולך לכל סקטור, ואילו מניות יש בו',
   performance: 'איך התיק והעסקאות מתפתחים לאורך זמן.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
 };
@@ -55,7 +57,7 @@ const both = (o, zero = true) => {
 };
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.
-export function createPortfolioView({ getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {} }) {
+export function createPortfolioView({ getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {}, onUndo = () => {} }) {
   // Sums of the whole account are counted in shekels and shown in the currency chosen for the screen. What was paid or held
   // in one currency always stays in it.
   const shownIn = () => (getCurrency(view) === 'USD' && usdRate() ? 'USD' : 'ILS');
@@ -91,6 +93,8 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     period: key => PeriodFilter.parse(key, E.todayIso()), open: { trades: { says: 'לחיצה על עסקה פותחת את הניתוח שלה.', go: r => analysis.openTrade(r.id) } }, hasData: () => portfolio().transactions.length > 0,
     datasets: () => ChartData.build({ pf: portfolio(), calc: computeNow(), daily: history.daily(), E }),
   });
+  // The plan (plan-view.js): what is meant to be held, beside what the log says is held.
+  const plan = createPlanView({ getStore, setStore, persist, compute: computeNow, papers, money: m => total(m), changed: () => render(), undone: () => onUndo() });
   // The kind of a trade is written on the buy that opened it, beside the rest of its plan.
   function setStyle(tradeId, style) {
     const t = computeNow().trades.find(x => x.id === tradeId), pf = portfolio(), first = t?.txIds.find(id => pf.transactions.find(x => x.id === id)?.type === 'buy');
@@ -457,6 +461,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
     $('portfolioTitle').textContent = VIEW_TITLE[view];
     $('portfolioSub').textContent = VIEW_SUB[view];
+    if (view !== 'plan') $('planPickBox').hidden = $('planMore').hidden = true;
     renderPeriod();
     if (view === 'log') {
       const cut = PeriodFilter.slice(r, portfolio(), period('log'), E);
@@ -474,7 +479,8 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       renderHoldings(r);
       renderLive();
       renderRisk(r);
-    } else if (view === 'performance') boards.render();
+    } else if (view === 'plan') plan.render();
+    else if (view === 'performance') boards.render();
     else if (view === 'analysis') analysis.renderAnalysis();
   }
 
@@ -612,6 +618,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('portTabs').addEventListener('click', e => { const b = e.target.closest('[data-port-tab]'); if (b) onTab(b.dataset.portTab); });
     $('logAnalysis').addEventListener('click', () => onTab('analysis'));
     analysis.bind($('portfolioView'));
+    plan.bind();
     $('periodPick').addEventListener('change', e => (e.target.value === 'dates' ? askDates() : setPeriod(e.target.value)));
     $('fillRates').addEventListener('click', async () => { const text = await analysis.fillRates(); if (text) tell(text); });
     $('portfolioView').addEventListener('click', e => {
@@ -644,5 +651,5 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
+  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
 }

@@ -19,6 +19,6 @@ test('beside every accent, in both looks, the colours of charts can be told apar
 });
 
 test('what draws charts names no colour of its own', () => {
-  for (const f of ['trade-chart', 'value-chart', 'budget-flow', 'growth-view', 'boards-view', 'home-view', 'training-view', 'calendar-view']) assert.doesNotMatch(read(`js/${f}.js`), /['":(]#[0-9a-f]{3,6}\b['";)]/i, f);
+  for (const f of ['trade-chart', 'value-chart', 'budget-flow', 'growth-view', 'boards-view', 'home-view', 'training-view', 'calendar-view', 'plan-view', 'sector-picker']) assert.doesNotMatch(read(`js/${f}.js`), /['":(]#[0-9a-f]{3,6}\b['";)]/i, f);
   for (const [, name] of (read('styles/app.css') + read('js/charts.js')).matchAll(/var\((--(?:a|c|k-|warn)[\w-]*)/g)) assert.ok(tokens.includes(name + ':') || /^--c[2-8]$/.test(name) || ['--c', '--act', '--at', '--axis'].includes(name), name);
 });

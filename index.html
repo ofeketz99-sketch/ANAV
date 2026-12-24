@@ -319,11 +319,14 @@
           <h1 id="portfolioTitle">יומן פעולות</h1>
           <p class="sub" id="portfolioSub"></p>
           <label class="period" id="portPeriod" hidden>תקופה<select id="periodPick"></select></label>
+          <label class="period" id="planPickBox" hidden>תכנית<select id="planPick"></select></label>
+          <button type="button" class="btn-ghost" id="planMore" aria-haspopup="true" aria-expanded="false" hidden>פעולות <i data-icon="chevron-down"></i></button>
           <button type="button" class="btn-ghost head-tool" id="portArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
         </div>
         <nav class="area-tabs" id="portTabs" role="tablist" aria-label="תצוגות ההשקעות">
           <button type="button" role="tab" data-port-tab="log" aria-selected="true">יומן פעולות</button>
           <button type="button" role="tab" data-port-tab="holdings" aria-selected="false">תמונת מצב נוכחית</button>
+          <button type="button" role="tab" data-port-tab="plan" aria-selected="false">תכנון תיק</button>
           <button type="button" role="tab" data-port-tab="performance" aria-selected="false">ביצועים וגרפים</button>
           <button type="button" role="tab" data-desk data-port-tab="analysis" aria-selected="false">ניתוח עסקאות</button>
         </nav>
@@ -369,6 +372,18 @@
           </section>
         </div>
 
+        <div class="port-panel" data-port-panel="plan" id="planPanel" hidden>
+          <div class="port-stack" id="planBody"></div>
+          <div class="more-menu" id="planMenu" popover aria-label="פעולות על התכנית">
+            <button type="button" data-plan="active" hidden><i data-icon="check"></i> הפיכה לפעילה</button>
+            <button type="button" data-plan="add"><i data-icon="plus"></i> תכנית חדשה</button>
+            <button type="button" data-plan="copy"><i data-icon="copy"></i> שכפול התכנית</button>
+            <button type="button" data-plan="name"><i data-icon="pencil"></i> שינוי שם</button>
+            <hr />
+            <button type="button" data-plan="drop"><i data-icon="trash-2"></i> מחיקת התכנית</button>
+          </div>
+        </div>
+
         <div class="port-panel" data-port-panel="performance" hidden>
           <div class="port-stack" id="boardsBody"></div>
         </div>
@@ -402,6 +417,7 @@
           <ul data-area="portfolio">
             <li><a class="tree-item" href="#portfolio/log" data-view="portfolio" data-sub="log"><i class="ico" data-icon="notebook-pen"></i>יומן פעולות</a></li>
             <li><a class="tree-item" href="#portfolio/holdings" data-view="portfolio" data-sub="holdings"><i class="ico" data-icon="briefcase"></i>תמונת מצב נוכחית</a></li>
+            <li><a class="tree-item" href="#portfolio/plan" data-view="portfolio" data-sub="plan"><i class="ico" data-icon="chart-pie"></i>תכנון תיק</a></li>
             <li><a class="tree-item" href="#portfolio/performance" data-view="portfolio" data-sub="performance"><i class="ico" data-icon="trending-up"></i>ביצועים וגרפים</a></li>
             <li data-desk><a class="tree-item" href="#portfolio/analysis" data-view="portfolio" data-sub="analysis"><i class="ico" data-icon="arrow-up-down"></i>ניתוח עסקאות</a></li>
           </ul>

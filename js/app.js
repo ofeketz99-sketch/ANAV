@@ -373,8 +373,9 @@ function undo() {
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
 const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training', 'calendar'].find(a => !$(a + 'View').hidden);
-function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' && budgetView.canUndo()); }
-undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : undo()));
+const planOpen = () => areaNow() === 'portfolio' && portfolioView.view() === 'plan';   // it has steps of its own (plan-view.js)
+function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' ? budgetView.canUndo() : planOpen() && portfolioView.plan.canUndo()); }
+undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : planOpen() ? portfolioView.plan.undo() : areaNow() === 'calc' && undo()));
 $('printBtn').addEventListener('click', () => window.print());
 $('excelBtn').addEventListener('click', () => {
   try {
@@ -1043,7 +1044,7 @@ $('linksList').addEventListener('click', e => {
 
 // ── Areas: the calculators, investments (four screens) and the spending (five); older addresses open the part they became. One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
-const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
+const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
 function logImports(list, text) { store.imports = addImports(store, list); persist(); settings.refresh(); files.say(text); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
 // The window of the files: it imports from where it is, and deletes a file with what came from it.
 const files = createFiles({
@@ -1279,7 +1280,7 @@ function showSymbol({ symbol, held }) {
   setTimeout(() => row.classList.remove('is-found'), 2200);
 }
 // The names the screens had before, so a search for them still finds the place.
-const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות מה יש לי עכשיו', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב הוצאות בפועל', '#budget': 'תקציב חודשי' };
+const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות מזומן הפקדות', '#portfolio/holdings': 'פילוח תיק אחזקות מה יש לי עכשיו', '#portfolio/plan': 'סקטורים יעדים חלוקת התיק תקרה', '#portfolio/performance': 'לוחות וגרפים שווי', '#budgets/months': 'חודשים גרפים מסקנות', '#budgets/fixed': 'קבועים ותשלומים הוראות קבע', '#budgets/labels': 'סיווגים לפי כרטיס', '#budgets/month': 'ניהול תקציב הוצאות בפועל', '#budget': 'תקציב חודשי' };
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
@@ -1340,7 +1341,7 @@ async function restoreFrom(file) {
     store.imports = addImports({ imports: list }, [{ kind: 'restore', name: file.name }]);
     persist();
     undoStack.length = 0; updateUndo();
-    budgetView.replaced(); quiz.reset(); training.reset();
+    budgetView.replaced(); quiz.reset(); training.reset(); portfolioView.plan.reset();
     applySettings();
     redoLayouts();
     route();

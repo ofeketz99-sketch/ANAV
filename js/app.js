@@ -1276,7 +1276,7 @@ const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות �
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
-    { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'הציון הפיננסי המנטלי', also: 'שאלון תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
+    { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'שאלון אפיון פיננסי', also: 'הציון הפיננסי המנטלי תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
     { title: 'לוח המסחר', also: 'לוח שנה וול סטריט ימי מסחר חגים אינפלציה ריבית מדד פד CPI PCE FOMC Clarity', group: 'תוכן', icon: 'calendar-days', first: true, run: () => go('#calendar') },
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),

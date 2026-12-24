@@ -93,7 +93,7 @@ export function createHome(ctx) {
     if (innerWidth <= 1050) { plots(220); return; }
     // A first drawing, and then the height that ends the page with the window.
     plots(230);
-    const tall = fitTo([...root.children].reduce((a, x) => (!a || x.offsetTop + x.offsetHeight > a.offsetTop + a.offsetHeight ? x : a), null), 230, 160, 420);
+    const tall = fitTo([...root.children].reduce((a, x) => (!a || x.offsetTop + x.offsetHeight > a.offsetTop + a.offsetHeight ? x : a), null), 230, 140, 420);
     if (tall !== 230) plots(tall);
   }
   function plots(tall) {
@@ -141,9 +141,7 @@ export function createHome(ctx) {
   document.getElementById('homeArrange').addEventListener('click', openArrange);
   root.addEventListener('click', press);
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-charges]')) { e.preventDefault(); press(e); } });
-  const again = () => { if (data && !document.getElementById('homeView').hidden) draw(); };
   let timer = 0;
-  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(again, 150); });
-  document.fonts?.addEventListener('loadingdone', again);   // the letters came after the first drawing, and their lines are of another height
+  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { if (data && !document.getElementById('homeView').hidden) draw(); }, 150); });
   return { render };
 }

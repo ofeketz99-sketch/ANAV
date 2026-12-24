@@ -70,7 +70,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
   const portfolio = () => E.normalize(getStore().portfolio || null);
   const raw = () => getStore().portfolio || E.defaults();
-  const save = next => { setStore({ ...getStore(), portfolio: next }); persist(); };
+  const save = (next, what) => { setStore({ ...getStore(), portfolio: next }); persist(what); };
   // Prices: a live quote from the market layer wins; a typed price is the fallback until one arrives.
   const marketOf = () => {
     const live = raw().market || {};
@@ -154,7 +154,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
       const cur = raw().market || {}, got = report.updated;
       const quotes = { ...cur.quotes }, rate = got.includes('USDILS') ? { USDILS: market.fx.USDILS } : {};
       for (const s of got) if (market.quotes[s]) quotes[s] = market.quotes[s];
-      if (got.length) save({ ...raw(), market: { ...cur, quotes, fx: { ...cur.fx, ...rate }, status: market.status, stockProvider: market.stockProvider ?? cur.stockProvider, lastRefresh: market.lastRefresh } });
+      if (got.length) save({ ...raw(), market: { ...cur, quotes, fx: { ...cur.fx, ...rate }, status: market.status, stockProvider: market.stockProvider ?? cur.stockProvider, lastRefresh: market.lastRefresh } }, 'prices');
       if (got.length && !typing()) { const was = shownPrices(before); render(); flash(was); } else if (view === 'holdings') renderLive();
       onPrices();
     } catch (err) {

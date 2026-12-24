@@ -19,7 +19,7 @@ const one = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 1 });
 const pct = v => `<bdi dir="ltr">${v < 0 ? '−' : '+'}${one.format(Math.abs(v))}%</bdi>`;
 const colour = (v, good = 1) => (v * good > 0 ? 'is-gain' : v * good < 0 ? 'is-loss' : '');
 
-/** ctx: portfolio (the investments view), budget (the budget view), backupDue() → text or '', saveBackup(), ui(), setUi(patch), go(hash) */
+/** ctx: portfolio (the investments view), budget (the budget view), backupDue() → text or '', saveBackup(), file() → the state of the file in the folder, fixFile(), ui(), setUi(patch), go(hash) */
 export function createHome(ctx) {
   const root = document.getElementById('homeBody'), { portfolio, budget } = ctx;
   let data = null, asked = false, spy = null;
@@ -35,7 +35,7 @@ export function createHome(ctx) {
     const start = p.all ? '' : H.dayBefore(p.from), before = has && start ? E.compute(PeriodFilter.upTo(pf, start), PeriodFilter.marketAt(pf, portfolio.history.bars, start, E), {}) : null;
     const state = budget.state(), market = portfolio.market();
     return { today, key, inv, bud: H.budget(state, today), mov: has ? H.movers({ calc, before, state: pf, key, today, E }) : null,
-      todo: H.todo({ budget: state, calc: has ? calc : null, mk: { quotes: {}, ...market }, file: budget.file(), today, now: Date.now() }) };
+      todo: H.todo({ budget: state, calc: has ? calc : null, mk: { quotes: {}, ...market }, file: ctx.file(), today, now: Date.now() }) };
   }
   function investCard({ inv: i, key }) {
     const chips = `<span class="inv-chips" role="group" aria-label="תקופת התשואה">${Object.entries(H.PERIODS).map(([k, l]) => `<button type="button" class="inv-chip" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</span>`;
@@ -133,6 +133,7 @@ export function createHome(ctx) {
     else {
       const g = data.todo[Number(d.todo)].go;
       if (g.act === 'import') ctx.importCharges();
+      else if (g.act === 'file') ctx.fixFile();
       else if (g.act === 'quick') budget.waiting();
       else ctx.go(`#${g.area === 'budget' ? 'budgets' : 'portfolio'}/${g.view}`);
     }

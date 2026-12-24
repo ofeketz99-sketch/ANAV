@@ -8,7 +8,6 @@ import { BudgetInsights as X } from './budget-insights.js';
 import { signOf } from './money.js';
 import { BudgetFile } from './budget-file.js';
 import { HomeData } from './home-data.js';
-import { PortfolioStore } from './portfolio-store.js';
 import { createLabels, LABEL_PAGES } from './budget-labels.js';
 import { openQuick, waits } from './budget-quick.js';
 import { budgetXlsx } from './budget-export.js';
@@ -62,7 +61,6 @@ export function sortCharges(rows, [key, dir], C, dims = []) {
 }
 
 // The budget lives in the app's store under `budget`, so the same backup file keeps it.
-const FILE_SAYS = { ask: 'הדפדפן מבקש לאשר שוב גישה לתיקייה.', missing: 'התיקייה לא נמצאה. השינויים נשמרים בדפדפן ויירשמו בקובץ כשתחזור.', bad: 'הקובץ שבתיקייה לא נקרא, ולכן לא נכתב מעליו.', newer: 'הקובץ נשמר בגרסה חדשה יותר של האתר.', error: 'הכתיבה לקובץ נכשלה. השינויים נשמרים בדפדפן.' };
 export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'cards', 'insights', 'labels', 'income'];
 /** Screens that became a part of another one: their addresses still open that part. */
 export const BUDGET_PART = { charts: 'months', insights: 'months', cards: 'labels' };
@@ -77,18 +75,16 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     setStore({ ...getStore(), budget: next });
     persist();
     onHistory();
-    file?.save();
   };
   // The incomes are a part of their own beside the budget (income.js), with the same undo.
   const incomes = () => N.normalize(getStore().incomes);
   const saveIncomes = next => { step(); setStore({ ...getStore(), incomes: next }); persist(); onHistory(); };
   function undo() {
     if (!history.length) return;
-    const prev = history.pop(), had = state().months, { incomes: gone, ...rest } = getStore(), other = prev.budget !== (rest.budget || null);
+    const prev = history.pop(), had = state().months, { incomes: gone, ...rest } = getStore();
     setStore({ ...rest, budget: prev.budget, ...(prev.incomes ? { incomes: prev.incomes } : {}) });
     persist();
     onHistory();
-    if (other) file?.save();
     // A month that comes back is the one shown.
     month = Object.keys(state().months).find(k => !had[k]) || month;
     say('');
@@ -781,7 +777,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   const say = text => { $('budNote').textContent = text; $('budLabelsMsg').textContent = text; };
   let labels = null;
 
-  // ---------- the budget's own backup, and a file in a folder the user chose ----------
+  // ---------- the budget's own backup ----------
   const backup = () => download(new Blob([BudgetFile.text(state(), new Date())], { type: 'application/json' }), `anav-budget-${today()}.json`);
   function download(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -800,33 +796,6 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     } catch (_) { tell('זה לא קובץ גיבוי תקין של ההוצאות.'); }
   }
   const clearHistory = () => { history.length = 0; onHistory(); };
-  const file = typeof globalThis.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined' ? BudgetFile.create({
-    db: BudgetFile.database(), get: state,
-    B: { normalize: B.normalize, empty: () => B.normalize(null), merge: (b, m, t) => B.merge(b, m, t, PortfolioStore), count: B.countRows },
-    // What came from the file. The steps back were made against what is no longer there.
-    use: next => { setStore({ ...getStore(), budget: next }); persist(); clearHistory(); if (!$('budgetsView').hidden) render(); },
-    status: drawFile, exclusive: f => (navigator.locks ? navigator.locks.request('anav-budget-file', f) : f()),
-  }) : null;
-  function drawFile(st) {
-    const on = st.state !== 'off', b = $('budFolder');
-    b.hidden = !file;
-    b.textContent = !on ? 'שמירה לקובץ בתיקייה' : st.state === 'ok' ? (st.pending ? 'שומר…' : 'נשמר בקובץ') : st.state === 'ask' ? 'חיבור לקובץ' : 'ניסיון נוסף לשמור בקובץ';
-    b.title = on ? `${st.folder} / ${BudgetFile.NAME}` : 'בוחרים תיקייה פעם אחת, למשל ב־Google Drive, וכל שינוי בתקציב נשמר שם';
-    $('budFolderStop').hidden = !on;
-    $('budFolderNote').textContent = on ? FILE_SAYS[st.state] || `כל שינוי נשמר בתיקייה ${st.folder}.` : '';
-  }
-  async function folderClick() {
-    const st = file.status().state;
-    if (st === 'off') {
-      let h;
-      try { h = await window.showDirectoryPicker({ id: 'anav-budget', mode: 'readwrite' }); }
-      catch (e) { if (e?.name !== 'AbortError') tell('הדפדפן לא אפשר לבחור את התיקייה הזו.'); return; }
-      await file.choose(BudgetFile.folder(h));
-    } else if (st === 'ask') await file.allow();
-    else if (st === 'bad' && await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await file.rewrite();
-    else await file.sync();
-  }
-
   // The old site's screens of the budget area, in its order (98-area-shell.js). The tab bar tells the app, which keeps
   // the menu and the address in step.
   let onTab = v => setView(v);
@@ -865,15 +834,6 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budBackup').addEventListener('click', backup);
     $('budRestore').addEventListener('click', () => $('budRestoreFile').click());
     $('budRestoreFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
-    if (file) {
-      drawFile(file.status());
-      $('budFolder').addEventListener('click', folderClick);
-      $('budFolderStop').addEventListener('click', () => file.stop());
-      file.start(!!getStore().budget).catch(() => {});
-      // Another computer may have written to it meanwhile.
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ['ok', 'missing', 'error'].includes(file.status().state)) file.sync(); });
-      addEventListener('beforeunload', e => { const st = file.status(); if (st.state === 'ok' && st.pending) e.preventDefault(); });
-    }
     $('budFile').addEventListener('change', onFiles);
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
@@ -910,5 +870,5 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const d = incomes(), now = today().slice(0, 7), avg = N.average(d, now), last = N.latest(d, now);
     return avg ? { avg: { months: avg.months, total: avg.cents / 100 }, last: { name: B.monthName(last.month), total: last.cents / 100 } } : null;
   }
-  return { incomeGives, arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, file: () => (file ? file.status() : null), replaced: () => { clearHistory(); file?.save(); }, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
+  return { incomeGives, arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, replaced: clearHistory, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
 }

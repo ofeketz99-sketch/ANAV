@@ -154,7 +154,7 @@ export const HomeData=(()=>{
     // label: the topic in a word or two, for a table; n: how many (null when it is not a count).
     const add=(text,action,go,bad,tab,n,label)=>{out.push({text,action,go,bad:!!bad,tab:tab||'',label:label||text,n:n??null});if(tab){const [a,t]=tab.split('.');tabs[a][t]+=n||1;}};
     const fileBad=!!file&&['bad','error','missing','ask','newer'].includes(file.state);
-    if(fileBad)add({bad:'קובץ התקציב פגום',error:'קובץ התקציב לא נשמר',missing:'התיקייה של קובץ התקציב לא נמצאה',ask:'קובץ התקציב מחכה לאישור גישה',newer:'קובץ התקציב מגרסה חדשה יותר'}[file.state],'לתקציב',{area:'budget',view:'month'},true);
+    if(fileBad)add({bad:'קובץ הנתונים בתיקייה פגום',error:'קובץ הנתונים לא נשמר בתיקייה',missing:'התיקייה של קובץ הנתונים לא נמצאה',ask:'קובץ הנתונים מחכה לאישור גישה',newer:'קובץ הנתונים מגרסה חדשה יותר'}[file.state],file.state==='ask'?'אישור':'ניסיון נוסף',{area:'budget',view:'month',act:'file'},file.state!=='ask');
     if(keys.length){
       // Waiting: no category yet, or a suggestion not approved. "Not included" charges wait for nothing.
       const waits=r=>r.share!==0&&!r.ok;

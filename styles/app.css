@@ -91,6 +91,8 @@ button { cursor: pointer; }
 .float-panel { position: fixed; top: 72px; inset-inline-end: max(var(--edge), calc((100% - var(--page)) / 2 + var(--edge))); z-index: 40; width: 340px; max-width: calc(100vw - 40px); margin: 0; box-shadow: var(--shadow-hover), inset 0 1px 0 var(--sheen); }
 .settings-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .settings-list .tree-btn { width: 100%; }
+.site-file { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); } .site-file[hidden] { display: none; }
+.site-file .link-btn { margin-inline: 4px; font-size: 12.5px; }
 .settings-list .note { margin: 8px 4px 0; }
 .float-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .float-head h2 { margin: 0; }
@@ -1283,7 +1285,7 @@ label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointe
 /* ── Budget: targets, own classifications, what was imported ── */
 #budLabelsPanel, .port-stack { grid-template-columns: minmax(0, 1fr); }
 #budLabelsPanel { display: grid; gap: 16px; }
-#budLabelsPanel[hidden], #budLabMore:empty, #budFolderNote:empty, #budNote:empty { display: none; }
+#budLabelsPanel[hidden], #budLabMore:empty, #budNote:empty { display: none; }
 #budLabelsPanel > * { margin: 0; min-width: 0; }
 #budGoals { margin: 0; }
 .goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 22px; }

@@ -3,6 +3,8 @@ import { CALCS, BUDGET_PARTS, YEARLY_PART, unitIn } from './calculators.js';
 import { createHome } from './home-view.js';
 import { createQuiz } from './quiz-view.js';
 import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
+import { createFolderFile, folder, database } from './folder-file.js';
+import { NAME as SITE_FILE, DAMAGED, SITE, sameSite, siteText, parseSite } from './site-file.js';
 import { evaluate } from './pocket.js';
 import { exportWorkbook } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
@@ -46,6 +48,8 @@ import { SCREENS, applyLayouts, arrangeScreen } from './panel-layout.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
+const FILE_SAYS = { ask: 'הדפדפן מבקש לאשר שוב גישה לתיקייה. לחיצה מאשרת.', missing: 'התיקייה לא נמצאה. השינויים נשמרים בדפדפן ויירשמו בקובץ כשתחזור.', bad: 'הקובץ שבתיקייה לא נקרא, ולכן לא נכתב מעליו.', newer: 'הקובץ נשמר בגרסה חדשה יותר של האתר.', error: 'הכתיבה לקובץ נכשלה. השינויים נשמרים בדפדפן.' };
+let drawnFile = '', oldFolder = null, siteFile = null;   // the file of the whole site in a folder, when the browser can keep one (below, "One file")
 let backupWhen = () => '';
 function backupReminder() {
   let last = 0;
@@ -53,10 +57,12 @@ function backupReminder() {
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
   const due = days === null || days >= 14, when = days === null ? 'עדיין לא נוצר גיבוי' : days === 0 ? 'הגיבוי האחרון היום' : days === 1 ? 'הגיבוי האחרון אתמול' : `הגיבוי האחרון לפני ${days} ימים`;
   backupWhen = () => when;
-  if (due) $('saveStatus').textContent = when + '. כדאי לגבות את הנתונים.';
+  const st = siteFile?.status() || { state: 'off' }, kept = st.state !== 'off';
+  if (due && !kept) $('saveStatus').textContent = when + '. כדאי לגבות את הנתונים.';
   // In the top bar: a dot when a backup is due; a press makes one.
-  $('backupState').classList.toggle('is-due', due);
-  $('backupState').title = when + '. לחיצה מורידה גיבוי';
+  // With a file in a folder, the button is about that file.
+  $('backupState').classList.toggle('is-due', kept ? st.state !== 'ok' : due || !!oldFolder);
+  $('backupState').title = kept ? (st.state === 'ok' ? `כל הנתונים נשמרים לבד בקובץ ${SITE_FILE}` : FILE_SAYS[st.state]) : when + '. לחיצה מורידה גיבוי';
   $('backupState').setAttribute('aria-label', $('backupState').title);
 }
 
@@ -149,7 +155,8 @@ const computeOf = (key, v = values[key], events = []) => (key === 'position' && 
 const formShape = key => key + curOf(key) + '|' + fieldsNow(key).map(f => f[0] + unitNow(key, f)).join();
 let builtShape = '';
 // The saved state: our calculators' values, plus anything else kept from earlier versions (see backup.js).
-let store = adoptGoalLocks(adoptOldKeys(loadSaved() || buildData({})));
+const savedState = loadSaved();
+let store = adoptGoalLocks(adoptOldKeys(savedState || buildData({})));
 // ── The user's own order of the screens, inside each area: in the menu and in the area's tabs ──
 const AREAS = [['calc', 'מחשבונים'], ['portfolio', 'השקעות', '#portTabs', 'portTab'], ['budgets', 'הוצאות וחיובים', '#budTabs', 'tab']]
   .map(([id, title, bar, attr]) => {
@@ -178,13 +185,15 @@ for (const [key, c] of Object.entries(CALCS)) {
 }
 let persistTimer = 0;
 // While a slider moves, the state is saved once it rests (it holds the whole budget too, so it is large).
-function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persist, 250); }
+function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(() => persist(), 250); }
 window.addEventListener('pagehide', () => { if (persistTimer) persist(); });
-function persist() {
+// what: 'prices' when only live prices came in, which is no reason to write the file again.
+function persist(what) {
   clearTimeout(persistTimer); persistTimer = 0;
   const { version, values: stored, ...preserved } = store;
   store = buildData(Object.fromEntries(Object.keys(CALCS).map(k => [k, values[k]])), preserved);
   saveSaved(store);
+  if (what !== 'prices') siteFile?.save();
 }
 
 // ── The sliders. Each value has a default (its own, or one the user kept: store.resetPoints, the old site's key) ──
@@ -1195,7 +1204,7 @@ function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate
 portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
-const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => importCharges(), saveBackup: () => $('backupBtn').click(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
+const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => importCharges(), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => $('backupBtn').click(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
 const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 $('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
@@ -1428,7 +1437,7 @@ const palette = createPalette({
   fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות וחיובים', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
 });
 $('searchOpen').addEventListener('click', palette.open);
-$('backupState').addEventListener('click', () => $('backupBtn').click());
+$('backupState').addEventListener('click', () => { if (siteFile && siteFile.status().state !== 'off') siteFileClick(); else $('backupBtn').click(); });
 
 // ── Backup and restore (same file format as the old app) ──
 $('backupBtn').addEventListener('click', () => {
@@ -1454,6 +1463,21 @@ $('restoreFile').addEventListener('change', async e => {
   e.target.value = '';
   if (file) await restoreFrom(file);
 });
+// Another state takes the place of the one on screen: from a backup, or from the file in the folder.
+function takeState(incoming, rest) {
+  if (incoming) {
+    const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
+    for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
+  }
+  store = adoptGoalLocks(buildData({}, rest));
+  persist();
+  undoStack.length = 0; updateUndo();
+  budgetView.replaced(); quiz.reset(); training.reset(); portfolioView.plan.reset();
+  applySettings();
+  redoLayouts();
+  renderNotes();
+  route();
+}
 const isBackup = f => /\.(json|anav)$/i.test(f.name);
 async function restoreFrom(file) {
   try {
@@ -1463,18 +1487,7 @@ async function restoreFrom(file) {
     if (!await ask((part ? `בקובץ יש רק את ${part}. לשחזר אותן? הן יחליפו את מה שיש כאן, וכל השאר יישאר כמו שהוא. לפני` : 'לשחזר את הנתונים מהקובץ? הם יחליפו את הנתונים הנוכחיים. לפני') + ' כן יורד למחשב קובץ עם מה שיש כאן עכשיו.', { yes: 'שחזור' })) return;
     downloadBackup('ANAV-before-restore-');
     const list = restoredImports(store, data), { version, values: incoming, ...rest } = mergeRestore(store, data);
-    if (!part) {
-      const clean = clampValues(incoming, Object.fromEntries(Object.entries(CALCS).map(([k, c]) => [k, c.fields])));
-      for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(clean[key] || {}) };
-    }
-    store = adoptGoalLocks(buildData({}, rest));
-    store.imports = addImports({ imports: list }, [{ kind: 'restore', name: file.name }]);
-    persist();
-    undoStack.length = 0; updateUndo();
-    budgetView.replaced(); quiz.reset(); training.reset(); portfolioView.plan.reset();
-    applySettings();
-    redoLayouts();
-    route();
+    takeState(part ? null : incoming, { ...rest, imports: addImports({ imports: list }, [{ kind: 'restore', name: file.name }]) });
     $('saveStatus').textContent = 'הגיבוי שוחזר';
     celebrate();
   } catch (err) {
@@ -1496,3 +1509,53 @@ $('importFile').addEventListener('change', async e => {
   await portfolioView.importFiles(chosen);
 });
 
+// ── One file: everything on the site, in one file that keeps itself up to date in a folder the user chose (folder-file.js, site-file.js) ──
+if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined') {
+  siteFile = createFolderFile({
+    name: SITE_FILE, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, db: database('anav-site-file'), delay: 2000,
+    get: () => buildData(values, store),
+    use(next) { const { version, values: incoming, ...rest } = next; takeState(incoming, rest); },
+    status: drawSiteFile, exclusive: f => (navigator.locks ? navigator.locks.request('anav-site-file', f) : f()),
+  });
+  $('siteFile').hidden = false;
+  drawSiteFile(siteFile.status());
+  $('siteFileBtn').addEventListener('click', () => siteFileClick());
+  $('siteFileStop').addEventListener('click', () => siteFile.stop());
+  siteFile.start(!!savedState).catch(() => {}).then(async () => {
+    // Before this file there was one of the budget alone. Whoever kept it is told that it is no longer written.
+    if (siteFile.status().state !== 'off' || !(await indexedDB.databases?.())?.some(d => d.name === 'anav-budget-file')) return;
+    oldFolder = await database('anav-budget-file').get('folder') || null;
+    if (oldFolder) { drawnFile = ''; drawSiteFile(siteFile.status()); }
+  }).catch(() => {});
+  // On the way out, what waits is written now. On the way back, another computer may have written to it meanwhile.
+  document.addEventListener('visibilitychange', () => {
+    const st = siteFile.status();
+    if (document.visibilityState === 'hidden' ? st.pending : ['ok', 'missing', 'error'].includes(st.state)) siteFile.sync();
+  });
+}
+function drawSiteFile(st) {
+  const on = st.state !== 'off', key = [st.state, st.pending, st.folder].join('|');
+  if (st.state === 'ok' && st.savedAt) try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.parse(st.savedAt))); } catch (_) { /* no storage */ }
+  if (key === drawnFile) return;
+  const was = drawnFile.split('|')[0];
+  drawnFile = key;
+  $('siteFileText').textContent = !on ? 'שמירה אוטומטית לקובץ אחד' : st.state === 'ok' ? (st.pending ? 'שומר…' : 'הכול נשמר בקובץ') : st.state === 'ask' ? 'אישור גישה לקובץ' : 'ניסיון נוסף לשמור בקובץ';
+  $('siteFileNote').textContent = !on ? (oldFolder ? 'קובץ התקציב הנפרד (anav-budget.json) כבר לא מתעדכן. ' : '') + `בוחרים תיקייה פעם אחת, למשל ב־Google Drive. כל נתוני האתר יישמרו שם בקובץ ${SITE_FILE}, שמתעדכן לבד אחרי כל שינוי.` : FILE_SAYS[st.state] || `כל שינוי באתר נשמר בקובץ ${SITE_FILE}, בתיקייה "${st.folder}".`;
+  $('siteFileStop').hidden = !on;
+  backupReminder();
+  if (was && was !== st.state && !$('homeView').hidden) home.render();
+}
+async function siteFileClick() {
+  const st = siteFile.status().state;
+  if (st === 'off') {
+    let dir;
+    try { dir = folder(await window.showDirectoryPicker({ id: 'anav-site', mode: 'readwrite', ...(oldFolder ? { startIn: oldFolder } : {}) })); }
+    catch (e) { if (e?.name !== 'AbortError') tell('הדפדפן לא אפשר לבחור את התיקייה הזו.'); return; }
+    let names;
+    try { names = await dir.list(); } catch (_) { tell('לא ניתן לקרוא את התיקייה הזו.'); return; }
+    if (names.includes(SITE_FILE) && !await ask(`בתיקייה כבר יש קובץ ${SITE_FILE}. לאחד אותו עם מה שיש כאן? הרישומים משני הצדדים יישמרו, ובמקום שיש הבדל יישאר מה שבקובץ.`, { yes: 'איחוד' })) return;
+    if (await siteFile.choose(dir) === 'ok') { celebrate(); if (oldFolder) { oldFolder = null; database('anav-budget-file').del('folder').catch(() => {}); } }
+  } else if (st === 'ask') await siteFile.allow();
+  else if (st === 'bad') { if (await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await siteFile.rewrite(); }
+  else await siteFile.sync();
+}

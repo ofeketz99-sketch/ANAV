@@ -208,10 +208,7 @@
             <button type="button" id="budExcel"><i data-icon="file-spreadsheet"></i> ייצוא ל־Excel</button>
             <button type="button" id="budBackup"><i data-icon="download"></i> גיבוי התקציב</button>
             <button type="button" id="budRestore"><i data-icon="rotate-ccw"></i> שחזור התקציב</button>
-            <button type="button" id="budFolder" hidden></button>
-            <button type="button" id="budFolderStop" hidden>הפסקת השמירה לקובץ</button>
           </div>
-          <p class="note live-line" id="budFolderNote"></p>
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
         </section>
@@ -536,6 +533,11 @@
             <button type="button" data-settings="data" aria-pressed="true">נתונים</button><button type="button" data-settings="files" aria-pressed="false">קבצים</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
           </div>
           <div data-settings-page="data">
+          <div class="site-file" id="siteFile" hidden>
+            <button type="button" class="tree-item tree-btn" id="siteFileBtn"><i class="ico" data-icon="refresh-ccw"></i><span id="siteFileText"></span></button>
+            <p class="note" id="siteFileNote" role="status"></p>
+            <button type="button" class="link-btn" id="siteFileStop" hidden>הפסקת השמירה האוטומטית</button>
+          </div>
           <ul>
             <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico" data-icon="download"></i>הורדת גיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא ל-Excel</button></li>

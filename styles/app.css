@@ -78,7 +78,7 @@ button { cursor: pointer; }
 /* Floating panels: the menu and the pocket calculator open from their icons, closed by default */
 /* Navigation: always on the right (RTL first column), content on its left. */
 .sidebar {
-  position: sticky; top: 80px; align-self: start;
+  position: sticky; top: 78px; align-self: start;
   padding: 14px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-card); box-shadow: var(--shadow-rest), inset 0 1px 0 var(--sheen);
 }

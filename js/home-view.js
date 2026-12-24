@@ -141,7 +141,9 @@ export function createHome(ctx) {
   document.getElementById('homeArrange').addEventListener('click', openArrange);
   root.addEventListener('click', press);
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-charges]')) { e.preventDefault(); press(e); } });
+  const again = () => { if (data && !document.getElementById('homeView').hidden) draw(); };
   let timer = 0;
-  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { if (data && !document.getElementById('homeView').hidden) draw(); }, 150); });
+  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(again, 150); });
+  document.fonts?.addEventListener('loadingdone', again);   // the letters came after the first drawing, and their lines are of another height
   return { render };
 }

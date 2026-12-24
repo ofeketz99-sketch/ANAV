@@ -18,8 +18,8 @@ test('a wider chart shows more days, and the last day is always there', () => {
   at(500); const wide = positionIn(s);
   assert.ok(wide.bars.length > narrow.bars.length && narrow.bars.length >= 30);
   assert.equal(wide.bars.at(-1)[0], 'd199');
-  at(300); assert.deepEqual(chartRoom(narrow).sums.target, ['10.0%']);
-  at(500); assert.match(chartRoom(wide).sums.target.join(' '), /^₪[\d,.]+ 10\.0%$/); assert.match(chartRoom(wide).sums.stop.join(' '), /^₪[\d,.]+ 5\.0%$/);
+  at(300); assert.deepEqual(chartRoom(narrow).words.target, ['10.0%']);
+  at(500); assert.deepEqual([chartRoom(wide).words.target, chartRoom(wide).words.stop], [['10.0%'], ['5.0%']]); // the sums are in the strip above, once
   const [lo, hi] = priceRange(wide);
   assert.ok(lo < wide.stop && hi > wide.target);
   delete globalThis.document;

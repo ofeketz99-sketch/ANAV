@@ -753,6 +753,8 @@ html:not(.lite) #positionTools { display: none; }
 .log-entry { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 10px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 700; text-align: start; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
 .log-entry[hidden], #formNote:empty { display: none; }
 .log-entry:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); } .log-entry:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+/* Saving the position: the same colour as the main action, lighter (asked by the user). */
+#positionKeep { border-color: color-mix(in srgb, var(--accent) 28%, var(--line)); background: var(--accent-soft); color: var(--accent); font-weight: 600; } #positionKeep:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); }
 .log-entry svg { width: 17px; height: 17px; } .log-entry .chev { display: inline-grid; margin-inline-start: auto; transition: translate .2s cubic-bezier(.22, 1, .36, 1); } .log-entry:hover .chev { translate: -3px 0; }
 @media print { .data-tools { display: none; } }
 #posSymbol::placeholder { text-transform: none; font-weight: 500; }
@@ -839,19 +841,28 @@ html:not(.lite) #positionTools { display: none; }
 .pos-guides [data-tone="good"] dd span { color: var(--gain); }
 .pos-guides [data-tone="warn"] dd span { color: var(--loss); }
 
-/* The results of a position: its size, and the loss beside the gain, each as wide as its share of the two. */
-.pos-cards { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 14px; min-width: 0; }
-.pos-cards .kpi { justify-content: center; border-width: 2px; } .pos-cards .kpi-value { font-size: 32px; line-height: 1.2; } .pos-cards .kpi-label, .pos-cards .kpi-note { font-size: 13px; }
-.pos-pair { display: flex; min-width: 0; border-radius: var(--r-card); box-shadow: var(--shadow-rest); } .main .pos-pair > .kpi { flex: 1 1 0; box-shadow: none; }
+/* The results of a position: one low strip on the columns of the cards under it, the size above the inputs and the loss and the gain above the chart. */
+.pos-cards { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }
+.pos-cards .kpi { flex-direction: row; justify-content: center; gap: 12px; height: 52px; padding: 0 16px; border-width: 2px; white-space: nowrap; } .pos-cards .kpi-value { flex: none; font-size: 27px; line-height: 1.1; }
+/* The words take a second line when there is no room; the dot before them then falls outside and is not seen. */
+.kpi-words { display: flex; flex-wrap: wrap; gap: 0 14px; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 1.35; text-align: start; } .kpi-words > * { position: relative; } .kpi-words > * + *::before { content: '·'; position: absolute; inset-inline-start: -9px; }
+.pos-pair { display: flex; min-width: 0; border-radius: var(--r-card); box-shadow: var(--shadow-rest); } .main .pos-pair > .kpi { flex: 1 1 0; box-shadow: none; } .pos-pair > .is-stop { padding-inline-end: 38px; } .pos-pair > .is-target { padding-inline-start: 38px; }
+@media (min-width: 1200px) { .pos-cards { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+@media (min-width: 1500px) { .pos-cards { grid-template-columns: repeat(12, minmax(0, 1fr)); } .pos-cards > .is-size { grid-column: span 4; } .pos-cards > .pos-pair { grid-column: span 8; } }
+/* However small its share, a box keeps room for its number and words. */
+.pos-pair > .kpi { min-width: min(50%, 312px); }
+@media (max-width: 1050px) { .pos-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1051px) and (max-width: 1499.9px) { .pos-cards .kpi { gap: 9px; padding-inline: 10px; } .pos-pair > .is-stop { padding-inline-end: 36px; } .pos-pair > .is-target { padding-inline-start: 36px; } .pos-cards .kpi-value { font-size: 22px; } }
+@media (min-width: 1051px) and (max-width: 1199.9px) { .main .pos-pair > .kpi { flex-direction: column; gap: 0; } .pos-pair .kpi-words > * + * { display: none; } }
+@media (min-width: 1051px) and (max-height: 1100px) { .pos-cards { gap: 12px; } }
 .main .pos-cards .is-size { border-color: var(--ink-3); } .main .pos-cards .is-capped { border-color: var(--k-amber); }
-.is-size b { color: var(--ink); font-size: 15px; } .is-size em { color: var(--warn-ink); font-style: normal; font-weight: 600; }
+.is-size b { color: var(--ink); font-size: 14px; } .is-size em { color: var(--warn-ink); font-style: normal; font-weight: 600; }
 .main .pos-cards .is-stop { border-color: var(--loss-fill); border-start-end-radius: 0; border-end-end-radius: 0; background: linear-gradient(var(--loss-bg), var(--loss-bg)), var(--surface); }
 .main .pos-cards .is-target { position: relative; border-color: var(--gain-fill); border-start-start-radius: 0; border-end-start-radius: 0; background: linear-gradient(var(--gain-bg), var(--gain-bg)), var(--surface); }
-.pos-used { width: min(100%, 220px); height: 6px; margin-block: 4px 2px; border-radius: 3px; overflow: hidden; background: var(--rail); } .pos-used i { display: block; height: 100%; background: var(--loss-fill); }
-.pos-ratio { position: absolute; top: 50%; inset-inline-start: -1px; transform: translate(50%, -50%); padding: 4px 13px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-rest); font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pos-ratio { position: absolute; top: 50%; inset-inline-start: -1px; transform: translate(50%, -50%); padding: 2px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-rest); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .main .pos-cards.is-none .kpi { border-color: var(--line); background: var(--surface); } .is-none .kpi-value { color: var(--ink-3); } .is-none .pos-ratio { visibility: hidden; }
 @media (max-width: 640px) {
-  .pos-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; } .pos-cards .kpi { padding-inline: 8px; } .pos-cards .kpi-value { font-size: 24px; } .pos-pair { margin-bottom: 12px; } .pos-pair > .kpi { min-width: 42%; }
+  .pos-cards { gap: 10px; } .pos-pair { margin-bottom: 12px; } .pos-pair > .kpi { height: 86px; flex-direction: column; gap: 2px; padding-inline: 8px; } .pos-pair .kpi-value { font-size: 23px; } .pos-pair .kpi-words { justify-content: center; }
   .pos-ratio { top: 100%; padding: 2px 10px; font-size: 14px; } .pos-guides { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; } .pos-guides > div:nth-child(3) { border-inline-start: 0; }
 }
 

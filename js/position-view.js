@@ -47,16 +47,19 @@ export function riskLadder(s, cur, count = 5, most = 100) {
 }
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 
-// The three results above the chart. The position with its units under it; then the loss and the gain side by side, as wide as they
-// are to each other, with the ratio between them. Always the same lines, so that no value changes the height of the screen.
+// The three results, as one low strip on the columns of the cards under it: the position and its units above the inputs, and above the
+// chart the loss beside the gain, as wide as they are to each other, with the ratio between them. The sums are here, and the chart has
+// the prices and the percents. The words are beside the number, in one line or in two, and the height is the same in every state.
 const unitsText = p => { const one = p.market === 'CRYPTO' ? ['יחידה אחת', 'יחידות'] : ['מניה אחת', 'מניות']; return p.qty === 1 ? one[0] : `${ltr(positionUnits(p.qty, ''))} ${one[1]}`; };
 export function positionCards(p) {
-  const none = !(p.qty > 0), sum = v => (none || !Number.isFinite(v) ? '–' : ltr((v < 0 ? '−' : '') + amount(p, Math.abs(v)))), also = v => (dollars(p, v) ? ltr(dollars(p, v)) + ' · ' : '');
-  const card = (cls, label, v, note, more = '', attrs = '') => `<article class="card kpi ${cls}"${attrs}><span class="kpi-label">${label}</span><strong class="kpi-value${none ? '' : cls === 'is-stop' || v < 0 ? ' is-loss' : cls === 'is-target' ? ' is-gain' : ''}">${sum(v)}</strong>${more}<small class="kpi-note">${note || '&nbsp;'}</small></article>`;
+  const none = !(p.qty > 0), sum = v => (none || !Number.isFinite(v) ? '–' : ltr((v < 0 ? '−' : '') + amount(p, Math.abs(v)))), also = v => (!none && dollars(p, v) ? dollars(p, v) + ' · ' : ''); // in dollars: with the pointer over the box
+  const card = (cls, name, v, words, title = '', more = '', grow = '') => `<article class="card kpi ${cls}" aria-label="${name}" title="${name}${title && ': ' + title}"${grow && ` style="flex-grow:${grow}"`}><strong class="kpi-value${none ? '' : cls === 'is-stop' || v < 0 ? ' is-loss' : cls === 'is-target' ? ' is-gain' : ''}">${sum(v)}</strong><span class="kpi-words">${words.filter(Boolean).map(t => `<span>${t}</span>`).join('')}</span>${more}</article>`;
   const why = { input: 'חסרים נתונים', fees: 'העמלות גדולות מהסיכון' }[p.limit] || 'התקציב קטן מיחידה אחת', capped = !none && p.limit === 'cap';
-  const used = p.budget > 0 ? Math.min(100, 100 * p.loss / p.budget) : 0, wide = none ? 50 : Math.min(70, Math.max(30, 100 * p.ratio / (1 + Math.max(0, p.ratio))));
-  return `<div class="pos-cards${none ? ' is-none' : ''}">${card('is-size' + (capped ? ' is-capped' : ''), 'גודל הפוזיציה', p.valueIls, none ? why : `<b>${unitsText(p)}</b> · ${capped ? `<em>נעצר בתקרה של ${ltr(positionPct(p.capPct))}</em>` : `${also(p.valueIls)}${ltr(positionPct(p.share))} מהתיק`}`)}
-    <div class="pos-pair">${card('is-stop', 'הפסד בסטופ', p.loss, none ? '' : `${also(p.loss)}${ltr(Math.round(used) + '%')} מסיכון של ${ltr(amount(p, p.budget))}`, `<span class="pos-used"><i style="width:${none ? 0 : used.toFixed(1)}%"></i></span>`, ` style="flex-grow:${(100 - wide).toFixed(1)}" title="${none ? '' : `${positionPct(p.lossPct)} מהתיק, עם עמלות`}"`)}${card('is-target', 'רווח ביעד', p.gain, none ? '' : also(p.gain) + 'אחרי עמלות', `<span class="pos-ratio" title="הרווח ביעד מול ההפסד בסטופ, אחרי עמלות">${none ? '–' : ltr(positionR(p.ratio))}</span>`, ` style="flex-grow:${wide.toFixed(1)}"`)}</div></div>`;
+  const used = p.budget > 0 ? Math.round(Math.min(100, 100 * p.loss / p.budget)) : 0, wide = none ? 50 : Math.min(70, Math.max(30, 100 * p.ratio / (1 + Math.max(0, p.ratio))));
+  const size = none ? [why] : [`<b>${unitsText(p)}</b>`, capped ? `<em>נעצר בתקרה של ${ltr(positionPct(p.capPct))}</em>` : `${ltr(positionPct(p.share))} מהתיק`];
+  const ratio = `<span class="pos-ratio" title="הרווח ביעד מול ההפסד בסטופ, אחרי עמלות">${none ? '–' : ltr(positionR(p.ratio))}</span>`;
+  return `<div class="pos-cards${none ? ' is-none' : ''}">${card('is-size' + (capped ? ' is-capped' : ''), 'גודל הפוזיציה', p.valueIls, size, none ? '' : `${also(p.valueIls)}${positionPct(p.share)} מהתיק`)}
+    <div class="pos-pair">${card('is-stop', 'הפסד בסטופ', p.loss, ['הפסד בסטופ', none ? '' : `${ltr(used + '%')} מ־${ltr(amount(p, p.budget))}`], none ? '' : `${also(p.loss)}${positionPct(p.lossPct)} מהתיק, עם עמלות. ${used}% מהסכום שבסיכון`, '', (100 - wide).toFixed(1))}${card('is-target', 'רווח ביעד', p.gain, ['רווח ביעד'], also(p.gain) + 'אחרי עמלות', ratio, wide.toFixed(1))}</div></div>`;
 }
 
 // The calculator itself, as the others: results for the cards, the table and the scenarios.
@@ -113,21 +116,20 @@ export function fitChart() {
 }
 export const chartHeight = () => { const w = globalThis.innerWidth; return tall || (w >= 1500 ? Math.round(Math.max(380, innerHeight - 350)) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338); };
 // The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
-// On a phone the sums stay in the cards only, for the candles' sake.
 const DAY = 4;
-function lineSums(p, narrow) {
-  // How far the price goes to each line, and what it comes to. Which way is said by the place and the colour.
-  const text = (k, v) => [p.qty > 0 && !narrow ? amount(p, v) : '', p.entry > 0 ? percent(100 * Math.abs(p[k] / p.entry - 1)) : ''].filter(Boolean);
-  return { target: text('target', p.gain), entry: [], stop: text('stop', p.loss) };
+// How far the price goes to each line. Which way is said by the place and the colour, and what it comes to by the strip above.
+function linePercents(p) {
+  const text = k => (p.entry > 0 ? [percent(100 * Math.abs(p[k] / p.entry - 1))] : []);
+  return { target: text('target'), entry: [], stop: text('stop') };
 }
 const percent = v => (v >= 99.95 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)) + '%';
 export function chartRoom(p) {
-  const width = globalThis.document?.getElementById?.('chart')?.clientWidth || 460, sums = lineSums(p, width < 400);
-  // Room for a few digits more than there are, so that a sum that grows by one does not move the candles.
+  const width = globalThis.document?.getElementById?.('chart')?.clientWidth || 460, words = linePercents(p);
+  // Room for a few digits more than there are, so that a percent that grows by one does not move the candles.
   const axis = Math.round(24 + 7.6 * Math.max(7, ...['target', 'entry', 'stop'].map(k => positionPrice(p[k], p.sign).length)));
-  const long = list => list.join(' ').length, zone = Math.round(54 + 7.4 * Math.max(sums.target.length > 1 ? 11 : 5, long(sums.target), long(sums.stop)));
-  if (held) return { axis: Math.max(held.axis, axis), zone: Math.max(held.zone, zone), sums, days: held.days };
-  return { axis, zone, sums, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
+  const long = list => list.join(' ').length, zone = Math.round(54 + 7.4 * Math.max(width < 400 ? 5 : 11, long(words.target), long(words.stop)));
+  if (held) return { axis: Math.max(held.axis, axis), zone: Math.max(held.zone, zone), words, days: held.days };
+  return { axis, zone, words, days: Math.max(15, Math.round((width - axis - zone - 14) / DAY)) };
 }
 // While a line is dragged the chart stands still: the same scale of prices, the same days and the same height. Only the line moves.
 let still = null, held = null;
@@ -202,14 +204,14 @@ export function timeTicks(bars) {
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15);
-  const { axis, zone, sums: with$ } = chartRoom(p), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
+  const { axis, zone, words } = chartRoom(p), name = { target: 'יעד', entry: 'כניסה', stop: 'סטופ' };
   const ticks = niceTicks(lo, hi, 4);
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? `${pastCandles(bars, raw)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
       ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
-      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${with$[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
+      ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }

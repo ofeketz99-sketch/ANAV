@@ -9,7 +9,8 @@ import { cardStatements } from './card-statement.js';
 export const BudgetImport=(()=>{
     const B=BudgetEngine,clean=B.clean;
     const cellsOf=sheet=>sheet.rows.map(r=>Array.from(r.cells,c=>c?.v??null));
-    async function open(buffer,name){return (await readFile(buffer,name)).sheets.map(s=>({name:s.name,rows:cellsOf(s),nums:s.rows.map(r=>r.n)}));}
+    const tables=sheets=>sheets.map(s=>({name:s.name,rows:cellsOf(s),nums:s.rows.map(r=>r.n)}));
+    async function open(buffer,name){return tables((await readFile(buffer,name)).sheets);}
     function date(v){
       if(typeof v==='number'&&v>20000&&v<80000)return new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5).toISOString().slice(0,10);
       const m=clean(v).match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);if(!m)return null;
@@ -122,5 +123,5 @@ export const BudgetImport=(()=>{
       });
       return {statements,history:hist,bad,maps};
     }
-    return {open,date,num,statement,history,canon,plan};
+    return {open,tables,date,num,statement,history,canon,plan};
   })();

@@ -6,11 +6,10 @@ import { mapForm, bindMaps } from './map-columns.js';
 import { openImport, fold, count, fileName } from './import-window.js';
 import { BudgetInsights as X } from './budget-insights.js';
 import { signOf } from './money.js';
-import { BudgetFile } from './budget-file.js';
 import { HomeData } from './home-data.js';
 import { createLabels, LABEL_PAGES } from './budget-labels.js';
 import { openQuick, waits } from './budget-quick.js';
-import { budgetXlsx } from './budget-export.js';
+import { budgetSheets } from './budget-export.js';
 import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
 import { bindMenu } from './more-menu.js';
@@ -311,11 +310,6 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     render();
     say(`${B.monthName(k)} נמחק.`);
   }
-  function exportExcel() {
-    if (!months(state()).length) { tell('עוד אין חיובים לייצא.'); return; }
-    download(budgetXlsx(state(), incomes()), `anav-budget-${today()}.xlsx`);
-  }
-
   // ---------- all charges ----------
   function allRows(s) {
     const out = [];
@@ -689,24 +683,17 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
 
   // ---------- import: read the files, show what will change, save only on confirm ----------
-  async function onFiles(e) {
-    const picked = [...e.target.files];
-    e.target.value = '';
-    if (!picked.length) return;
-    // A backup chosen here by mistake is restored, not read as a statement.
-    if (picked.some(f => /\.(json|anav)$/i.test(f.name))) { if (picked.length > 1) tell('קובץ גיבוי משחזרים לבד, בלי קבצים נוספים.'); else await restore(picked[0]); return; }
-    const files = [];
-    for (const f of picked) {
-      try { files.push({ name: f.name, sheets: await I.open(await f.arrayBuffer(), f.name) }); }
-      catch (err) { files.push({ name: f.name, error: err.message || 'לא ניתן לקרוא' }); }
-    }
-    readPlan(files, getStore().importMaps || {});
-  }
+  let importOver = () => {};   // told when the preview closes, with or without an import
+  // files: [{ name, sheets }] as readFile gives them, or [{ name, error }]. Resolves when the preview has closed.
+  const importFiles = files => new Promise(done => {
+    importOver = done;
+    readPlan(files.map(f => (f.error ? f : { name: f.name, sheets: I.tables(f.sheets) })), getStore().importMaps || {});
+  });
   let importWin = null; // the window of the preview
   function readPlan(files, kept) {
     pending = { ...I.plan(files, state(), kept), files, kept };
     if (!importWin) {
-      importWin = openImport({ title: 'אישור ייבוא דפי חיוב', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = importWin = null; } });
+      importWin = openImport({ title: 'אישור ייבוא דפי חיוב', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = importWin = null; importOver(); } });
       importWin.body.addEventListener('change', onImportChange);
       bindMaps(importWin.body, 'card', () => pending.maps, (form, col) => readPlan(pending.files, { ...pending.kept, [form]: col }));
     }
@@ -767,34 +754,17 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     pending = null;
     if (Object.keys(kept).length) setStore({ ...getStore(), importMaps: kept });
     save(next);
-    onImport(files, [files.length && (files.length === 1 ? 'נקלט דף חיוב אחד.' : `נקלטו ${files.length} דפי חיוב.`), learned && 'נלמדו סיווגים מהאקסל.'].filter(Boolean).join(' '));
+    onImport(files, [files.length && (files.length === 1 ? 'נקלט דף חיוב אחד.' : `נקלטו ${files.length} דפי חיוב.`), learned && 'נלמדו סיווגים מהאקסל.'].filter(Boolean).join(' '), 'charges');
     importWin.done();
     importWin = null;
     say(learned ? `נלמדו סיווגים מ־${learned.rows} חיובים באקסל.` : '');
     render();
+    importOver();
   }
   const today = () => new Date().toLocaleDateString('sv');
   const say = text => { $('budNote').textContent = text; $('budLabelsMsg').textContent = text; };
   let labels = null;
 
-  // ---------- the budget's own backup ----------
-  const backup = () => download(new Blob([BudgetFile.text(state(), new Date())], { type: 'application/json' }), `anav-budget-${today()}.json`);
-  function download(blob, name) {
-    const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 3000);
-  }
-  async function restore(f) {
-    try {
-      const d = JSON.parse(await f.text()), next = B.normalize(BudgetFile.parse(JSON.stringify(d?.format === 'anav-site-backup' ? d.budget : d)));
-      if (!await ask(`לשחזר ${Object.keys(next.months).length} חודשים ו־${B.countRows(next)} חיובים? התקציב שכאן יוחלף. אפשר לחזור אחורה בכפתור הביטול.`, { yes: 'שחזור' })) return;
-      save(next);
-      render();
-      say('גיבוי התקציב שוחזר.');
-      onDone();
-    } catch (_) { tell('זה לא קובץ גיבוי תקין של ההוצאות.'); }
-  }
   const clearHistory = () => { history.length = 0; onHistory(); };
   // The old site's screens of the budget area, in its order (98-area-shell.js). The tab bar tells the app, which keeps
   // the menu and the address in step.
@@ -815,8 +785,6 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     for (const id of ['budMonthCharts', 'budMonthsCharts']) for (const t of ['click', 'keydown']) $(id).addEventListener(t, onStrip);
     $('budMonth').addEventListener('change', e => { month = e.target.value; render(); });
     $('budOnly').addEventListener('change', () => {});
-    $('budPick').addEventListener('click', () => $('budFile').click());
-    $('budFirst').addEventListener('click', () => $('budFile').click());
     $('budHave').addEventListener('click', e => {
       if (e.target.closest('[data-manual-first]')) { e.preventDefault(); const n = B.coverage(state(), today()).missing[0]; if (n) askManual(n.month, n.card); return; }
       const b = e.target.closest('[data-manual]');
@@ -830,11 +798,6 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budQuick').addEventListener('click', () => { const s = state(); startQuick(seen(s).months[current(s)].rows); });
     $('budAllQuick').addEventListener('click', () => startQuick(allRows(state()).sort(newest)));
     $('budMonthDelete').addEventListener('click', deleteMonth);
-    $('budExcel').addEventListener('click', exportExcel);
-    $('budBackup').addEventListener('click', backup);
-    $('budRestore').addEventListener('click', () => $('budRestoreFile').click());
-    $('budRestoreFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
-    $('budFile').addEventListener('change', onFiles);
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });
@@ -870,5 +833,5 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const d = incomes(), now = today().slice(0, 7), avg = N.average(d, now), last = N.latest(d, now);
     return avg ? { avg: { months: avg.months, total: avg.cents / 100 }, last: { name: B.monthName(last.month), total: last.cents / 100 } } : null;
   }
-  return { incomeGives, arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, replaced: clearHistory, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
+  return { importFiles, sheets: only => (only ? budgetSheets(B.normalize(only)) : budgetSheets(state(), incomes())), incomeGives, arrangeBoard: () => boards.arrange(), tab: () => tab, replace: next => { save(next); ui.sel.clear(); render(); }, render, bind, averages, find, undo, canUndo: () => history.length > 0, hasData: () => months(state()).length > 0, state, replaced: clearHistory, charges: (cat, from, to) => { Object.assign(ui, { status: 'all', cat, from, to, q: '', limit: 300 }); card = ''; onTab('charges'); }, waiting: () => { Object.assign(ui, { status: 'wait', cat: '', from: '', to: '', q: '', limit: 300 }); card = ''; onTab('charges'); }, showMonth: k => { if (k) month = k; onTab('month'); }, setView, view: () => tab };
 }

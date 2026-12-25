@@ -87,7 +87,7 @@ function concatBytes(arrs) {
 }
 
 // The download: one sheet per calculator (inputs, results, table), and the notebook.
-export function exportWorkbook(store, CALCS, values, compute, { curOf = () => 'ILS', unitIn = (c, v, f) => c.unitOf?.(v, f[6]) ?? f[6] } = {}) {
+export function calculatorSheets(store, CALCS, values, compute, { curOf = () => 'ILS', unitIn = (c, v, f) => c.unitOf?.(v, f[6]) ?? f[6] } = {}) {
   const sheets = [];
   for (const [key, c] of Object.entries(CALCS)) {
     const v = values[key] || {};
@@ -105,5 +105,6 @@ export function exportWorkbook(store, CALCS, values, compute, { curOf = () => 'I
     sheets.push({ name: c.title.replace('מחשבון ', ''), rows });
   }
   sheets.push({ name: 'פנקס', rows: [['הערות משותפות'], [store.notes || '']] });
-  return zipBytes(workbookParts(sheets));
+  return sheets;
 }
+export const xlsxOf = sheets => new Blob([zipBytes(workbookParts(sheets))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

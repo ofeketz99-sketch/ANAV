@@ -5,7 +5,6 @@ import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
 import { PRESSES } from './press.js';
 import { icon } from './icons.js';
-import { fileCounts } from './files-view.js';
 import { AVERAGES, LINES, WIDTHS, averagesOf } from './averages.js';
 
 const $ = id => document.getElementById(id);
@@ -15,11 +14,10 @@ const curOptions = (list, chosen) => options(list.map(c => [c, `${CURRENCIES[c][
 
 /**
  * areas: () => [{ id, title, items: [{ key, title }] }] in their order now · rates: () => ({ USD, EUR, GBP })
- * on: { look(patch), average(n, patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value), files(tab) }
- * getStore: () => the whole saved state, for the list of files
+ * on: { look(patch), average(n, patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value) }
  */
-export function createSettings({ get, getStore, areas, rates, on }) {
-  const TABS = { files: drawFiles, look: drawLook, money: drawMoney, order: drawOrder, data: drawStart };
+export function createSettings({ get, areas, rates, on }) {
+  const TABS = { look: drawLook, money: drawMoney, order: drawOrder, data: drawStart };
   const open = tab => {
     document.querySelectorAll('[data-settings]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.settings === tab)));
     document.querySelectorAll('[data-settings-page]').forEach(p => { p.hidden = p.dataset.settingsPage !== tab; });
@@ -33,14 +31,6 @@ export function createSettings({ get, getStore, areas, rates, on }) {
       `<optgroup label="${a.title}">${options(a.items.map(i => [i.hash, i.title]), get().start)}</optgroup>`).join('');
   }
   $('startPick').addEventListener('change', e => on.start(e.target.value));
-
-  // ── Files: how many there are, and the way to their own window (files-view.js) ──
-  function drawFiles() {
-    const n = fileCounts(getStore()), num = v => v.toLocaleString('he-IL'), row = (tab, title, text) => `<li><button type="button" class="tree-item tree-btn" data-files="${tab}">${icon('file-spreadsheet', 'ico')}<span>${title}</span><small>${text}</small></button></li>`;
-    $('filesPage').innerHTML = `<ul>${row('charges', 'דפי חיוב', n.charges ? `${num(n.charges)} · ${num(n.chargeRows)} חיובים` : 'אין עדיין')}${row('trades', 'השקעות', n.trades ? `${num(n.trades)} · ${num(n.actions)} פעולות` : 'אין עדיין')}${row('restores', 'גיבויים ששוחזרו', n.restores ? num(n.restores) : 'אין עדיין')}</ul>
-      <button type="button" class="btn-primary" data-files="">${icon('file-spreadsheet')} פתיחת חלון הקבצים</button><p class="note">ייבוא, רשימת הקבצים ומחיקה, הכול במקום אחד.</p>`;
-  }
-  $('filesPage').addEventListener('click', e => { const b = e.target.closest('[data-files]'); if (b) on.files(b.dataset.files); });
 
   // ── Look ──
   function drawLook() {

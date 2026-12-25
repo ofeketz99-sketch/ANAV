@@ -6,10 +6,9 @@ import { PortfolioEngine as E } from './portfolio-engine.js';
 import { OpenRisk } from './open-risk.js';
 import { MarketData } from './market-data.js';
 import { ExcelImport } from './excel-import.js';
-import { readFile } from './file-reader.js';
 import { planTrades, learnedFrom } from './trade-import.js';
 import { mapForm, bindMaps } from './map-columns.js';
-import { portfolioXlsx } from './portfolio-export.js';
+import { portfolioSheets } from './portfolio-export.js';
 import { signOf } from './money.js';
 import { attachTicker } from './ticker.js';
 import { PositionQuote } from './position-quote.js';
@@ -502,18 +501,17 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   const HOW = { typed: 'נבחר כאן', file: 'כתוב בקובץ', learned: 'מייבוא קודם', log: 'לפי היומן שלך', name: 'לפי השם', number: 'מספר הנייר', none: 'צריך להשלים' };
   const MANY = 200;     // rows of one group shown before "show all"
   let sheetWin = null;  // the window of the preview
-  async function importFiles(list) {
-    const files = await Promise.all(list.map(async f => {
-      try { return { name: f.name, sheets: (await readFile(await f.arrayBuffer(), f.name)).sheets }; }
-      catch (err) { return { name: f.name, error: err.message || 'לא ניתן לקרוא' }; }
-    }));
-    if (files.every(f => f.error)) { tell('לא ניתן לייבא: ' + files.map(f => f.error).join(' · ')); return; }
+  let importOver = () => {};   // told when the preview closes, with or without an import
+  // files: [{ name, sheets }] as readFile gives them, or [{ name, error }]. Resolves when the preview has closed.
+  function importFiles(files) {
+    const over = new Promise(done => { importOver = done; });
     pending = { files, maps: getStore().importMaps || {}, answers: {}, forced: new Set(), full: new Set() };
-    sheetWin = openImport({ title: 'אישור ייבוא להשקעות', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = sheetWin = null; } });
+    sheetWin = openImport({ title: 'אישור ייבוא להשקעות', sub: 'הקבצים נקראים בדפדפן בלבד. שום דבר לא נשמר לפני האישור.', onConfirm: confirmImport, onCancel: () => { pending = sheetWin = null; importOver(); } });
     sheetWin.body.addEventListener('change', onSheetToggle);
     sheetWin.body.addEventListener('click', e => { const b = e.target.closest('[data-show-all]'); if (b) { pending.full.add(b.dataset.showAll); renderImport(); } });
     bindMaps(sheetWin.body, 'activity', () => pending.result.maps, (form, col) => { pending.maps = { ...pending.maps, [form]: col }; replan(); });
     replan();
+    return over;
   }
   // The whole reading is done again after every answer, so a row is never left with a status from before it.
   function replan() {
@@ -583,10 +581,11 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     onImport(files.filter(f => !f.error).map(f => {
       const of = result.sheets.filter(sh => sh.file === f.name || (sh.kind === 'activity' && sh.name === f.name)), m = ExcelImport.merge(E.defaults(), { sheets: of, instruments: {} });
       return { kind: 'trades', name: f.name, ...m.counts, ids: m.state.transactions.map(t => t.id), snapIds: m.state.snapshots.map(s => s.id) };
-    }).filter(x => x.transactions || x.snapshots || x.prices), 'נוספו ' + [c.transactions && many(c.transactions, 'פעולה אחת', 'פעולות'), c.snapshots && many(c.snapshots, 'שווי אחד', 'שווים'), c.prices && many(c.prices, 'מחיר אחד', 'מחירים')].filter(Boolean).join(', ') + '.');
+    }).filter(x => x.transactions || x.snapshots || x.prices), 'נוספו ' + [c.transactions && many(c.transactions, 'פעולה אחת', 'פעולות'), c.snapshots && many(c.snapshots, 'שווי אחד', 'שווים'), c.prices && many(c.prices, 'מחיר אחד', 'מחירים')].filter(Boolean).join(', ') + '.', 'trades');
     sheetWin.done();
     pending = sheetWin = null;
     render();
+    importOver();
   }
   function onSheetToggle(e) {
     const { security, force } = e.target.dataset;
@@ -651,20 +650,14 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
   }
 
   // The whole investments screen as one Excel file, downloaded.
-  function exportXlsx() {
-    const blob = portfolioXlsx(portfolio(), marketOf());
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'anav-investments-' + E.todayIso() + '.xlsx';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // The sheets of the Excel file: everything, or with `ids` only the list of those actions.
+  function sheets(ids) {
+    const pf = portfolio(), c = computeNow();
+    return ids ? portfolioSheets({ ...pf, transactions: pf.transactions.filter(t => ids.has(t.id)) }, c).slice(0, 1) : portfolioSheets(pf, c);
   }
 
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, exportXlsx, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
+  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, sheets, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
 }

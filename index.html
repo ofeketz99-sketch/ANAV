@@ -59,7 +59,7 @@
       <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
       <button type="button" class="icon-btn" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש" title="חיפוש (Ctrl+K)"><i data-icon="search"></i></button>
       <button type="button" class="icon-btn" id="undoBtn" aria-label="ביטול פעולה אחרונה" title="ביטול פעולה אחרונה" disabled><i data-icon="undo-2"></i></button>
-      <button type="button" class="icon-btn" id="backupState"><i data-icon="download"></i></button>
+      <button type="button" class="icon-btn" id="backupState"><i data-icon="folder-open"></i></button>
       <button type="button" class="icon-btn" id="notesToggle" aria-controls="notesPanel" aria-expanded="false" aria-label="פנקס" title="פנקס"><i data-icon="notebook-pen"></i></button>
       <button type="button" class="icon-btn" id="calcToggle" aria-controls="calcPanel" aria-expanded="false" aria-label="מחשבון כיס" title="מחשבון כיס"><i data-icon="calculator"></i></button>
       <button type="button" class="icon-btn" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" aria-label="תפריט" title="תפריט"><i data-icon="settings"></i></button>
@@ -211,23 +211,17 @@
         <section class="card" id="budImportCard" aria-label="ייבוא קבצים">
           <div class="import-actions">
             <button type="button" class="btn-ghost" id="budMore" aria-haspopup="true" aria-expanded="false">פעולות <i data-icon="chevron-down"></i></button>
-            <input type="file" id="budFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
-            <input type="file" id="budRestoreFile" accept=".json,.anav" hidden />
           </div>
           <div class="more-menu" id="budMenu" popover aria-label="פעולות בתקציב">
-            <button type="button" id="budPick"><i data-icon="upload"></i> ייבוא דפי חיוב</button>
-            <button type="button" data-open-files="charges"><i data-icon="file-spreadsheet"></i> הקבצים שיובאו</button>
+            <button type="button" id="budPick" data-import-files="charges"><i data-icon="upload"></i> ייבוא</button>
+            <button type="button" data-open-files="charges"><i data-icon="folder-open"></i> קבצים וגיבוי</button>
             <button type="button" id="budArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
-            <hr />
-            <button type="button" id="budExcel"><i data-icon="file-spreadsheet"></i> ייצוא ל־Excel</button>
-            <button type="button" id="budBackup"><i data-icon="download"></i> גיבוי התקציב</button>
-            <button type="button" id="budRestore"><i data-icon="rotate-ccw"></i> שחזור התקציב</button>
           </div>
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
         </section>
 
-        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p><button type="button" class="btn-primary" id="budFirst">ייבוא דפי חיוב</button><p class="sub lite-only">את דפי החיוב מייבאים במחשב, ומעבירים לכאן בגיבוי.</p><button type="button" class="btn-primary lite-only" id="budFromBackup">שחזור מגיבוי</button></div>
+        <div id="budEmpty" class="card empty-card" hidden><p class="sub">עוד אין חודשים שנקלטו. מייבאים דף חיוב כדי להתחיל.</p><button type="button" class="btn-primary" id="budFirst" data-import-files="charges">ייבוא דפי חיוב</button><p class="sub lite-only">את דפי החיוב מייבאים במחשב, ומעבירים לכאן בגיבוי.</p><button type="button" class="btn-primary lite-only" id="budFromBackup">שחזור מגיבוי</button></div>
 
         <div id="budMain" hidden>
           <nav class="area-tabs" id="budTabs" role="tablist" aria-label="תצוגות התקציב">
@@ -378,7 +372,7 @@
                 <button type="button" data-log-mode="actions" aria-pressed="false">קניות ומכירות</button>
                 <button type="button" data-log-mode="cash" aria-pressed="false">כסף</button>
               </div>
-              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="file-spreadsheet"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
+              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="folder-open"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
             <div class="table-wrap reveal" id="logTrades" data-fill><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
             <div class="table-wrap reveal" id="logActions" data-fill hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
@@ -541,31 +535,21 @@
       </section>
 
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
-        <div class="float-head"><h2>הגדרות ונתונים</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
+        <div class="float-head"><h2>הגדרות</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="settings-list">
           <div class="seg settings-tabs" id="settingsTabs" role="group" aria-label="סוג ההגדרות">
-            <button type="button" data-settings="data" aria-pressed="true">נתונים</button><button type="button" data-settings="files" aria-pressed="false">קבצים</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
+            <button type="button" data-settings="data" aria-pressed="true">כללי</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
           </div>
           <div data-settings-page="data">
           <button type="button" class="tree-item tree-btn" id="installApp" hidden><i class="ico" data-icon="monitor-down"></i>התקנה כאפליקציה</button>
-          <div class="site-file" id="siteFile" hidden>
-            <button type="button" class="tree-item tree-btn" id="siteFileBtn"><i class="ico" data-icon="refresh-ccw"></i><span id="siteFileText"></span></button>
-            <p class="note" id="siteFileNote" role="status"></p>
-            <button type="button" class="link-btn" id="siteFileStop" hidden>הפסקת השמירה האוטומטית</button>
-          </div>
           <ul>
-            <li><button type="button" class="tree-item tree-btn" id="backupBtn"><i class="ico" data-icon="download"></i>הורדת גיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="excelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא ל-Excel</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="portExcelBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייצוא תיק ההשקעות ל-Excel</button></li>
+            <li><button type="button" class="tree-item tree-btn" data-open-files=""><i class="ico" data-icon="folder-open"></i>קבצים וגיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="restoreBtn"><i class="ico" data-icon="upload"></i>שחזור מגיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="importBtn"><i class="ico" data-icon="file-spreadsheet"></i>ייבוא להשקעות (ברוקר או אקסל)</button></li>
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
           <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
           <div class="set-row"><label for="startPick">מסך פתיחה</label><select id="startPick"></select></div>
           </div>
-          <div data-settings-page="files" id="filesPage" hidden></div>
           <div data-settings-page="look" hidden>
           <h3>צבעים</h3>
           <div class="set-row"><label for="themePick">מצב תצוגה</label><select id="themePick"></select></div>

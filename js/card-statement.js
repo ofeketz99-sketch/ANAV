@@ -74,7 +74,7 @@ export function cardStatements(sheets, file = '', kept = {}) {
   for (const sh of sheets) {
     const sheet = { name: sh.name, rows: sh.rows.map((r, i) => ({ n: sh.nums?.[i] ?? i + 1, cells: r.map(v => ({ v })) })) }, tables = findTables(sheet, 'card', kept);
     // A broker's movements also have dates, names and sums.
-    if (findTables(sheet, 'activity').some(t => !t.unsure && t.col.qty !== undefined && t.col.price !== undefined)) throw Error('נראה כמו קובץ של ברוקר. מייבאים אותו בהשקעות');
+    if (findTables(sheet, 'activity').some(t => !t.unsure && t.col.qty !== undefined && t.col.price !== undefined)) throw Error('נראה כמו קובץ של ברוקר, ולא דף חיוב');
     told += '\n' + sh.name + '\n' + (tables[0]?.before.slice(-15).join('\n') || '');
     for (const t of tables) {
       if (t.missing.length || t.unsure) { if (!maps.some(m => m.t.form === t.form)) maps.push({ file, sheet: sh.name, t }); }

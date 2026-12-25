@@ -43,6 +43,22 @@ export function removeFiles(store, keys) {
   return { budget, portfolio, imports: importsOf(store).filter(x => !out.has(fileKey(x))), gone };
 }
 
+/**
+ * The data that came from the chosen files, to be exported alone: { budget, ids }. budget: only those months and cards, or null ·
+ * ids: of the actions · unknown: chosen files whose actions cannot be told from others.
+ */
+export function dataOfFiles(store, keys) {
+  const L = importList(store), out = new Set(keys), live = [...L.charges.filter(x => x.state === 'live'), ...L.before].filter(x => out.has(x.key)), months = {};
+  for (const x of live) {
+    const from = store.budget.months[x.month], to = months[x.month] ||= { ...from, cards: {}, rows: [] };
+    to.cards[x.card] = from.cards[x.card];
+    to.rows.push(...from.rows.filter(r => r.card === x.card));
+  }
+  const trades = L.trades.filter(x => out.has(x.key)), ids = new Set(trades.flatMap(x => x.ids || []));
+  if (out.has('before-trades')) unclaimed(store).forEach(t => ids.add(t.id));
+  return { budget: live.length ? { ...store.budget, months } : null, ids, unknown: trades.filter(x => !x.ids).length };
+}
+
 /** Statements in groups, for the window: by 'card', 'year' or 'when' (the month they were brought in). Newest first in each. */
 export function groupFiles(list, by) {
   const of = { card: x => x.card, year: x => x.month.slice(0, 4), when: x => (x.at ? new Date(x.at).toLocaleDateString('sv').slice(0, 7) : '') }[by], map = new Map();

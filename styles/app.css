@@ -91,8 +91,6 @@ button { cursor: pointer; }
 .float-panel { position: fixed; top: 72px; inset-inline-end: max(var(--edge), calc((100% - var(--page)) / 2 + var(--edge))); z-index: 40; width: 340px; max-width: calc(100vw - 40px); margin: 0; box-shadow: var(--shadow-hover), inset 0 1px 0 var(--sheen); }
 .settings-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .settings-list .tree-btn { width: 100%; }
-.site-file { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); } .site-file[hidden] { display: none; }
-.site-file .link-btn { margin-inline: 4px; font-size: 12.5px; }
 .settings-list .note { margin: 8px 4px 0; }
 .float-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .float-head h2 { margin: 0; }
@@ -228,7 +226,7 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 
 /* Print: the calculator, its table and its notes; no menus, no decoration */
 @media print {
-  .bg-art, .topbar, .sidebar, .pocket, #undoBtn, #backupBtn, #restoreBtn, .notes-mode, .page-head .eyebrow { display: none !important; }
+  .bg-art, .topbar, .sidebar, .pocket, #undoBtn, .notes-mode, .page-head .eyebrow { display: none !important; }
   .shell { display: block; }
   .main { width: 100%; max-width: none; }
   body { background: #fff; color: #000; }
@@ -974,7 +972,7 @@ html:not(.lite) #positionTools { display: none; }
    The room of the scroll bar is always kept, so the panel does not move from one page to another. */
 #settingsPanel { --set-name: 118px; width: 372px; max-height: calc(100dvh - 92px); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 @media (pointer: fine) { #settingsPanel { padding-inline-end: 8px; } }
-.settings-tabs { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 12px; }
+.settings-tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
 .settings-tabs button { padding-inline: 4px; }
 [data-settings-page] h3 { margin: 16px 0 4px; font-size: 13px; } [data-settings-page="look"] h3 ~ h3 { padding-top: 14px; border-top: 1px solid var(--line); }
 [data-settings-page] .note { min-height: 0; margin: 0 0 6px; color: var(--ink-3); } .settings-list > #saveStatus { margin-inline: 0; color: var(--ink-2); }
@@ -1041,8 +1039,6 @@ html:not(.lite) #positionTools { display: none; }
   .top-currency { width: 58px; }
 }
 /* ── Files: the window (js/files-view.js), and the preview of an import (js/import-window.js) ── */
-#filesPage .tree-btn small { margin-inline-start: auto; color: var(--ink-3); font-size: 12px; }
-#filesPage > .btn-primary { margin: 10px 0 8px; }
 .sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 54px; padding: 10px 18px; border-top: 1px solid var(--line); background: var(--surface); }
 .sheet > :is(.float-head, .files-bar, .sheet-foot) { flex: none; }
 .foot-say { flex: 1 1 160px; margin: 0; color: var(--ink-2); font-size: 13px; }
@@ -1052,7 +1048,11 @@ html:not(.lite) #positionTools { display: none; }
 .files-tools { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; }
 .files-tools > :is(select, input) { width: auto; min-height: 0; padding-block: 6px; font-size: 13px; }
 .files-tools > input { flex: 1; min-width: 0; }
-.files-tools > .icon-btn { flex: none; }
+.files-do { display: flex; gap: 8px; } .files-window > .sheet-foot:has(> .foot-say:empty:only-child) { display: none; }
+.files-window.is-over { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.backup-rows li { padding-block: 13px; } .backup-rows b { font-size: 14px; } .backup-rows small { line-height: 1.5; }
+.export-list { display: grid; gap: 2px; } .export-list > label { padding: 9px 6px; border-radius: 6px; font-size: 14px; } .export-list > label:hover { background: var(--hover); } .export-list > label:first-child { margin-bottom: 4px; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; }
+.export-list input { flex: none; width: auto; margin: 0; } .export-list span { display: flex; flex: 1; justify-content: space-between; gap: 12px; } .export-list small { color: var(--ink-3); font-size: 12.5px; } .export-list label:has(:disabled) { opacity: .5; cursor: default; }
 .count { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .count.is-new { background: var(--accent-soft); color: var(--a800); }
 .count.is-warn { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); color: var(--warn-ink); }
@@ -1076,7 +1076,7 @@ small .file-name { font-weight: 400; }
 .file-rows, .imp-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .file-rows li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-top: 1px solid var(--line); font-size: 13px; }
 .file-rows li:first-child { border-top: 0; }
-.file-rows li > div { flex: 1; min-width: 0; }
+.file-rows li > div { flex: 1; min-width: 0; } .file-rows li > .seg { flex: none; }
 .file-rows input { flex: none; width: auto; margin: 0; }
 .file-rows .icon-btn { flex: none; color: var(--ink-3); }
 .file-rows .icon-btn:hover { color: var(--loss); }
@@ -1679,7 +1679,7 @@ html:not(.lite) .lite-only { display: none; }
   .lite :is(#scenarios, #posRisks, #schedule, #plannedBox:not(.has-items)) { display: none; }
   .lite :is(#growthSaved, .growth-folds) { display: none; }
   .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
-  .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick, #budMenu [data-open-files], #budMenu hr, #budExcel) { display: none; }
+  .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick) { display: none; }
 }
 /* What comes and goes inside these does not change their height, so the table under them stays where it is. */
 @media screen and (min-width: 1051px) { #budSummary > :last-child { flex-grow: 2.2; } #budSummary .amt { white-space: nowrap; } #budMonthCharts > .card { min-height: 338px; } }

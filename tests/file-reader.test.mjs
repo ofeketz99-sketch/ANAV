@@ -67,7 +67,7 @@ test('a header that is not understood asks for the columns; a broker file is sen
   assert.equal(p.statements.length, 0);
   const done = await card(csv, 'x.csv', { [p.maps[0].t.form]: { date: 0, name: 1, charge: 2 } });
   assert.equal(done.statements[0].s.totals.regular, 3000);
-  assert.match((await card('תאריך,פעולה,שם נייר,כמות,שער ביצוע,תמורה בשקלים\n03/10/2026,קניה,א,1,2,3\n')).bad[0].message, /השקעות/);
+  assert.match((await card('תאריך,פעולה,שם נייר,כמות,שער ביצוע,תמורה בשקלים\n03/10/2026,קניה,א,1,2,3\n')).bad[0].message, /קובץ של ברוקר/);
 });
 test('a pending Isracard charge in dollars is not counted as shekels', () => {
   const rows = [['פירוט עסקאות', null, 'ינואר 2027'], ['כרטיס - 1234'], ['עסקאות שטרם נקלטו'], ['תאריך רכישה', 'שם בית עסק', 'סכום עסקה', 'מטבע עסקה'], ['22.12.26', 'א', 5, '$'], ['22.12.26', 'ב', 7, '₪']];

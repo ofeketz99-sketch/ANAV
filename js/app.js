@@ -6,7 +6,7 @@ import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValu
 import { createFolderFile, folder, database } from './folder-file.js';
 import { NAME as SITE_FILE, DAMAGED, SITE, sameSite, siteText, parseSite } from './site-file.js';
 import { evaluate } from './pocket.js';
-import { exportWorkbook } from './xlsx.js';
+import { calculatorSheets, xlsxOf } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
@@ -41,7 +41,9 @@ import { createTraining } from './training-view.js';
 import { createCalendar } from './calendar-view.js';
 import { createSettings } from './settings-view.js';
 import { createFiles } from './files-view.js';
-import { addImports, restoredImports } from './imports.js';
+import { addImports, restoredImports, dataOfFiles } from './imports.js';
+import { createImporter } from './import-files.js';
+import { joinSheets, openExport } from './export-files.js';
 import { createPalette } from './palette.js';
 import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
@@ -60,10 +62,11 @@ function backupReminder() {
   backupWhen = () => when;
   const st = siteFile?.status() || { state: 'off' }, kept = st.state !== 'off';
   if (due && !kept) $('saveStatus').textContent = when + '. כדאי לגבות את הנתונים.';
-  // In the top bar: a dot when a backup is due; a press makes one.
-  // With a file in a folder, the button is about that file.
+  // In the top bar: a dot on the button of the files when a backup is due; a press then opens the backup.
+  // With a file in a folder, the dot is about that file.
   $('backupState').classList.toggle('is-due', kept ? st.state !== 'ok' : due || !!oldFolder);
-  $('backupState').title = kept ? (st.state === 'ok' ? `כל הנתונים נשמרים לבד בקובץ ${SITE_FILE}` : FILE_SAYS[st.state]) : when + '. לחיצה מורידה גיבוי';
+  $('backupState').title = kept ? (st.state === 'ok' ? `כל הנתונים נשמרים לבד בקובץ ${SITE_FILE}` : FILE_SAYS[st.state]) : when;
+  $('backupState').title = 'קבצים וגיבוי. ' + $('backupState').title;
   $('backupState').setAttribute('aria-label', $('backupState').title);
 }
 
@@ -362,21 +365,39 @@ const planOpen = () => areaNow() === 'portfolio' && portfolioView.view() === 'pl
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' ? budgetView.canUndo() : planOpen() && portfolioView.plan.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : planOpen() ? portfolioView.plan.undo() : areaNow() === 'calc' && undo()));
 $('printBtn').addEventListener('click', () => window.print());
-$('excelBtn').addEventListener('click', () => {
-  try {
+// ── Export to Excel (export-files.js): everything, one part of the site, or only what came from the chosen files ──
+function download(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+const EXPORTS = {
+  budget: ['הוצאות', () => budgetView.sheets()],
+  portfolio: ['השקעות', () => portfolioView.sheets()],
+  calculators: ['מחשבונים', () => {
     for (const key of Object.keys(CALCS)) { followLinks(key); applyGoal(key); }
-    const bytes = exportWorkbook(store, CALCS, values, (key, v) => computeOf(key, v, eventsOf(key)), { curOf, unitIn });
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'finance-export-' + new Date().toISOString().slice(0, 10) + '.xlsx';
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    $('saveStatus').textContent = 'קובץ Excel נוצר';
-  } catch (err) {
-    tell('לא ניתן לייצא ל-Excel: ' + err.message);
-  }
-});
+    return calculatorSheets(store, CALCS, values, (key, v) => computeOf(key, v, eventsOf(key)), { curOf, unitIn });
+  }],
+};
+function saveExcel(make) {
+  try { const groups = make(); download(xlsxOf(joinSheets(groups)), (groups.length === 1 ? `ANAV-${groups[0].title}-` : 'ANAV-') + new Date().toLocaleDateString('sv') + '.xlsx'); files.say('קובץ ה־Excel ירד.'); }
+  catch (err) { tell('לא ניתן לייצא ל־Excel: ' + err.message); }
+}
+function exportExcel() {
+  const months = Object.keys(store.budget?.months || {}).length, pf = store.portfolio, n = (pf?.transactions || []).length;
+  openExport([
+    { id: 'budget', title: 'הוצאות וחיובים', text: months ? many(months, 'חודש אחד', 'חודשים') : 'אין עדיין נתונים', empty: !months },
+    { id: 'portfolio', title: 'השקעות', text: n ? many(n, 'פעולה אחת', 'פעולות') : 'אין עדיין נתונים', empty: !n && !(pf?.snapshots || []).length },
+    { id: 'calculators', title: 'מחשבונים ופנקס' },
+  ], ids => saveExcel(() => ids.map(id => ({ title: EXPORTS[id][0], sheets: EXPORTS[id][1]() }))));
+}
+function exportFiles(keys) {
+  const { budget, ids, unknown } = dataOfFiles(store, keys), groups = [...(budget ? [{ title: 'הוצאות', sheets: budgetView.sheets(budget) }] : []), ...(ids.size ? [{ title: 'השקעות', sheets: portfolioView.sheets(ids) }] : [])];
+  if (!groups.length) { tell(unknown ? 'הקבצים האלה יובאו בגרסה קודמת, ולכן לא ידוע אילו פעולות הגיעו מהם. אפשר לייצא את כל ההשקעות.' : 'בקבצים שנבחרו אין נתונים לייצוא.'); return; }
+  saveExcel(() => groups);
+}
 document.addEventListener('keydown', e => {
   // On the budget screen its own undo handles Ctrl+Z (budget-view.js), so the calculators' undo stays put.
   if (areaNow() !== 'calc') return;
@@ -1145,20 +1166,29 @@ $('linksList').addEventListener('click', e => {
 // ── Areas: the calculators, investments (four screens) and the spending (five); older addresses open the part they became. One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
 const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
-function logImports(list, text) { store.imports = addImports(store, list); persist(); settings.refresh(); files.say(text); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
-// The window of the files: it imports from where it is, and deletes a file with what came from it.
+let importSaid = [];   // what the imports of one choice of files brought in, told together
+function logImports(list, text, kind) { store.imports = addImports(store, list); persist(); importSaid.push(text); files.say(importSaid.join(' '), kind); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
+// The window of the files: the one place that imports, exports, deletes and backs up.
 const files = createFiles({
-  getStore: () => store, importCharges: () => $('budFile').click(), importTrades: () => $('importFile').click(),
+  getStore: () => store, pick: () => $('importFile').click(), take: list => importFiles(list), exportAll: exportExcel, exportFiles,
+  backup: { state: backupLines, save: saveBackup, restore: () => $('restoreFile').click(), auto: () => siteFileClick(), stop: () => siteFile.stop() },
   apply({ budget, portfolio, imports }) {
     if (budget !== store.budget) budgetView.replace(budget);
     if (portfolio !== store.portfolio) portfolioView.replace(portfolio);
     store.imports = imports;
-    persist(); settings.refresh();
+    persist();
     if (!$('homeView').hidden) home.render();
   },
 });
-function openFiles(tab) { setPanel(menuPanel, menuBtn, false); for (const [p, b] of PANELS) setPanel(p, b, false); files.open(tab); }
-document.addEventListener('click', e => { const b = e.target.closest('[data-open-files]'); if (b) openFiles(b.dataset.openFiles); });
+function openFiles(tab) { for (const [p, b] of PANELS) setPanel(p, b, false); files.open(tab); }
+function pickFiles(tab) { openFiles(tab); $('importFile').click(); }
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-open-files]'), pick = e.target.closest('[data-import-files]');
+  if (open) openFiles(open.dataset.openFiles); else if (pick) pickFiles(pick.dataset.importFiles);
+});
+const importer = createImporter({ getStore: () => store, market: () => portfolioView.market(), restore: f => restoreFrom(f), charges: f => budgetView.importFiles(f), trades: f => portfolioView.importFiles(f) });
+function importFiles(list) { importSaid = []; return importer(list); }
+$('importFile').addEventListener('change', e => { const list = [...e.target.files]; e.target.value = ''; importFiles(list); });
 // The income of the budget calculator, taken from the income screen: only after a press there, or in the calculator's own links.
 const INCOME = 'budgets.income', incomePlan = {
   state() {
@@ -1174,10 +1204,9 @@ function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate
 portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
-const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => importCharges(), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => $('backupBtn').click(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
+const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => pickFiles('charges'), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => saveBackup(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
 const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
-$('portExcelBtn').addEventListener('click', () => portfolioView.exportXlsx());
 const calendar = createCalendar($('calendarBody'));
 const SHELL_KEY = 'anav.shell.v1';
 const TRAIN_VIEWS = ['practice', 'test', 'stats', 'log'];
@@ -1364,7 +1393,7 @@ function applySettings() {
 }
 const setSettings = patch => { store.settings = { ...store.settings, ...patch }; persist(); };
 const settings = createSettings({
-  get: () => ({ ...store.settings, start: startNow() }), getStore: () => store, rates,
+  get: () => ({ ...store.settings, start: startNow() }), rates,
   areas: () => AREAS.map(a => ({ id: a.id, title: a.title, items: [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ key: x.dataset.sub || x.dataset.calc, title: x.textContent.trim(), hash: x.getAttribute('href') })) })),
   on: {
     look(patch) { setSettings(patch); applyLook(store.settings); setTilt(store.settings.tilt); setPress(store.settings.press); },
@@ -1378,11 +1407,9 @@ const settings = createSettings({
       route();
     },
     start(hash) { setSettings({ start: hash }); },
-    files: tab => openFiles(tab),
   },
 });
 settings.refresh();
-function importCharges() { setPanel(menuPanel, menuBtn, false); go('#budgets/month'); $('budFile').click(); }
 
 // ── Quick search (palette.js): every screen, the saved scenarios, the papers, and what the settings can do ──
 function showSymbol({ symbol, held }) {
@@ -1404,35 +1431,30 @@ const palette = createPalette({
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'trending-up', run: () => showSymbol(s) })),
-    ...[['הורדת גיבוי', 'download', () => $('backupBtn').click()], ['שחזור מגיבוי', 'upload', () => $('restoreBtn').click()], ['ייבוא דפי חיוב', 'file-spreadsheet', importCharges],
-      ['ייבוא להשקעות: קובץ מהברוקר או אקסל', 'file-spreadsheet', () => $('importBtn').click()], ['ייצוא ל-Excel', 'file-spreadsheet', () => $('excelBtn').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
+    ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'upload', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'download', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
       ['פנקס', 'notebook-pen', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
-      ['קבצים: רשימה, ייבוא ומחיקה', 'file-spreadsheet', () => openFiles()], ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
+      ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],
   fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות וחיובים', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
 });
 $('searchOpen').addEventListener('click', palette.open);
-$('backupState').addEventListener('click', () => { if (siteFile && siteFile.status().state !== 'off') siteFileClick(); else $('backupBtn').click(); });
+$('backupState').addEventListener('click', () => openFiles($('backupState').classList.contains('is-due') ? 'backup' : ''));
 
 // ── Backup and restore (same file format as the old app) ──
-$('backupBtn').addEventListener('click', () => {
+function saveBackup() {
   downloadBackup();
   $('saveStatus').textContent = 'קובץ גיבוי נוצר';
+  files.say('קובץ הגיבוי ירד.');
   celebrate();
   try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (_) { /* no storage */ }
   backupReminder();
-});
+  files.status();
+}
 // One file of the whole site, as the old site saved it.
 function downloadBackup(name = 'ANAV-') {
-  const url = URL.createObjectURL(new Blob([siteBackupText(store)], { type: 'application/json;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name + new Date().toLocaleDateString('sv') + '.anav';
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  download(new Blob([siteBackupText(store)], { type: 'application/json;charset=utf-8' }), name + new Date().toLocaleDateString('sv') + '.anav');
 }
-$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
 $('budFromBackup').addEventListener('click', () => $('restoreFile').click());
 $('restoreFile').addEventListener('change', async e => {
   const file = e.target.files?.[0];
@@ -1454,7 +1476,6 @@ function takeState(incoming, rest) {
   renderNotes();
   route();
 }
-const isBackup = f => /\.(json|anav)$/i.test(f.name);
 async function restoreFrom(file) {
   try {
     if (file.size > 25000000) throw new Error('קובץ גדול מדי');
@@ -1465,25 +1486,13 @@ async function restoreFrom(file) {
     const list = restoredImports(store, data), { version, values: incoming, ...rest } = mergeRestore(store, data);
     takeState(part ? null : incoming, { ...rest, imports: addImports({ imports: list }, [{ kind: 'restore', name: file.name }]) });
     $('saveStatus').textContent = 'הגיבוי שוחזר';
+    files.say('הגיבוי שוחזר.', 'backup');
     celebrate();
   } catch (err) {
     tell('לא ניתן לשחזר: ' + err.message);
   }
 }
 const many = (n, one, more) => (n === 1 ? one : n + ' ' + more);
-
-// ── Excel import (נתונים ← ייבוא מאקסל): the preview opens over the investments, or over the window of the files ──
-$('importBtn').addEventListener('click', () => $('importFile').click());
-$('importFile').addEventListener('change', async e => {
-  const chosen = [...e.target.files];
-  e.target.value = '';
-  if (!chosen.length) return;
-  // A backup chosen here by mistake is restored, not read as a broker's file.
-  if (chosen.some(isBackup)) { if (chosen.length > 1) tell('קובץ גיבוי משחזרים לבד, בלי קבצים נוספים.'); else await restoreFrom(chosen[0]); return; }
-  setPanel(menuPanel, menuBtn, false);
-  if (!files.isOpen()) go('#portfolio/log');
-  await portfolioView.importFiles(chosen);
-});
 
 initPwa($('installApp'), $('barColor'));
 
@@ -1495,10 +1504,7 @@ if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'un
     use(next) { const { version, values: incoming, ...rest } = next; takeState(incoming, rest); },
     status: drawSiteFile, exclusive: f => (navigator.locks ? navigator.locks.request('anav-site-file', f) : f()),
   });
-  $('siteFile').hidden = false;
   drawSiteFile(siteFile.status());
-  $('siteFileBtn').addEventListener('click', () => siteFileClick());
-  $('siteFileStop').addEventListener('click', () => siteFile.stop());
   siteFile.start(!!savedState).catch(() => {}).then(async () => {
     // Before this file there was one of the budget alone. Whoever kept it is told that it is no longer written.
     if (siteFile.status().state !== 'off' || !(await indexedDB.databases?.())?.some(d => d.name === 'anav-budget-file')) return;
@@ -1511,16 +1517,23 @@ if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'un
     if (document.visibilityState === 'hidden' ? st.pending : ['ok', 'missing', 'error'].includes(st.state)) siteFile.sync();
   });
 }
+// What the backup tab of the files window shows.
+function backupLines() {
+  const st = siteFile?.status(), on = !!st && st.state !== 'off';
+  return { when: backupWhen(), auto: !st ? null : {
+    on, bad: on && st.state !== 'ok',
+    act: !on ? 'בחירת תיקייה' : st.state === 'ok' ? '' : st.state === 'ask' ? 'אישור גישה' : 'ניסיון נוסף',
+    text: !on ? (oldFolder ? 'קובץ התקציב הנפרד (anav-budget.json) כבר לא מתעדכן. ' : '') + `כל שינוי יישמר לבד בקובץ ${SITE_FILE}, בתיקייה שבוחרים פעם אחת.` : FILE_SAYS[st.state] || (st.pending ? 'שומר…' : `כל שינוי נשמר לבד בקובץ ${SITE_FILE}, בתיקייה "${st.folder}".`),
+  } };
+}
 function drawSiteFile(st) {
-  const on = st.state !== 'off', key = [st.state, st.pending, st.folder].join('|');
+  const key = [st.state, st.pending, st.folder].join('|');
   if (st.state === 'ok' && st.savedAt) try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.parse(st.savedAt))); } catch (_) { /* no storage */ }
   if (key === drawnFile) return;
   const was = drawnFile.split('|')[0];
   drawnFile = key;
-  $('siteFileText').textContent = !on ? 'שמירה אוטומטית לקובץ אחד' : st.state === 'ok' ? (st.pending ? 'שומר…' : 'הכול נשמר בקובץ') : st.state === 'ask' ? 'אישור גישה לקובץ' : 'ניסיון נוסף לשמור בקובץ';
-  $('siteFileNote').textContent = !on ? (oldFolder ? 'קובץ התקציב הנפרד (anav-budget.json) כבר לא מתעדכן. ' : '') + `בוחרים תיקייה פעם אחת, למשל ב־Google Drive. כל נתוני האתר יישמרו שם בקובץ ${SITE_FILE}, שמתעדכן לבד אחרי כל שינוי.` : FILE_SAYS[st.state] || `כל שינוי באתר נשמר בקובץ ${SITE_FILE}, בתיקייה "${st.folder}".`;
-  $('siteFileStop').hidden = !on;
   backupReminder();
+  files.status();
   if (was && was !== st.state && !$('homeView').hidden) home.render();
 }
 async function siteFileClick() {

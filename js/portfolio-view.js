@@ -19,6 +19,7 @@ import { createBoards } from './boards-view.js';
 import { createPlanView } from './plan-view.js';
 import { styleOptions, chosenStyle } from './trade-style.js';
 import { icon } from './icons.js';
+import { isLite } from './lite.js';
 import { PeriodFilter } from './period.js';
 import { ChartData } from './chart-data.js';
 import { openSheet } from './sheet.js';
@@ -56,7 +57,7 @@ const both = (o, zero = true) => {
 };
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.
-export function createPortfolioView({ getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {}, onUndo = () => {} }) {
+export function createPortfolioView({ glide, getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {}, onUndo = () => {} }) {
   // Sums of the whole account are counted in shekels and shown in the currency chosen for the screen. What was paid or held
   // in one currency always stays in it.
   const shownIn = () => (getCurrency(view) === 'USD' && usdRate() ? 'USD' : 'ILS');
@@ -338,11 +339,21 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('cashBody').innerHTML = ledgerRows(moves) || `<tr><td colspan="4" class="note">${raw().transactions?.some(t => !isTrade(t)) ? 'אין תנועות כסף בתקופה הזאת.' : 'אין עדיין תנועות כסף. רושמים הפקדות ומשיכות כדי שהמזומן יחושב.'}</td></tr>`;
   }
 
+  // On a phone a holding is a line with its value and its gain, and a press opens the rest of it.
+  let openRow = '';
+  function pressRow(e) {
+    const tr = e.target.closest('tr[data-symbol]');
+    if (!tr || !isLite() || e.target.closest('input, select, .is-open button')) return;
+    e.stopPropagation();
+    const was = $('holdingsBody').querySelector('.is-open');
+    openRow = was === tr ? '' : tr.dataset.symbol;
+    glide(was && was.rowIndex < tr.rowIndex ? was : tr, () => { was?.classList.remove('is-open'); tr.classList.toggle('is-open', !!openRow); });
+  }
   function renderHoldings(r) {
     const quotes = marketOf().quotes, now = Date.now(), tags = !!plan.active();   // with a plan, its sectors take the place of the one written on the paper
     const from = h => PositionQuote.describe(quotes[h.symbol], MarketData.kindOf(h.symbol, h.market), now, MarketData.SOURCES, MarketData.isStale);
     const today = h => { const d = dayChange(quotes[h.symbol]); return d === null ? DASH : `<span dir="ltr" class="${d > 0.005 ? 'is-gain' : d < -0.005 ? 'is-loss' : ''}">${signed(d)}</span>`; };
-    const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}">
+    const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}"${h.symbol === openRow ? ' class="is-open"' : ''}>
       <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${tags ? plan.tag(h.symbol) : ''}${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].some(Boolean) ? `<small class="cell-note">${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
@@ -622,6 +633,7 @@ export function createPortfolioView({ getStore, setStore, persist, getCurrency =
     $('tradesBody').addEventListener('change', e => { const id = e.target.dataset.style; if (id) chosenStyle(e.target, computeNow().trades.find(t => t.id === id)?.plan?.style || '', s => setStyle(id, s)); });
     $('txForm').elements.date.value = E.todayIso();
     syncFormFields();
+    $('holdingsBody').addEventListener('click', pressRow, true);
     $('holdingsBody').addEventListener('change', e => { if (e.target.dataset.price) setPrice(e.target.dataset.price, e.target.value); });
     $('portKpis').addEventListener('change', e => { if (e.target.id === 'usdIls') setFx(e.target.value); });
     $('refreshPrices').addEventListener('click', () => refreshPrices(true));

@@ -57,8 +57,8 @@ const clearUp = (el, { dur, delay = 0 }) => insides(el).map(c => play(c,
   [{ filter: BLUR, ...(c !== el && { opacity: 0 }) }, { filter: SHARP, ...(c !== el && { opacity: 1 }) }], { duration: dur, delay, easing: 'ease-out', fill: 'backwards' }));
 
 // ── What moves: every box on its own, and the objects inside it ──
-const CONTAINERS = '#homeView, #homeBody, #quizView, #quizBody, .q-cols, #trainingView, #trainingBody, #calendarView, #calendarBody, .tr-grid, #calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .pos-cards, .grid-2, .port-panel, #planBody, .plan-grid, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
-const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .log-entry, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr';
+const CONTAINERS = '#listView, #homeView, #homeBody, #quizView, #quizBody, .q-cols, #trainingView, #trainingBody, #calendarView, #calendarBody, .tr-grid, #calcView, #portfolioView, #budgetsView, #growthView, .growth-grid, .growth-side, .growth-results, .growth-cards, .page-head, .kpis, .pos-cards, .grid-2, .port-panel, #planBody, .plan-grid, #budMain, #budMonthPanel, #budAllPanel, #budFixedPanel, #budMonthsPanel, #budLabelsPanel';
+const PARTS = 'h2, .sub, .slider-row, .btn-ghost, .btn-primary, .log-entry, .seg, .bar-row, .chart svg, textarea, .notes-mode, tbody tr, .phone-row';
 const onScreen = r => r.bottom > 0 && r.top < innerHeight;
 const centre = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 function collect(root) {
@@ -100,12 +100,15 @@ function partsOf({ el }) {
   return [...el.querySelectorAll(PARTS)].filter(p => { const r = p.getBoundingClientRect(); return r.width && onScreen(r); }).slice(0, 26);
 }
 // The objects of a box settle one after another as it arrives. Table rows only fade and shrink: they sit in a scroller.
+// On a phone most boxes are big, and are only exchanged in their place: there the rows inside them rise one after another, in every transition.
+const onPhone = () => document.documentElement.classList.contains('phone');
 function partsIn(unit, delay, calm) {
+  const rise = calm && onPhone();
   const parts = partsOf(unit), order = shuffle(parts.map((_, i) => i));
   return parts.map((p, i) => {
     const row = p.matches('tr');
-    const from = calm ? (row ? {} : { y: 8 }) : row ? { s: 0.97 } : { x: rand(-22, 22), y: rand(8, 26), s: 0.94 };
-    return fly(p, from, {}, { dur: 180, delay: delay + 20 + Math.min(80, (row ? i : order[i]) * 5), opacity: t => t * 1.8 });
+    const from = rise ? { y: 26, s: 0.97 } : calm ? (row ? {} : { y: 8 }) : row ? { s: 0.97 } : { x: rand(-22, 22), y: rand(8, 26), s: 0.94 };
+    return fly(p, from, {}, { dur: rise ? 240 : 180, delay: delay + 20 + (rise ? Math.min(200, i * 22) : Math.min(80, (row ? i : order[i]) * 5)), opacity: t => t * 1.8 });
   });
 }
 // Charts draw themselves once, when their page opens.
@@ -276,7 +279,7 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     clear = leaving ? (run.enterAt - now) / PACE : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
     if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
-      if (u.big && arrive !== ARRIVE.sequence) { entering.push(STILL.arrive(u, clear + 40)); continue; }
+      if (u.big && arrive !== ARRIVE.sequence) { entering.push(STILL.arrive(u, clear + 40)); if (onPhone()) entering.push(...partsIn(u, clear + 40, true)); continue; }
       entering.push(arrive(u, clear, scene));
       if (arrive !== ARRIVE.cascade) entering.push(...partsIn(u, clear + (arrive === ARRIVE.sequence ? scene.order.get(u) * step : 60), u.big));
     }
@@ -303,6 +306,7 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
     charts = 140;
     end = 350;
   }
+  if (!separate && onPhone()) for (const u of units) if (u.big) entering.push(...partsIn(u, 90, true));
   entering.push(...drawCharts(root, clear + charts));
   // The arrivals end by themselves; only the pictures of the old page are taken away. `run` stays, so that the next
   // transition can cancel an arrival still running on a slow computer before it measures the boxes.
@@ -329,6 +333,15 @@ export function rearrange(list, draw, keyOf = el => el.textContent) {
     list.append(el);
     fly(el, {}, { s: 0.9, x: 40 }, { dur: 140, easing: ease.in, opacity: t => 1 - t, fill: 'both' }).finished.then(() => el.remove(), () => el.remove());
   }
+}
+
+/** What stands under `el` slides to its new place when `change` makes it taller or shorter (a row that opens). */
+export function glide(el, change) {
+  const under = [];
+  for (let at = el; at && !at.matches('main'); at = at.parentElement) for (let n = at.nextElementSibling; n; n = n.nextElementSibling) if (n.getClientRects().length) under.push([n, n.getBoundingClientRect().top]);
+  change();
+  if (motionOff()) return;
+  for (const [n, was] of under) { const dy = was - n.getBoundingClientRect().top; if (Math.abs(dy) > 1) fly(n, { y: dy }, {}, { dur: 200 }); }
 }
 
 // ── Tilt: the box under the pointer, and only it, turns its face to the pointer, as if pressed into the page at that spot.

@@ -1684,6 +1684,84 @@ html:not(.lite) .lite-only { display: none; }
   .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
   .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick) { display: none; }
 }
+/* ── On a phone: the bar of areas, and everything in reach of a thumb (phone.js). ".phone" is the short site and the full one ── */
+html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: none; }
+@media print { #phoneNav, #phoneAdd, #phoneBack { display: none !important; } }
+@media screen {
+  .phone { --edge: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); --nav: calc(66px + env(safe-area-inset-bottom)); --slide: cubic-bezier(.2, .9, .3, 1); scroll-padding: 120px 0 calc(var(--nav) + 80px); }
+  .phone .shell { padding: 12px var(--edge) calc(var(--nav) + 84px); }
+  .phone .sidebar { display: none; }
+  .phone #phoneNav { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--nav); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+  #phoneNav button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 12px; font-weight: 600; transition: color .2s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #phoneNav i { width: 52px; height: 30px; transition: scale .3s cubic-bezier(.34, 1.8, .5, 1); } #phoneNav svg { width: 21px; height: 21px; }
+  #phoneNav [aria-current] { color: var(--accent); } #phoneNav [aria-current] i { color: var(--on-accent); scale: 1.08; }
+  #phoneNav button:active i { scale: .86; } #phoneNav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 10px; }
+  /* One mark that slides to the area that opens. The areas are counted from the right. */
+  .nav-mark { position: absolute; top: 9px; inset-inline-start: calc((var(--at, 0) + .5) * 20% - 26px); width: 52px; height: 30px; border-radius: 15px; background: var(--accent); transition: inset-inline-start .34s cubic-bezier(.3, 1.3, .5, 1); }
+  /* The top: the sign or the way back, the name, undo when there is something to undo, and the search. */
+  .phone .topbar { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--edge) 0; gap: 10px; }
+  .phone :is(#backupState, #notesToggle, #calcToggle, #sidebarToggle, #topCurrency, #topTools, .top-name > p, #undoBtn:disabled) { display: none; }
+  .phone .brand-mark { width: 34px; height: 34px; } .phone #phoneBack:not([hidden]) ~ .top-title { margin-inline-start: -2px; } .phone .topbar:has(> #phoneBack:not([hidden])) > .brand { display: none; }
+  .phone .top-title { flex: 1; display: block; min-width: 0; } .phone .top-name > h1 { overflow: hidden; font-size: 21px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+  .phone .topbar .icon-btn { width: 44px; height: 44px; border-color: transparent; background-color: transparent; } .phone .topbar .icon-btn svg { width: 21px; height: 21px; }
+  .phone #undoBtn { transition: opacity .2s ease, scale .3s cubic-bezier(.34, 1.6, .6, 1); }
+  /* The head of a screen keeps only its tools; its name is at the top. */
+  .phone .main .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; } .phone .page-head > :is(.eyebrow, h1, .sub) { display: none; }
+  .phone .main .page-head:not(:has(> :not(.eyebrow, h1, .sub, [hidden]))), .lite .main .page-head:not(:has(> :not(.eyebrow, h1, .sub, [hidden], [data-arrange-screen], #homeArrange))) { display: none; }
+  /* The tabs are one row that is pushed along, and stay under the name while the page moves. */
+  .phone .main :is(#portTabs, #budTabs, #trainTabs) { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 12; flex-wrap: nowrap; justify-content: flex-start; margin-inline: calc(-1 * var(--edge)); padding: 6px var(--edge); overflow-x: auto; border: 0; border-radius: 0; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); scrollbar-width: none; }
+  .phone .area-tabs::-webkit-scrollbar { display: none; } .phone .area-tabs button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14.5px; font-weight: 600; } .phone .area-tabs .slide-mark { border-radius: 22px; box-shadow: none; }
+  .lite #budMore { display: none; } .lite .is-usual > #logKpis { order: 3 !important; }   /* in the log the list comes first, and its sums after it, unless the user set an order */
+  /* Sizes for a finger. */
+  .phone :is(.main, .sheet, .ask, .float-panel) :is(.btn-ghost, .btn-primary):not(.table *) { min-height: 44px; } .phone .seg button { min-height: 40px; }
+  .phone :is(.float-head, .main .card-head, .import-actions) .icon-btn { width: 44px; height: 44px; } .phone .settings-list .tree-item, .phone .more-menu button { min-height: 46px; }
+  .phone :is(.sheet, .ask, .float-panel, .palette) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { min-height: 44px; font-size: 16px; }
+  .phone .main .card { border-radius: 14px; } .phone .main .card:not(.kpi) { padding: 14px; }
+  /* The two lists. */
+  #listBody { padding-block: 4px !important; }
+  .phone-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 6px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-align: start; -webkit-tap-highlight-color: transparent; }
+  .phone-row:first-child { border-top: 0; } .phone-row > span { flex: 1; } .phone-row .ico { width: 38px; height: 38px; flex-basis: 38px; border-radius: 11px; transition: background-color .14s ease, color .14s ease, scale .2s ease; } .phone-row .ico svg { width: 19px; height: 19px; }
+  .phone-row em { color: var(--warn-ink); font-size: 13px; font-style: normal; } .phone-row .go { display: grid; color: var(--ink-3); transition: translate .2s ease; } .phone-row .go svg { width: 18px; height: 18px; }
+  .phone-row:active .ico { background: var(--accent); color: var(--on-accent); scale: .92; } .phone-row:active .go { translate: -4px 0; }
+  /* A new action, over the bar. It pops in on its screens and out of the others. */
+  .phone #phoneAdd { position: fixed; inset-inline-end: var(--edge); bottom: calc(var(--nav) + 14px); z-index: 14; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px; border-radius: 26px; font-size: 15.5px; scale: 1; transition: scale .3s cubic-bezier(.34, 1.5, .6, 1), opacity .18s ease, display .3s allow-discrete; }
+  #phoneAdd svg { width: 20px; height: 20px; } .phone #phoneAdd[hidden] { opacity: 0; scale: .4; }
+  @starting-style { .phone #phoneAdd:not([hidden]) { opacity: 0; scale: .4; } }
+  .phone #logCard [data-tx-open="buy"] { display: none; }
+  /* While something is typed the keyboard has the place of the bar. */
+  .phone:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus) :is(#phoneNav, #phoneAdd) { display: none; }
+  /* Windows and panels come up from the bottom, and go back down. */
+  .phone :is(.sheet, .ask, .float-panel, #txPanel) { position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: 90dvh; margin: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; transform: none; transform-origin: 50% 100%; opacity: 1; scale: 1; transition: translate .36s var(--slide), box-shadow .3s ease, display .36s allow-discrete, overlay .36s allow-discrete; }
+  .phone .float-panel { overflow: auto; overscroll-behavior: contain; } .phone .sheet { padding-bottom: env(safe-area-inset-bottom); }
+  .phone :is(.float-panel, #txPanel):not([hidden]) { box-shadow: 0 0 0 100vmax var(--scrim); }
+  .phone :is(.sheet, .ask):not([open]), .phone :is(.float-panel, #txPanel)[hidden] { opacity: 1; scale: 1; translate: 0 100%; transition-duration: .24s; transition-timing-function: ease-in; }
+  .phone :is(.float-panel, #txPanel)[hidden] { box-shadow: 0 0 0 100vmax transparent; }
+  @starting-style { .phone :is(.sheet, .ask)[open], .phone :is(.float-panel, #txPanel):not([hidden]) { opacity: 1; scale: 1; translate: 0 100%; } .phone :is(.float-panel, #txPanel):not([hidden]) { box-shadow: 0 0 0 100vmax transparent; } }
+  .phone :is(#txForm, .tx-trade, .tx-cash):not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; } .phone #txForm > :is(.tx-trade, .tx-cash, label:last-child) { grid-column: 1 / -1; } .phone #txForm label { justify-content: flex-end; min-width: 0; } .phone #txSave { width: 100%; justify-content: center; }
+  /* Tables of the short site: each row is two lines, with nothing to push sideways. The full site keeps every column. */
+  .lite :is(#holdCard, #logTrades, #logActions, #logCash, #budMonthTable, #budAllPanel) thead { display: none; }
+  .lite :is(#holdCard, #logTrades, #logActions, #logCash, #budMonthTable, #budAllPanel) :is(.table, tbody) { display: block; }
+  .lite :is(#holdingsBody, #tradesBody, #ledgerBody, #cashBody, #budBody, #budAllBody) tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .lite :is(#holdingsBody, #tradesBody, #ledgerBody, #cashBody, #budBody, #budAllBody) tr:first-child { border-top: 0; }
+  .lite :is(#holdingsBody, #tradesBody, #ledgerBody, #cashBody, #budBody, #budAllBody) td { padding: 0; border: 0; background: none; font-size: 14px; text-align: start; } .lite :is(#holdingsBody, #tradesBody, #ledgerBody, #cashBody, #budBody, #budAllBody) td[colspan] { display: block; grid-column: 1 / -1; padding-block: 8px; }
+  .lite #holdingsBody tr[data-symbol] { min-height: 62px; cursor: pointer; -webkit-tap-highlight-color: transparent; } .lite #holdingsBody b { font-size: 16px; } .lite #holdingsBody tr:not(.is-open) .link-btn svg { display: none; }
+  .lite #holdingsBody td:nth-child(1) { grid-area: 1 / 1 / span 2; } .lite #holdingsBody td:is(:nth-child(6), :nth-child(7)) { grid-column: 2; text-align: end; } .lite #holdingsBody td:nth-child(6) { grid-row: 1; font-size: 16px; font-weight: 700; } .lite #holdingsBody td:nth-child(7) { grid-row: 2; font-size: 13.5px; }
+  .lite #holdingsBody tr:not(.is-open) td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(8)) { display: none; }
+  .lite #holdingsBody .is-open td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(8)) { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; min-height: 34px; opacity: 1; translate: 0; transition: opacity .26s ease, translate .3s var(--slide); }
+  @starting-style { .lite #holdingsBody .is-open td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(8)) { opacity: 0; translate: 0 -12px; } }
+  .lite #holdingsBody td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(8))::before { flex: 1; color: var(--ink-3); font-size: 13.5px; font-weight: 500; }
+  .lite #holdingsBody td:nth-child(2)::before { content: 'כמות'; } .lite #holdingsBody td:nth-child(3)::before { content: 'עלות ממוצעת'; } .lite #holdingsBody td:nth-child(4)::before { content: 'מחיר'; } .lite #holdingsBody td:nth-child(5)::before { content: 'היום'; } .lite #holdingsBody td:nth-child(8)::before { content: 'משקל בתיק'; }
+  .lite #holdingsBody .price-in { width: 116px; min-height: 40px; font-size: 16px; } .lite #holdingsBody td:nth-child(4) .cell-note { order: -1; margin: 0 0 0 10px; }
+  .lite #tradesBody td:is(:nth-child(2), :nth-child(4), :nth-child(6), :nth-child(9)) { display: none; } .lite #tradesBody td:nth-child(1) { grid-area: 1 / 1; } .lite #tradesBody b { font-size: 16px; }
+  .lite #tradesBody td:nth-child(3) { grid-area: 2 / 1; color: var(--ink-3); font-size: 13px; } .lite #tradesBody td:nth-child(7) { grid-area: 1 / 2; font-size: 16px; font-weight: 700; text-align: end; } .lite #tradesBody td:nth-child(8) { grid-area: 2 / 2; font-size: 13.5px; text-align: end; } .lite #tradesBody td:nth-child(5) { display: none; }
+  .lite :is(#ledgerBody, #cashBody) td:not([colspan]):nth-child(1) { grid-area: 2 / 1; color: var(--ink-3); font-size: 13px; } .lite :is(#ledgerBody, #cashBody) td:nth-child(2) { grid-area: 1 / 1; font-weight: 700; } .lite :is(#ledgerBody, #cashBody) td:nth-child(3) { grid-area: 3 / 1; font-size: 13.5px; } .lite :is(#ledgerBody, #cashBody) td:nth-child(4) { grid-area: 1 / 2 / span 3; } .lite :is(#ledgerBody, #cashBody) .subtle { min-height: 44px; padding-inline: 14px; }
+  .lite #budBody td:not(:nth-child(-n+5)), .lite #budBody td:nth-child(3), .lite #budAllBody td:not(:nth-child(-n+7), :nth-last-child(-n+2)), .lite #budAllBody td:is(:nth-child(1), :nth-child(5), :nth-child(6)):not([colspan]) { display: none; }
+  .lite #budBody td:nth-child(2), .lite #budAllBody td:nth-child(3) { grid-area: 1 / 1; font-size: 15px; font-weight: 600; } .lite :is(#budBody, #budAllBody) td:nth-child(4) { grid-area: 1 / 2; font-size: 15px; font-weight: 700; text-align: end; }
+  .lite #budBody td:not([colspan]):nth-child(1), .lite #budAllBody td:nth-child(2) { grid-area: 2 / 1; color: var(--ink-3); font-size: 13px; } .lite #budAllBody td:nth-child(2) br { display: none; }
+  .lite #budBody td:nth-child(5), .lite #budAllBody td:nth-child(7) { grid-area: 2 / 2; } .lite :is(#budBody, #budAllBody) select { width: auto; max-width: 48vw; min-height: 40px; font-size: 14px; }
+  .lite #budAllBody td:nth-child(2) small { margin-inline-start: 6px; } .phone #budAllPanel .inv-chips { flex-wrap: nowrap; margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); overflow-x: auto; scrollbar-width: none; } .phone #budAllPanel .inv-chip { flex: none; min-height: 40px; } .phone #budAllSearch { flex: 1 1 100%; }
+  .lite #budAllBody td:nth-last-child(2) { grid-area: 3 / 1; } .lite #budAllBody td.bud-tools { grid-area: 3 / 2; display: flex; gap: 6px; } .lite #budAllBody .bud-tools button { width: 40px; height: 40px; }
+}
 /* What comes and goes inside these does not change their height, so the table under them stays where it is. */
 @media screen and (min-width: 1051px) { #budSummary > :last-child { flex-grow: 2.2; } #budSummary .amt { white-space: nowrap; } #budMonthCharts > .card { min-height: 338px; } }
 /* The window that builds a chart keeps its size and its button's place, whatever is chosen in it. */

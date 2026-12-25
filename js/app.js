@@ -10,11 +10,12 @@ import { calculatorSheets, xlsxOf } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, rearrange, initTilt, setTilt, initMarkers } from './motion.js';
+import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, rearrange, glide, initTilt, setTilt, initMarkers } from './motion.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { WITHIN } from './transition-rules.js';
-import { initLite, isLite } from './lite.js';
+import { initLite, isLite, onPhone } from './lite.js';
+import { createPhone, areaOf, nameOf as areaName } from './phone.js';
 import { initPwa } from './pwa.js';
 import { initBackdrop } from './backdrop.js';
 import { initPress, setPress, celebrate } from './press.js';
@@ -152,7 +153,7 @@ applyLook(store.settings);
 setAverages(store.settings);
 setTilt(store.settings?.tilt);
 setPress(store.settings?.press);
-initLite($('liteToggle'), () => { spines.reorder(); route(); });
+const lite = initLite($('liteToggle'), () => { spines.reorder(); route(); });
 const spines = createSpines(document.querySelector('.tree'));
 initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
 const values = {};
@@ -360,7 +361,7 @@ function undo() {
   $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
-const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training', 'calendar'].find(a => !$(a + 'View').hidden);
+const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training', 'calendar', 'list'].find(a => !$(a + 'View').hidden);
 const planOpen = () => areaNow() === 'portfolio' && portfolioView.view() === 'plan';   // it has steps of its own (plan-view.js)
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' ? budgetView.canUndo() : planOpen() && portfolioView.plan.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : planOpen() ? portfolioView.plan.undo() : areaNow() === 'calc' && undo()));
@@ -1165,7 +1166,7 @@ $('linksList').addEventListener('click', e => {
 
 // ── Areas: the calculators, investments (four screens) and the spending (five); older addresses open the part they became. One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
-const portfolioView = createPortfolioView({ getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
+const portfolioView = createPortfolioView({ glide, getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
 let importSaid = [];   // what the imports of one choice of files brought in, told together
 function logImports(list, text, kind) { store.imports = addImports(store, list); persist(); importSaid.push(text); files.say(importSaid.join(' '), kind); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
 // The window of the files: the one place that imports, exports, deletes and backs up.
@@ -1230,6 +1231,7 @@ function showView(name) {
   $('quizView').hidden = name !== 'quiz';
   $('trainingView').hidden = name !== 'training';
   $('calendarView').hidden = name !== 'calendar';
+  $('listView').hidden = name !== 'list';
   placeTools();   // before the screen is drawn: what fills the window measures from where it starts
 }
 // Exactly one item in the menu is the current page.
@@ -1240,6 +1242,21 @@ function markMenu(area, key) {
   });
   spines.update();
 }
+let listNow = '';
+const phone = createPhone({
+  go: hash => go(hash),
+  calcs: () => [...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => ({ hash: a.getAttribute('href'), title: a.textContent.trim(), icon: a.querySelector('[data-icon]').dataset.icon })),
+  more: () => [
+    { title: 'פנקס', icon: 'notebook-pen', run: () => $('notesToggle').click() }, { title: 'מחשבון כיס', icon: 'calculator', run: () => $('calcToggle').click() },
+    { title: 'קבצים וגיבוי', icon: 'folder-open', run: () => $('backupState').click(), due: $('backupState').classList.contains('is-due') },
+    { title: 'אימון מסחר', icon: 'candles', hash: '#training' }, { title: 'לוח המסחר', icon: 'calendar-days', hash: '#calendar' },
+    ...(lite.isFull() ? [{ title: 'שאלון אפיון פיננסי', icon: 'check', hash: '#quiz' }] : []),
+    { title: 'הגדרות', icon: 'settings', run: () => openSettings('data') },
+    { title: lite.isFull() ? 'תצוגה קצרה לטלפון' : 'כל הכלים', icon: 'sliders-horizontal', run: lite.flip },
+  ],
+  add: () => document.querySelector('#logCard [data-tx-open="buy"]').click(),
+});
+const syncPhone = () => phone.sync(areaNow(), areaNow() === 'list' ? listNow : areaNow() === 'portfolio' ? portfolioView.view() : '');
 function route() {
   const [head, sub] = (location.hash || '').slice(1).split('/');
   const shell = readShell();
@@ -1261,6 +1278,10 @@ function route() {
     showView('home'); markMenu('home');
     home.render();
     portfolioView.history.load();
+  } else if ((head === 'calcs' || head === 'more') && onPhone()) {   // the two lists of the bar (phone.js)
+    listNow = head;
+    showView('list'); markMenu('list', head);
+    phone.list(head);
   } else if (head === 'quiz') {
     showView('quiz'); markMenu('quiz');
     quiz.render();
@@ -1283,7 +1304,7 @@ function route() {
   syncTopbar();
 }
 // The top bar follows the open screen: its currency (where it has one to choose) and its undo.
-const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', calendar: () => 'calendar', portfolio: () => portfolioView.view() })[areaNow()]();
+const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: () => 'budgets', home: () => 'home', quiz: () => 'quiz', training: () => 'training', calendar: () => 'calendar', list: () => 'list', portfolio: () => portfolioView.view() })[areaNow()]();
 // In a wide window the head of the screen stands in the top bar: its name, what it is for, and its tools. The tools themselves
 // move, so they work the same in both places; in a narrower window and in print they are at the head of the screen.
 const wideBar = matchMedia('screen and (min-width: 1051px)'), headTools = new Map();
@@ -1300,7 +1321,7 @@ function placeTools() {
 }
 function syncTitle() {
   const head = document.querySelector('.main > :not([hidden]) .page-head'), [name, why] = $('topTitle').querySelector('.top-name').children;
-  name.textContent = (head?.querySelector('h1')?.textContent || '').replace(/^מחשבון /, '');
+  name.textContent = (onPhone() && areaName(areaNow())) || (head?.querySelector('h1')?.textContent || '').replace(/^מחשבון /, '');
   why.textContent = why.title = name.title = head?.querySelector('.sub')?.textContent.trim() || '';
 }
 document.addEventListener('click', e => { const have = $('budHave'); if (have.open && have.parentElement === $('topTools') && !have.contains(e.target) && !e.target.closest('dialog')) have.open = false; });
@@ -1312,6 +1333,7 @@ function syncTopbar() {
   if (list) pick.innerHTML = list.map(c => `<option value="${c}"${c === curOf(sheet) ? ' selected' : ''}>${narrow.matches ? CURRENCIES[c][0] : CURRENCIES[c].join(' ')}</option>`).join('');
   updateUndo();
   syncTitle();
+  syncPhone();
   document.querySelectorAll('[data-arrange-screen]').forEach(b => { b.hidden = !SCREENS[screenNow()] && screenNow() !== 'budgets/charts'; });
 }
 // The order of the cards inside a screen (panel-layout.js), set in the same small window as the home's.
@@ -1334,11 +1356,12 @@ $('topCurrency').addEventListener('change', e => {
 function openSettings(tab) { for (const [p, b] of PANELS) setPanel(p, b, p === menuPanel); settings.open(tab); }
 function go(hash) {
   if (location.hash === hash) { route(); return; }
-  history.replaceState(null, '', hash);
+  // On a phone the back gesture returns to the screen before; elsewhere moving between screens leaves no trail.
+  history[onPhone() ? 'pushState' : 'replaceState'](null, '', hash);
   pageTransition($('main'), route, { area });
 }
 // The area of the open screen: the list of the menu that its item is in.
-function area() { return document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
+function area() { return onPhone() ? areaOf(areaNow(), listNow === 'calcs' ? 'calc' : 'more') : document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));

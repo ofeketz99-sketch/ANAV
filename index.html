@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>ANAV</title>
   <link rel="icon" href="favicon.ico?v=2" sizes="any" />
   <link rel="icon" href="icons/favicon-32.png?v=2" type="image/png" sizes="32x32" />
@@ -54,6 +54,7 @@
       <img class="brand-mark" src="icons/icon-192.png?v=2" width="40" height="40" alt="" />
       <div><strong>A.NAV</strong><small>כלים פיננסיים</small></div>
     </a>
+    <button type="button" class="icon-btn" id="phoneBack" aria-label="חזרה" hidden><i class="flip" data-icon="chevron-left"></i></button>
     <div class="top-title" id="topTitle"><div class="top-name"><h1></h1><p></p></div><div class="top-tools" id="topTools"></div></div>
     <div class="top-actions">
       <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
@@ -71,6 +72,10 @@
       <section id="homeView" aria-labelledby="homeTitle" hidden>
         <div class="page-head"><p class="eyebrow">בית</p><h1 id="homeTitle">מבט כללי</h1><p class="sub">ההשקעות, החיובים ומה שמחכה לטיפול. לחיצה על כותרת פותחת את המסך המלא.</p><button type="button" class="btn-ghost" id="homeArrange"><i data-icon="sliders-horizontal"></i> סידור הדף</button></div>
         <div class="home" id="homeBody"></div>
+      </section>
+      <section id="listView" aria-labelledby="listTitle" hidden>
+        <div class="page-head"><h1 id="listTitle"></h1></div>
+        <div class="card" id="listBody"></div>
       </section>
       <section id="quizView" aria-labelledby="quizTitle" hidden>
         <div class="page-head"><p class="eyebrow">תוכן</p><h1 id="quizTitle">שאלון אפיון פיננסי</h1><p class="sub">שאלון על הרגלים, חוסן, תכנון וידע, כ־15 דקות. כל תשובה נשמרת, ואפשר לעצור ולהמשיך. התשובות נשארות בדפדפן הזה.</p></div>
@@ -572,6 +577,16 @@
           <p class="note" id="saveStatus" role="status"></p>
         </div>
       </section>
+
+  <button type="button" class="btn-primary" id="phoneAdd" hidden><i data-icon="plus"></i>פעולה</button>
+  <nav class="phone-nav" id="phoneNav" aria-label="אזורי האתר">
+    <span class="nav-mark" aria-hidden="true"></span>
+    <button type="button" data-go-area="home"><i data-icon="house"></i>בית</button>
+    <button type="button" data-go-area="invest"><i data-icon="briefcase"></i>השקעות</button>
+    <button type="button" data-go-area="spend"><i data-icon="wallet"></i>הוצאות</button>
+    <button type="button" data-go-area="calc"><i data-icon="calculator"></i>מחשבונים</button>
+    <button type="button" data-go-area="more"><i data-icon="sliders-horizontal"></i>עוד</button>
+  </nav>
 
   <dialog class="palette" id="palette" aria-label="חיפוש">
     <div class="palette-head"><i data-icon="search"></i><input type="text" id="paletteInput" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="לאן ללכת?" aria-label="חיפוש מסך, תרחיש, סימול או פעולה" /></div>

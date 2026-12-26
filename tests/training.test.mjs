@@ -125,7 +125,7 @@ test('statistics count each kind of decision, and luck stays out of the score', 
   const s = T.stats(list);
   assert.equal(s.entered, 2); assert.equal(s.idle, 1); assert.equal(s.passed, 6); assert.equal(s.total, 1); assert.equal(s.winRate, 0.5); assert.equal(s.badLuck, 1);
   assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
-  assert.equal(s.decided, 4); assert.equal(s.score, 75); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
+  assert.equal(s.decided, 4); assert.equal(s.made.care, 75); assert.equal(s.score, 74); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
   assert.equal(T.stats([]).score, null);
 });
 test('a position is held for as long as was chosen, and 60 days when nothing was', () => {
@@ -209,7 +209,17 @@ test('the score rewards care: a pass on a good move is not a mistake, and a risk
   assert.deepEqual(['right', 'missed', 'luck', 'small', 'unclear'].map(v => T.pointsOf(pass(v))), [100, 50, null, null, null]);
   const by = l => T.stats(l).score, luck = Array(4).fill(saved(why(1)));
   assert.ok(by(Array(4).fill(pass('missed'))) >= by(luck), 'passing on every good move is not worse than risky wins');
-  assert.equal(by([saved(why(5)), saved(why(5)), ...['right', 'right', 'right', 'missed', 'missed', 'missed', 'small', 'unclear'].map(pass)]), 81);
+  assert.equal(by([saved(why(5)), saved(why(5)), ...['right', 'right', 'right', 'missed', 'missed', 'missed', 'small', 'unclear'].map(pass)]), 84);
+});
+test('the score counts the results: the average, the rate against what is needed, and the largest fall', () => {
+  const signs = n => ({ why: { signs: Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]) } }), l = (rs, n = 5) => rs.map(r => saved({ ...signs(n), out: { kind: r > 0 ? 'target' : 'stop', r, at: 1 } })), score = rs => T.scoreOf(l(rs));
+  const even = score([2, -1, -1]); for (const p of even.parts) near(p.points, 50);   // no gain and no loss is the middle of every measure
+  near(even.parts[1].need, 1 / 3);
+  const all = n => Array(n).fill(2); near(score(all(5)).weight, 0.25); assert.equal(score(all(5)).score, 100);
+  assert.deepEqual(score([-1, -1]).parts.map(p => p.points), [0, 0, 0]);
+  assert.ok(score([2, 2, -1, -1]).score > score([0.5, 0.5, -1, -1]).score, 'the same rate with larger gains is worth more');
+  assert.equal(T.scoreOf(l(all(20), 1)).score, 50, 'gains of risky entries do not raise the score'); assert.equal(T.scoreOf(l(Array(20).fill(-1), 1)).score, 0);
+  const only = T.scoreOf([saved({ act: 'pass', why: { verdict: 'right' } })]); assert.deepEqual([only.score, only.weight, only.parts], [100, 0, []]); assert.equal(T.scoreOf([]), null);
 });
 const managed = { side: 1, entry: 100, stop: 95, target: 110, hold: 60 };
 // A quiet past, and then days that close at the given prices; what is left of the time stays at the last of them.

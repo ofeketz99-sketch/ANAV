@@ -723,7 +723,7 @@ export function createTraining({ get, set, onTab }) {
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
   function cards(st) {
-    return `<section class="kpis">${kpi('ציון החלטות', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.entered ? `חצי על זהירות, חצי על תוצאה. ${st.decided === 1 ? 'החלטה אחת' : st.decided + ' החלטות'}` : 'רק ויתורים, ולכן הציון מודד זהירות בלבד')}
+    return `<section class="kpis">${kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.made.parts.length ? `החלטות ${Math.round(st.made.care)}, תוצאות ${Math.round(st.made.results)}` : 'אין כניסות, ולכן הציון מודד זהירות בלבד')}
       ${kpi('סך הכול', st.entered ? R(st.total) : '–', `${st.entered} כניסות, ${st.passed} ויתורים`, tone(st.total))}
       ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
       ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : 'מתוך הכניסות')}</section>`;
@@ -751,12 +751,20 @@ export function createTraining({ get, set, onTab }) {
       return `<button type="button" data-round="${esc(r.id)}" aria-label="${esc(say)}" title="${esc(say)}"><span class="tr-bar ${v[i] < 0 ? 'is-down' : 'is-up'}${passed ? ' is-pass' : ''}${v[i] ? '' : ' is-nil'}" style="--h:${(100 * Math.abs(v[i]) / all).toFixed(2)}%"><i></i><small dir="ltr">${idle(r) ? '–' : signed(v[i])}</small></span><b class="${mark(r)}">${markSign(r)}</b><em>${i + 1}</em></button>`;
     }).join('')}</div><ul class="tr-legend"><li><i></i>כניסה, ב־R</li><li><i class="is-pass"></i>ויתור: מה שהתוכנית הייתה מביאה</li><li>${icon('check')}ניקוד מלא</li><li><b>½</b>חצי ניקוד</li><li>${icon('x')}בלי ניקוד</li><li>– לא נספר</li></ul></section>`;
   }
+  // What the score is made of: the decisions, the results with their three measures, and how much each of the two weighs.
+  function madeOf(m) {
+    if (!m) return '';
+    const row = (name, note, v, cls = '') => `<li class="${cls}"><span>${name}<small>${note}</small></span><span class="tr-track" dir="ltr"><i style="--w:${v.toFixed(1)}%"></i></span><b>${Math.round(v)}</b></li>`, w = Math.round(m.weight * 100);
+    const say = { avg: p => ['ממוצע לכניסה', `${R(p.value)}. אפס הוא 50 נקודות`], rate: p => ['כניסות ברווח', `${Math.round(p.value * 100)}%${p.need === null ? '' : `. כדי לכסות את ההפסדים צריך ${Math.round(p.need * 100)}%`}`], drop: p => ['הירידה הגדולה', p.value ? `${R(-p.value)} מהשיא, מול הרווחים` : 'לא הייתה ירידה מהשיא'] };
+    return `<ul class="tr-made">${row('ההחלטות', `${100 - w}% מהציון`, m.care)}${m.parts.length ? row('התוצאות', `${w}% מהציון`, m.results) + m.parts.map(p => row(...say[p.key](p), p.points, 'is-sub')).join('') : ''}</ul>
+      <p class="sub">${m.parts.length ? 'ככל שיש יותר כניסות, התוצאות שוקלות יותר, עד חצי מהציון. תוצאות טובות מכניסות מסוכנות או מיום חריג לא מעלות אותו.' : 'אין כניסות, ולכן הציון מודד זהירות בלבד.'}</p>`;
+  }
   function split2(list) {
     const line = (name, act, words) => {
       const l = list.filter(r => r.act === act), n = [100, 50, 0, null].map(k => l.filter(r => T.pointsOf(r) === k).length);
       return `<div class="tr-stack"><h3>${name} <span class="sub">${l.length}</span></h3>${l.length ? `<div class="tr-parts2">${n.map((x, i) => (x ? `<i class="${['is-good', 'is-mid', 'is-low', ''][i]}" style="flex-grow:${x}"></i>` : '')).join('')}</div><ul class="tr-legend">${n.map((x, i) => (x ? `<li><i class="${['is-good', 'is-mid', 'is-low', 'is-nil'][i]}"></i>${words[i]} <b>(${x})</b></li>` : '')).join('')}</ul>` : '<p class="sub">לא היו.</p>'}</div>`;
     };
-    return `<section class="card"><h2>ממה מורכב הציון</h2>${line('כניסות', 'enter', ['זהירות שהצליחו: 100', 'חצי ניקוד: 50', 'מסוכנות בלי הצלחה: 0', 'לא נספרו'])}${line('ויתורים', 'pass', ['נכונים: 100', 'על מהלך טוב: 50', '', 'לא נספרו'])}<p class="sub">כניסה זהירה: לפחות חצי מהסימנים בגרף בעד, הסיכוי לא קטן מהסיכון, והסטופ לא הורחק. ויתור הוא תמיד זהיר.</p></section>`;
+    return `<section class="card"><h2>ממה מורכב הציון</h2>${madeOf(T.scoreOf(list))}<h3 class="tr-made-head">הניקוד של ההחלטות</h3>${line('כניסות', 'enter', ['זהירות שהצליחו: 100', 'חצי ניקוד: 50', 'מסוכנות בלי הצלחה: 0', 'לא נספרו'])}${line('ויתורים', 'pass', ['נכונים: 100', 'על מהלך טוב: 50', '', 'לא נספרו'])}<p class="sub">כניסה זהירה: לפחות חצי מהסימנים בגרף בעד, הסיכוי לא קטן מהסיכון, והסטופ לא הורחק. ויתור הוא תמיד זהיר.</p></section>`;
   }
   function found(list) {
     const all = T.conclusions(list), wait = list.some(r => !r.why), few = list.length < 20;
@@ -821,7 +829,7 @@ export function createTraining({ get, set, onTab }) {
     const pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="של מה">${[['practice', 'אימונים'], ['test', 'בחינות'], ['deep', 'ניתוח מתקדם']].map(([k, t]) => `<button type="button" data-stats="${k}" aria-pressed="${k === statsOf}">${t}</button>`).join('')}</div>${memory()}</div>`;
     if (statsOf === 'deep') return pick + deepPage();
     if (!st.n) return `${pick}<section class="card empty-card"><h2>${statsOf === 'practice' ? 'עוד אין אימונים' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הגרף הראשון.</p><button type="button" class="btn-primary" data-tab="${statsOf}">${statsOf === 'practice' ? 'לאימון' : 'לבחינה'}</button></section>`;
-    return `${pick}${cards(st)}${manageCard(list)}${found(list)}<div class="q-cols">${curve(st.curve)}${passCard(st)}${st.tags.length ? `<section class="card"><h2>לפי סיבת הכניסה</h2><div class="table-wrap"><table class="table"><thead><tr><th>סיבה</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th></tr></thead><tbody>${st.tags.map(t => `<tr><td>${esc(t.tag)}</td><td>${t.n}</td><td>${Math.round(t.win * 100)}%</td><td class="${tone(t.avg)}">${R(t.avg)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+    return `${pick}${cards(st)}${manageCard(list)}${found(list)}<div class="q-cols">${split2(list)}${curve(st.curve)}${passCard(st)}${st.tags.length ? `<section class="card"><h2>לפי סיבת הכניסה</h2><div class="table-wrap"><table class="table"><thead><tr><th>סיבה</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th></tr></thead><tbody>${st.tags.map(t => `<tr><td>${esc(t.tag)}</td><td>${t.n}</td><td>${Math.round(t.win * 100)}%</td><td class="${tone(t.avg)}">${R(t.avg)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
       ${st.entered ? `<section class="card"><h2>לונג מול שורט</h2><div class="table-wrap"><table class="table"><thead><tr><th>כיוון</th><th>כניסות</th><th>ממוצע</th></tr></thead><tbody>${st.sides.map(x => `<tr><td>${x.side > 0 ? 'לונג' : 'שורט'}</td><td>${x.n}</td><td class="${tone(x.avg)}">${x.avg === null ? '–' : R(x.avg)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}</div>${statsOf === 'test' ? testList(tests) : ''}`;
   }
   function rows(list, title, max = list.length, numbered = false) {

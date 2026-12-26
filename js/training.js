@@ -233,9 +233,31 @@ export function pointsOf(r) {
   return won === null ? null : (risksOf(r).length ? 0 : 50) + (won && !r.why?.luck ? 50 : 0);
 }
 const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+/** The score of a set of decisions, or null: { score, care, results, weight, parts }. care: the average points of the decisions.
+ *  results: what the entries brought, from three measures of 0 to 100 in which 50 is neither a gain nor a loss. A few entries prove
+ *  little, so results weigh nothing without entries and come near a half with many. Good results raise the score only by the entries
+ *  that were careful and not decided by an unusual day; bad results lower it by all of them. */
+export function scoreOf(rounds) {
+  const care = mean(rounds.map(pointsOf).filter(x => x !== null)), inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), rs = inn.map(r => r.out.r);
+  if (care === null) return null;
+  if (!rs.length) return { score: Math.round(care), care, results: null, weight: 0, parts: [] };
+  const wins = rs.filter(x => x > 0), losses = rs.filter(x => x <= 0), avg = mean(rs), rate = wins.length / rs.length, won = wins.reduce((a, b) => a + b, 0), lost = -(mean(losses) ?? 0);
+  // The rate that covers the losses: with gains of 2R a third is enough, and with gains of half an R two thirds are not.
+  const need = wins.length && lost ? lost / (mean(wins) + lost) : wins.length ? 0 : 1;
+  let sum = 0, top = 0, drop = 0;
+  for (const r of rs) { sum += r; top = Math.max(top, sum); drop = Math.max(drop, top - sum); }
+  const parts = [
+    { key: 'avg', value: avg, points: Math.max(0, Math.min(100, 50 + 50 * avg)) },
+    { key: 'rate', value: rate, need: wins.length && lost ? need : null, points: rate >= need ? (need < 1 ? 50 + 50 * (rate - need) / (1 - need) : 0) : 50 * rate / need },
+    { key: 'drop', value: drop, points: won + drop ? 100 * won / (won + drop) : 50 },
+  ].map(p => (p.key === 'rate' && wins.length && !lost ? { ...p, points: 100 } : p));
+  const results = mean(parts.map(p => p.points)), n = results > care ? inn.filter(r => !risksOf(r).length && !r.why?.luck).length : inn.length, weight = 0.5 * n / (n + 5);
+  return { score: Math.round(care * (1 - weight) + results * weight), care, results, weight, parts };
+}
 export function stats(rounds) {
   const inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), out = rounds.filter(r => r.act === 'pass'), rs = inn.map(r => r.out.r), wins = rs.filter(x => x > 0), losses = rs.filter(x => x <= 0);
   const decided = rounds.map(pointsOf).filter(x => x !== null), count = k => out.filter(r => verdictOf(r) === k).length;
+  const made = scoreOf(rounds);
   let run = 0;
   const curve = inn.map(r => round(run += r.out.r, 2));
   const by = new Map();
@@ -243,7 +265,7 @@ export function stats(rounds) {
   return {
     n: rounds.length, entered: inn.length, passed: out.length, idle: rounds.length - inn.length - out.length,
     total: round(rs.reduce((a, b) => a + b, 0), 2), avg: mean(rs), winRate: inn.length ? wins.length / inn.length : null, avgWin: mean(wins), avgLoss: mean(losses),
-    score: decided.length ? Math.round(mean(decided)) : null, decided: decided.length,
+    score: made?.score ?? null, made, decided: decided.length,
     pass: { right: count('right'), small: count('small'), luck: count('luck'), missed: count('missed'), unclear: count('unclear') },
     badLuck: inn.filter(r => r.why?.luck && r.out.r < 0).length, goodLuck: inn.filter(r => r.why?.luck && r.out.r > 0).length, curve,
     sides: [1, -1].map(s => { const l = inn.filter(r => r.side === s).map(r => r.out.r); return { side: s, n: l.length, avg: mean(l) }; }),

@@ -25,7 +25,7 @@ export function createHome(ctx) {
   let data = null, asked = false, spy = null;
   try { spy = JSON.parse(localStorage.getItem(SPY_KEY) || 'null')?.spy || null; } catch (_) { /* fetched again */ }
   const card = (cls, title, hash, side, body) => `<section class="card home-card ${cls}"><div class="card-head"><h2>${hash ? `<button type="button" class="link-btn" data-go="${hash}">${title} ${icon('chevron-left')}</button>` : title}</h2>${side || ''}</div>${body}</section>`;
-  const none = (text, hash, label) => `<div class="home-none"><p class="sub">${text}</p>${hash ? `<button type="button" class="btn-ghost" data-go="${hash}">${label}</button>` : ''}</div>`;
+  const none = (text, hash, label) => `<div class="home-none"><p class="sub">${text}</p>${hash ? `<button type="button" class="btn-ghost is-strong" data-go="${hash}">${label}</button>` : ''}</div>`;
   const facts = list => `<ul class="home-facts">${list.filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>`;
 
   function collect() {
@@ -52,7 +52,7 @@ export function createHome(ctx) {
   }
   function todoCard({ todo }) {
     const due = ctx.backupDue(), list = [...todo.map((t, i) => [t.text, t.action, `data-todo="${i}"`, t.bad]), ...(due ? [[due + '. הנתונים נשמרים רק בדפדפן הזה.', 'הורדת גיבוי', 'data-backup']] : [])];
-    return card('is-wide', 'דורש טיפול', '', '', list.length ? `<ul class="home-todo">${list.map(([text, act, attr, bad]) => `<li${bad ? ' class="is-loss"' : ''}><span>${esc(text)}</span><button type="button" class="btn-ghost" ${attr}>${act}</button></li>`).join('')}</ul>` : '<p class="sub">אין כרגע מה לטפל בו.</p>');
+    return card('is-wide', 'דורש טיפול', '', '', list.length ? `<ul class="home-todo">${list.map(([text, act, attr, bad]) => `<li${bad ? ' class="is-loss"' : ''}><span>${esc(text)}</span><button type="button" class="btn-ghost is-strong" ${attr}>${act}</button></li>`).join('')}</ul>` : '<p class="sub">אין כרגע מה לטפל בו.</p>');
   }
   function changesCard({ bud: b }) {
     if (!b || !b.n || !b.changes.length) return card('', 'מה השתנה בחיובים', '', '', none(b ? 'ההשוואה תופיע כשיהיה עוד חודש מלא.' : 'אין עדיין חיובים.'));

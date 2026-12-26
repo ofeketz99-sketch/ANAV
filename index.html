@@ -176,11 +176,11 @@
       </div>
 
       <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
-        <div class="data-head"><h2 id="scenariosTitle">תרחישים</h2><button type="button" id="positionKeep" class="btn-ghost" hidden><i data-icon="bookmark"></i> שמירת הנוכחית</button></div>
+        <div class="data-head"><h2 id="scenariosTitle">תרחישים</h2><button type="button" id="positionKeep" class="btn-ghost is-strong" hidden><i data-icon="bookmark"></i> שמירת הנוכחית</button></div>
         <p class="sub">שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.</p>
         <div class="scenario-save">
           <input id="scenarioName" type="text" maxlength="42" placeholder="שם התרחיש, למשל: 25 שנה" aria-label="שם התרחיש" />
-          <button type="button" id="scenarioSave" class="btn-ghost">שמור תרחיש</button>
+          <button type="button" id="scenarioSave" class="btn-ghost is-strong">שמור תרחיש</button>
         </div>
         <p class="note" id="scenarioMessage" role="status"></p>
         <div class="table-wrap"><table class="table is-stacking"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
@@ -265,9 +265,9 @@
                 <p class="sub">סכומי נטו, בחודש שבו הכסף נכנס.</p>
                 <div id="incRows"></div>
                 <div class="alloc-bar" id="incBar" hidden></div>
-                <div class="alloc-foot"><button type="button" class="btn-ghost" id="incAdd"><i data-icon="plus"></i> מקור הכנסה</button><button type="button" class="btn-ghost" id="incCopy" title="ממלא את מה שריק לפי החודש הקודם שהוזן" hidden></button><button type="button" class="btn-ghost" id="incMore" hidden></button></div>
+                <div class="alloc-foot"><button type="button" class="btn-ghost is-strong" id="incAdd"><i data-icon="plus"></i> מקור הכנסה</button><button type="button" class="btn-ghost" id="incCopy" title="ממלא את מה שריק לפי החודש הקודם שהוזן" hidden></button><button type="button" class="btn-ghost" id="incMore" hidden></button></div>
                 <p class="note" id="incNote" role="alert"></p>
-                <div class="inc-plan" id="incPlan" hidden><span class="sub" id="incPlanSay"></span><button type="button" class="btn-ghost" id="incLink"></button></div>
+                <div class="inc-plan" id="incPlan" hidden><span class="sub" id="incPlanSay"></span><button type="button" class="btn-ghost is-strong" id="incLink"></button></div>
               </section>
               <section class="card" id="incHistory" aria-labelledby="incHistoryTitle"><h2 id="incHistoryTitle">חודש אחר חודש</h2><div class="table-wrap" data-fill><table class="table" id="incTable"></table></div></section>
             </div>
@@ -377,7 +377,7 @@
                 <button type="button" data-log-mode="actions" aria-pressed="false">קניות ומכירות</button>
                 <button type="button" data-log-mode="cash" aria-pressed="false">כסף</button>
               </div>
-              <span class="board-tools"><button type="button" class="btn-ghost" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost" data-open-files="trades"><i data-icon="folder-open"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
+              <span class="board-tools"><button type="button" class="btn-ghost is-strong" id="fillRates" hidden></button><button type="button" class="btn-ghost" id="logAnalysis"><i data-icon="arrow-up-down"></i> ניתוח העסקאות</button><button type="button" class="btn-ghost is-strong" data-open-files="trades"><i data-icon="folder-open"></i> קבצים</button><button type="button" class="btn-primary" data-tx-open="buy"><i data-icon="plus"></i> פעולה חדשה</button></span>
             </div>
             <div class="table-wrap reveal" id="logTrades" data-fill><table class="table"><thead><tr><th>סימול</th><th>סוג עסקה</th><th>פתיחה</th><th>סגירה</th><th>מצב</th><th>ימים</th><th>נטו</th><th>תשואה</th><th>עמלות</th></tr></thead><tbody id="tradesBody"></tbody></table></div>
             <div class="table-wrap reveal" id="logActions" data-fill hidden><table class="table"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th></th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
@@ -397,12 +397,12 @@
         <div class="port-panel" data-port-panel="holdings" hidden>
           <section class="kpis" id="portKpis" aria-label="סיכום התיק"></section>
           <section class="card" id="holdCard">
-            <div class="card-head"><h2>אחזקות</h2><button type="button" class="btn-ghost" data-papers><i data-icon="pencil"></i> הגדרות ניירות</button><button type="button" id="refreshPrices" class="btn-ghost"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
+            <div class="card-head"><h2>אחזקות</h2><button type="button" class="btn-ghost" data-papers><i data-icon="pencil"></i> הגדרות ניירות</button><button type="button" id="refreshPrices" class="btn-ghost is-strong"><i data-icon="refresh-ccw"></i> רענון מחירים</button></div>
             <p class="note live-line" id="priceStatus" role="status"></p>
             <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>היום</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
           </section>
           <section class="card" id="planCard">
-            <div class="card-head"><h2>תכנית מול ביצוע</h2><button type="button" class="btn-ghost" data-plan-go><i data-icon="chart-pie"></i> תכנון תיק</button></div>
+            <div class="card-head"><h2>תכנית מול ביצוע</h2><button type="button" class="btn-ghost is-strong" data-plan-go><i data-icon="chart-pie"></i> תכנון תיק</button></div>
             <div id="planCardBody"></div>
           </section>
           <section class="card" id="riskCard">

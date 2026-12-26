@@ -239,8 +239,8 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     const legend = P.list.map((z, k) => key('s' + k, z.label)).join('') + (pas ? key('passive', `פסיבי, ${pc(x.passive)} בשנה`) : '') + (mc ? key('band', 'טווח הסימולציה') + key('median', 'חציון הסימולציה') : '');
     const streaks = [3, 5, 8].map(k => G.streak(x, k));
     const dl = items => `<dl class="growth-dl">${items.map(([k, v, tone]) => `<div><dt>${k}</dt><dd${tone ? ` class="is-${tone}"` : ''}>${v}</dd></div>`).join('')}</dl>`;
-    const sim = x.win >= 100 ? `<p class="growth-note">כשכל עסקה מנצחת אין פיזור. צריך אחוז הצלחה מתחת ל־100% כדי לראות תרחישים אקראיים.</p><button type="button" class="btn-ghost" data-act="set-win">קביעת אחוז הצלחה</button>`
-      : !mc ? `<p class="growth-note">${cnt(x.runs)} מסלולים אקראיים עם אותו אחוז הצלחה ואותו יחס סיכוי לסיכון. מראה את הטווח שבו נמצאים 80% מהמסלולים.</p><button type="button" class="btn-ghost" data-act="mc-on">${icon('dices')} הרצת הסימולציה</button>`
+    const sim = x.win >= 100 ? `<p class="growth-note">כשכל עסקה מנצחת אין פיזור. צריך אחוז הצלחה מתחת ל־100% כדי לראות תרחישים אקראיים.</p><button type="button" class="btn-ghost is-strong" data-act="set-win">קביעת אחוז הצלחה</button>`
+      : !mc ? `<p class="growth-note">${cnt(x.runs)} מסלולים אקראיים עם אותו אחוז הצלחה ואותו יחס סיכוי לסיכון. מראה את הטווח שבו נמצאים 80% מהמסלולים.</p><button type="button" class="btn-ghost is-strong" data-act="mc-on">${icon('dices')} הרצת הסימולציה</button>`
         : `${dl([[`מגיעים ליעד תוך ${cnt(mc.H)} עסקאות`, ltr(pc(mc.reach))], ['חציון עסקאות ליעד', mc.medianTrades == null ? '–' : cnt(Math.round(mc.medianTrades))],
           ['יתרה בסוף, אחוזון 10', ltr(usd(mc.p10[mc.H]))], ['יתרה בסוף, חציון', ltr(usd(mc.p50[mc.H]))], ['יתרה בסוף, אחוזון 90', ltr(usd(mc.p90[mc.H]))],
           ['ירידה מהשיא, חציון', ltr('-' + pc(mc.medianDD)), 'loss'], ...(mc.ruin > 0 ? [['מסלולים שבהם התיק נמחק', ltr(pc(mc.ruin)), 'loss']] : [])])}
@@ -276,7 +276,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     $('.growth-table').scrollTop = at;
   }
   function drawSaved() {
-    $('#growthSaved').innerHTML = `<div class="card-head"><h2>תרחישים שמורים${st.favs.length ? '' : ' <small class="sub">עוד אין</small>'}</h2><button type="button" class="btn-ghost" data-act="fav-add">${icon('bookmark')} שמירת התרחיש</button></div>` + (st.favs.length
+    $('#growthSaved').innerHTML = `<div class="card-head"><h2>תרחישים שמורים${st.favs.length ? '' : ' <small class="sub">עוד אין</small>'}</h2><button type="button" class="btn-ghost is-strong" data-act="fav-add">${icon('bookmark')} שמירת התרחיש</button></div>` + (st.favs.length
       ? `<ul class="growth-favs">${st.favs.map((f, i) => `<li><button type="button" class="subtle" data-act="fav-load" data-i="${i}">${esc(f.name)}</button><button type="button" class="icon-btn" data-act="fav-del" data-i="${i}" aria-label="מחיקת ${esc(f.name)}" title="מחיקה">${icon('trash-2')}</button></li>`).join('')}</ul>`
       : '');
   }

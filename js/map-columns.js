@@ -13,7 +13,7 @@ export function mapForm(kind, maps) {
     return `<div class="import-sheet" data-map="${i}"><h3><bdi>${esc(file)}</bdi></h3><p class="sub">לא היה אפשר לזהות בוודאות את העמודות. צריך לבחור מה יש בכל אחת. הבחירה תישמר לקבצים הבאים מאותו סוג.</p>
       <div class="table-wrap"><table class="table map-table"><thead><tr>${cols.map(c => `<th>${pick(c)}</th>`).join('')}</tr>${t.titles.some(Boolean) ? `<tr>${cols.map(c => `<th>${esc(t.titles[c])}</th>`).join('')}</tr>` : ''}</thead>
       <tbody>${t.body.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${esc(r.v[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <div class="import-actions"><button type="button" class="btn-ghost" data-map-done="${i}"${need ? ' disabled' : ''}>קריאה לפי הבחירה</button> <span class="note" data-map-need>${need ? 'חסר: ' + esc(need) : ''}</span></div></div>`;
+      <div class="import-actions"><button type="button" class="btn-ghost is-strong" data-map-done="${i}"${need ? ' disabled' : ''}>קריאה לפי הבחירה</button> <span class="note" data-map-need>${need ? 'חסר: ' + esc(need) : ''}</span></div></div>`;
   }).join('');
 }
 const chosen = box => Object.fromEntries([...box.querySelectorAll('[data-map-col]')].filter(s => s.value).map(s => [s.value, Number(s.dataset.mapCol)]));

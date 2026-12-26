@@ -292,7 +292,9 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
 .quick-add { display: flex; flex-wrap: wrap; gap: 6px; }
-.btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: var(--r-ctl); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+/* Three levels of buttons, by how much they matter on their screen: .btn-primary is the key one, one to a screen or a window, full of
+   colour and larger; .btn-ghost.is-strong is an important one, framed in the accent; a plain .btn-ghost is for all the rest. */
+.btn-primary { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: var(--r-ctl); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .btn-primary:hover { background: var(--a600); }
 .btn-primary svg { width: 14px; height: 14px; }
 
@@ -584,6 +586,9 @@ details[open]::details-content { height: auto; opacity: 1; }
 .sparks i { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--accent); }
 .sparks i:nth-child(3n) { width: 5px; height: 5px; background: var(--a400); }
 .sparks i:nth-child(3n + 1) { background: var(--c2); }
+.btn-ghost.is-strong { border-color: var(--accent); box-shadow: inset 0 0 0 .75px var(--accent); background: var(--surface); color: var(--strong-ink, var(--a800)); font-weight: 700; }
+[data-theme="dark"] .btn-ghost.is-strong { --strong-ink: var(--accent); }
+.btn-ghost.is-strong:hover:not(:disabled) { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); color: var(--strong-ink, var(--a800)); }
 .btn-ghost:disabled { opacity: .5; cursor: default; }
 .icon-btn svg, .btn-ghost svg { transition: rotate .3s cubic-bezier(.34, 1.4, .64, 1); }
 #sidebarToggle[aria-expanded="true"] svg { rotate: 180deg; }

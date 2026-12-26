@@ -220,9 +220,9 @@ export function createTraining({ get, set, onTab }) {
   const word = r => { const v = T.isRight(r); return v === null ? (r.act === 'pass' && !T.verdictOf(r) ? 'בבדיקה' : 'לא נספר') : v ? 'החלטה נכונה' : 'טעות'; };
   function reviewBar(c) {
     const i = c.list.indexOf(c.round.id), n = c.list.length, by = new Map(s.rounds.map(r => [r.id, r]));
-    return `<nav class="card tr-progress tr-nav" aria-label="מעבר בין עסקאות"><button type="button" class="btn-ghost" data-do="back">${c.from === 'test' ? 'לסיכום הבחינה' : 'לרשימה'}</button><b>עסקה ${i + 1} מתוך ${n}</b>
+    return `<nav class="card tr-progress tr-nav" aria-label="מעבר בין עסקאות"><button type="button" class="btn-ghost is-strong" data-do="back">${icon('chevron-left', 'is-back')} ${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button><b>עסקה ${i + 1} מתוך ${n}</b>
       ${n > 1 && n <= 20 ? `<div class="tr-dots">${c.list.map((id, k) => { const r = by.get(id); return r ? `<button type="button" class="${mark(r)}" data-round="${esc(id)}" aria-label="עסקה ${k + 1}, ${esc(r.symbol)}, ${word(r)}" title="${esc(r.symbol)}, ${word(r)}"${k === i ? ' aria-current="true"' : ''}>${k + 1}</button>` : ''; }).join('')}</div>` : '<span class="tr-gap"></span>'}
-      <span class="tr-moves"><button type="button" class="btn-ghost" data-do="before"${i ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הקודמת</button><button type="button" class="btn-ghost" data-do="after"${i < n - 1 ? '' : ' disabled'}>הבאה ${icon('chevron-left')}</button></span></nav>`;
+      <span class="tr-moves"><button type="button" class="btn-ghost" data-do="before"${i ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הקודמת</button><button type="button" class="btn-ghost is-strong" data-do="after"${i < n - 1 ? '' : ' disabled'}>הבאה ${icon('chevron-left')}</button></span></nav>`;
   }
 
   // ── The chart ──
@@ -386,7 +386,7 @@ export function createTraining({ get, set, onTab }) {
       <div data-in="1"><p class="sub">לוותר</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${chips(WHY_OUT, c.tags, 'tag')}</div></div>
       <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>
       </div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost" data-do="pass">ויתור על העסקה</button></div>`;
+      <div class="form-actions"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost is-strong" data-do="pass">ויתור על העסקה</button></div>`;
   }
   function live(c) {
     const el = $('trainLive');
@@ -400,7 +400,7 @@ export function createTraining({ get, set, onTab }) {
     return `<h2>${c.act === 'enter' ? 'מה קורה עם הפוזיציה' : 'מה קורה בלי הפוזיציה'}</h2><div class="tr-live" id="trainLive" aria-live="off"></div>
       <div class="tr-play"><button type="button" class="btn-primary" id="trainPlay" data-do="play"></button><button type="button" class="btn-ghost" data-do="step">יום אחד</button><button type="button" class="btn-ghost" data-do="skip">${icon('skip-forward')} לסוף</button></div>
       <div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>
-      ${c.act === 'enter' && c.mode === 'practice' ? '<div class="form-actions"><button type="button" class="btn-ghost" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}`;
+      ${c.act === 'enter' && c.mode === 'practice' ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}`;
   }
   // The furthest the price went the plan's way, over all the days that followed.
   const reach = c => { const p = c.plan, l = days(c).slice(0, limit(c)).map((b, i) => [p.side > 0 ? b[2] - 100 : 100 - b[3], i]).sort((a, b) => b[0] - a[0])[0]; return `<p class="sub">${p.side > 0 ? 'העלייה' : 'הירידה'} הגדולה ביותר ב־${limit(c)} הימים: ${ltr(Math.max(0, l[0]).toFixed(1) + '%')}, ביום ${l[1] + 1}</p>`; };
@@ -420,13 +420,13 @@ export function createTraining({ get, set, onTab }) {
     const head = passed ? (v ? T.VERDICTS[v] : 'ויתרת על העסקה') : none ? 'לא נכנסת' : `<span class="${tone(o.r)}">${R(o.r)}</span>`;
     return `<div class="tr-scroll"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
       <p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>
-      <p>${passed ? (v ? PASS_TEXT[v] : '') : ENDS[o.kind] + (none || o.at === undefined ? '' : `, אחרי ${o.at + 1} ימי מסחר`) + '.'}</p>${canHold(c) ? `<button type="button" class="btn-ghost tr-on" data-do="hold">להמשיך להחזיק עוד ${Math.min(T.AFTER, days(c).length - limit(c))} ימי מסחר</button>` : ''}${parts(['מה קרה', 'מה היה בגרף'])}
+      <p>${passed ? (v ? PASS_TEXT[v] : '') : ENDS[o.kind] + (none || o.at === undefined ? '' : `, אחרי ${o.at + 1} ימי מסחר`) + '.'}</p>${canHold(c) ? `<button type="button" class="btn-ghost is-strong tr-on" data-do="hold">להמשיך להחזיק עוד ${Math.min(T.AFTER, days(c).length - limit(c))} ימי מסחר</button>` : ''}${parts(['מה קרה', 'מה היה בגרף'])}
       <div data-in="0">${passed && !none ? `<p class="sub">התוכנית שעל הגרף: ${ENDS[o.kind]}, ${R(o.r)}</p>${reach(c)}` : passed ? reach(c) : none ? '' : `<p class="sub">הכי טוב בדרך ${R(o.best)}, הכי גרוע ${R(o.worst)}</p>`}
       ${whyText(r)}
       ${passed && r.why ? `<h3>הסיווג לא מדויק? אפשר לשנות</h3><div class="inv-chips" role="group" aria-label="סיווג הוויתור">${Object.entries(T.VERDICTS).map(([k, t]) => `<button type="button" class="inv-chip" data-mine="${k}" aria-pressed="${k === v}">${t}</button>`).join('')}</div>` : ''}</div>
       <div data-in="1">${signsText(r)}${r.tags?.length || r.note ? `<h3>מה כתבת לפני</h3>${r.tags?.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}${r.note ? `<p class="tr-note">${esc(r.note)}</p>` : ''}` : ''}
       <label>מה למדתי<textarea id="trainLesson" rows="2" maxlength="1000">${esc(r.lesson || '')}</textarea></label></div></div>
-      <div class="form-actions">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי מחדש</button></div>`;
+      <div class="form-actions">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי מחדש</button></div>`;
   }
   function side() {
     const c = now(), box = $('trainSide');
@@ -463,15 +463,19 @@ export function createTraining({ get, set, onTab }) {
   }
   function walkCard(list) {
     const bad = wrongOf(list).length;
-    return `<section class="card tr-walk"><div><h2>מעבר על השאלות</h2><p class="sub">גרף אחרי גרף: מה החלטת, מה קרה ולמה.</p></div><div class="form-actions"><button type="button" class="btn-primary" data-do="walk">${list.length === 1 ? 'לשאלה' : `לכל ${list.length} השאלות`} ${icon('chevron-left')}</button>${bad && bad < list.length ? `<button type="button" class="btn-ghost" data-do="wrong">${bad === 1 ? 'רק הטעות' : `רק ${bad} הטעויות`}</button>` : ''}</div></section>`;
+    return `<section class="card tr-walk"><div><h2>מעבר על השאלות</h2><p class="sub">גרף אחרי גרף: מה החלטת, מה קרה ולמה.</p></div><div class="form-actions"><button type="button" class="btn-primary" data-do="walk">${list.length === 1 ? 'לשאלה' : `לכל ${list.length} השאלות`} ${icon('chevron-left')}</button>${bad && bad < list.length ? `<button type="button" class="btn-ghost is-strong" data-do="wrong">${bad === 1 ? 'רק הטעות' : `רק ${bad} הטעויות`}</button>` : ''}<button type="button" class="btn-ghost is-strong" data-do="${s.test ? 'tests' : 'fresh'}">${s.test ? 'המשך הבחינה הפתוחה' : `${icon('plus')} בחינה חדשה`}</button></div></section>`;
   }
+  // An open test is never replaced by a new one: it is gone back to.
+  const sizes = (main = true) => `<div class="form-actions tr-sizes">${[5, 10, 20].map(n => `<button type="button" class="${main && n === 10 ? 'btn-primary' : 'btn-ghost is-strong'}" data-size="${n}">${n} גרפים</button>`).join('')}</div>`;
+  const nextTest = () => (s.test ? `<section class="card tr-walk"><div><h2>יש בחינה פתוחה</h2><p class="sub">ענית על ${answered()} מתוך ${s.test.size} גרפים.</p></div><div class="form-actions"><button type="button" class="btn-ghost is-strong" data-do="tests">המשך הבחינה</button></div></section>`
+    : `<section class="card tr-walk" id="trainNew"><div><h2>בחינה חדשה</h2><p class="sub">כמה גרפים הפעם?</p></div>${sizes(false)}</section>`);
   function testPage() {
     if (cur.review?.from === 'test') return board(cur.review);
     if (s.test && !testShown) return board(cur.test, `<section class="card tr-progress"><b>גרף ${Math.min(s.test.size, answered() + 1)} מתוך ${s.test.size}</b><span class="q-bar"><i style="--w:${100 * answered() / s.test.size}%"></i></span><button type="button" class="btn-ghost" data-do="stop">סיום הבחינה עכשיו</button></section>`);
     const list = T.testsOf(s), one = list.find(t => t.id === testShown);
-    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">${s.test ? 'להמשך הבחינה הפתוחה' : 'לכל הבחינות'}</button></div>`;
+    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
     return `<section class="card empty-card"><h2>בחינה חדשה</h2><p class="sub">מקבלים גרפים אחד אחרי השני ומחליטים בכל אחד, עם סיבה. בלי ריפליי ובלי תשובות באמצע. בסוף מופיעים הציון, שמות המניות ומה קרה בכל גרף. אפשר לצאת ולהמשיך אחר כך.</p>
-      <div class="form-actions tr-sizes">${[5, 10, 20].map(n => `<button type="button" class="${n === 10 ? 'btn-primary' : 'btn-ghost'}" data-size="${n}">${n} גרפים</button>`).join('')}</div></section>${testList(list)}`;
+      ${sizes()}</section>${testList(list)}`;
   }
 
   // ── Statistics and the journal ──
@@ -557,7 +561,7 @@ export function createTraining({ get, set, onTab }) {
   const act = {
     enter: () => decide('enter'), pass: () => decide('pass'), next: async () => { await load('practice'); toBoard(); },
     play: () => run(!timer), step: () => { run(false); step(now()); }, leave: leaveNow,
-    hold: holdOn, walk: () => walk(false), wrong: () => walk(true),
+    hold: holdOn, walk: () => walk(false), wrong: () => walk(true), fresh: () => { $('trainNew').scrollIntoView({ block: 'center' }); $('trainNew').querySelector('button').focus({ preventScroll: true }); },
     skip: () => { const c = now(); c.shown = c.until; end(c); },
     rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },
@@ -588,7 +592,7 @@ export function createTraining({ get, set, onTab }) {
     else if (d.days) { s.prefs.days = Number(d.days); for (const x of root.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.speed) { s.prefs.speed = Number(d.speed); for (const x of root.querySelectorAll('[data-speed]')) x.setAttribute('aria-pressed', String(x === b)); save(); if (timer) run(true); }
     else if (d.mine) { c.round.mine = d.mine; save(); side(); root.querySelector(`[data-mine="${d.mine}"]`)?.focus({ preventScroll: true }); }
-    else if (d.size) { testShown = null; s.test = { id: 't' + Date.now().toString(36), size: Number(d.size), at: new Date().toISOString(), open: null }; save(); load('test'); }
+    else if (d.size) { testShown = null; s.test = { id: 't' + Date.now().toString(36), size: Number(d.size), at: new Date().toISOString(), open: null }; save(); load('test'); scrollTo({ top: 0 }); }
     else if (d.stats) { statsOf = d.stats; render(); } else if (d.log) { logOf = d.log; logMax = 60; render(); }
     else if (d.tab) onTab(d.tab);
     else if (d.round) review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : logList()).map(r => r.id));

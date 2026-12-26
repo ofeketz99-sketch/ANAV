@@ -39,7 +39,7 @@ export function createAnalysis(ctx) {
   const loading = () => (history.status.running ? `<span class="ch-loading">נטענים מחירים ${history.status.done}/${history.status.total}</span>` : '');
   function status(text, missing, act) {
     const s = history.status, name = missing ? 'טעינת המחירים החסרים' : 'המחירים עדכניים';
-    return `<div class="hist-line" role="status"><span>${text}</span>${loading()}${s.message ? `<span class="is-loss">${esc(s.message)}</span>` : ''}<button type="button" class="btn-ghost" data-${act}${s.running || !missing ? ' disabled' : ''}>${name}</button></div>`;
+    return `<div class="hist-line" role="status"><span>${text}</span>${loading()}${s.message ? `<span class="is-loss">${esc(s.message)}</span>` : ''}<button type="button" class="btn-ghost${missing ? ' is-strong' : ''}" data-${act}${s.running || !missing ? ' disabled' : ''}>${name}</button></div>`;
   }
   const analyses = list => {
     const byId = Object.fromEntries(ctx.portfolio().transactions.map(t => [t.id, t]));

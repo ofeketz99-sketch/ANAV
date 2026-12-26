@@ -98,12 +98,12 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
   const start = again => `<section class="card empty-card plan-start"><h2>${again ? 'תכנית חדשה' : 'איך להתחיל?'}</h2><p class="sub">מחלקים את התיק לסקטורים, קובעים לכל אחד יעד, ורואים מול מה שיש בפועל. הכול ניתן לשינוי אחר כך.</p>
     <div class="plan-ways"><button type="button" data-start="now">${icon('briefcase')}<b>מהאחזקות שלי היום</b><small>הסקטורים שכתובים בהגדרות הניירות, עם המשקל שלהם היום כיעד</small></button>
     <button type="button" data-start="template">${icon('layers')}<b>מתבנית סקטורים</b><small>תשעה סקטורים עם שם ואייקון, בלי יעדים</small></button>
-    <button type="button" data-start="empty">${icon('plus')}<b>מאפס</b><small>רק מזומן, ומוסיפים לבד</small></button></div>${again ? '<div class="form-actions"><button type="button" class="btn-ghost" data-start="back">חזרה לתכנית</button></div>' : ''}</section>`;
+    <button type="button" data-start="empty">${icon('plus')}<b>מאפס</b><small>רק מזומן, ומוסיפים לבד</small></button></div>${again ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" data-start="back">חזרה לתכנית</button></div>' : ''}</section>`;
   // The parts that are drawn again one by one; the field that adds a paper is never drawn again, because it has a list of its own.
   function build(box) {
     built = true;
     box.innerHTML = `<section class="card plan-sum" id="planSum" aria-label="סך היעדים"></section>
-      <div class="plan-grid"><section class="card plan-list" aria-label="סקטורים"><div class="plan-rows" id="planRows" data-fill></div><div class="plan-foot"><button type="button" class="btn-ghost" data-do="add">${icon('plus')} סקטור</button><span class="note live-line" id="planSay" role="status"></span></div></section>
+      <div class="plan-grid"><section class="card plan-list" aria-label="סקטורים"><div class="plan-rows" id="planRows" data-fill></div><div class="plan-foot"><button type="button" class="btn-ghost is-strong" data-do="add">${icon('plus')} סקטור</button><span class="note live-line" id="planSay" role="status"></span></div></section>
       <section class="card plan-side" aria-label="המניות בסקטור"><div class="plan-head" id="planHead"></div><div class="plan-papers" id="planPapers"></div>
         <div class="plan-foot" id="planAddBox"><label class="plan-add">${icon('plus')}<input id="planAdd" type="text" maxlength="40" placeholder="הוספת מניה: סימול או שם" aria-label="הוספת מניה לסקטור" /></label></div><div id="planNoteBox" class="plan-note"></div></section></div>
       <button type="button" class="acct plan-rules" id="planRules" aria-expanded="false"><i>${icon('sliders-horizontal')}</i><span id="planRulesSum"></span><i class="chev">${icon('chevron-down')}</i></button><div class="acct-pop plan-pop" id="planRulesPop" popover="manual" aria-label="כללים ותקרות"></div>`;
@@ -124,7 +124,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     return `<div class="plan-sums"><strong>${words}</strong><span class="${left ? 'is-warn' : ''}">${left ? icon('circle-alert') : icon('check')}<span>${rest}</span></span></div>
       <div class="plan-bar" aria-hidden="true">${r.sectors.map(x => `<i style="--sec: var(--c${x.color}); width:${sum === null ? 0 : (x.targetPct || 0) / most * 100}%" title="${esc(x.name)}"></i>`).join('')}<b style="inset-inline-start:${100 / most * 100}%"${over ? '' : ' hidden'}></b></div>
       <span class="plan-state">${missing ? `<span class="is-warn">${missing}</span>` : plan.id === s.activeId ? `<span>שווי התיק ${ils(r.total)}</span>` : '<span>טיוטה. מסכים אחרים משתמשים בתכנית הפעילה</span>'}</span>
-      <button type="button" class="btn-ghost" data-do="share" title="מחלק את מה שנשאר בין הסקטורים שאינם נעולים, לפי היחס ביניהם"${can ? '' : ' disabled'}>חלק את היתרה</button>`;
+      <button type="button" class="btn-ghost is-strong" data-do="share" title="מחלק את מה שנשאר בין הסקטורים שאינם נעולים, לפי היחס ביניהם"${can ? '' : ' disabled'}>חלק את היתרה</button>`;
   }
   const field = (v, attrs, hint = '') => `<input type="number" min="0" step="any" inputmode="decimal" value="${v ?? ''}" placeholder="${hint}" ${attrs} />`;
   function rows(plan, r) {

@@ -58,9 +58,10 @@ export const ChartData=(()=>{
     const TWR={label:'תשואה מצטברת מההתחלה',type:'num',unit:'pct',level:true};
     ds.daily={label:'שווי יומי מחושב',key:'daily',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי התיק (₪)',type:'num',unit:'ILS',level:true},
+        profit:{label:'רווח / הפסד מצטבר (₪)',type:'num',unit:'ILS',level:true},
         daily:{label:'שינוי יומי',type:'num',unit:'pct'},twr:TWR,flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'},
         net:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},cash:{label:'מזומן (₪)',type:'num',unit:'ILS',level:true},invested:{label:'מושקע בניירות (₪)',type:'num',unit:'ILS',level:true}},
-      rows:chained(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,twr:r.twr,flow:r.flow||null,net:r.net??null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
+      rows:chained(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,twr:r.twr,flow:r.flow||null,net:r.net??null,profit:Number.isFinite(r.net)?r.value-r.net:null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
     ds.broker={label:'שווי לפי הברוקר',key:'broker',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי החשבון (₪)',type:'num',unit:'ILS',level:true},
         netDeposits:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},profit:{label:'רווח / הפסד (₪)',type:'num',unit:'ILS',level:true},

@@ -21,7 +21,7 @@ export function openExport(parts, onExport) {
   const w = openSheet({ title: 'ייצוא ל־Excel', html: `<div class="export-list">${box('data-all', true, '<b>הכול</b>')}${parts.map(p => box(`data-part="${p.id}"`, !p.empty, p.title, p.text, p.empty)).join('')}</div>` });
   const foot = document.createElement('footer');
   foot.className = 'sheet-foot';
-  foot.innerHTML = `<button type="button" class="btn-primary">${icon('download')} הורדה</button>`;
+  foot.innerHTML = `<button type="button" class="btn-primary">${icon('upload')} ייצוא</button>`;
   w.el.append(foot);
   const all = w.body.querySelector('[data-all]'), each = [...w.body.querySelectorAll('[data-part]:not(:disabled)')], go = foot.querySelector('button');
   const sync = () => { const n = each.filter(x => x.checked).length; all.checked = n > 0 && n === have.length; all.indeterminate = n > 0 && n < have.length; go.disabled = !n; };

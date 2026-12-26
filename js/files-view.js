@@ -95,7 +95,7 @@ export function createFiles({ getStore, apply, pick, take, exportAll, exportFile
     const bar = win.el.querySelector('.files-bar'), many = tab === 'charges' && L.charges.length + L.before.length > FEW;
     if (!many) query = '';
     bar.innerHTML = `<div class="seg" role="group" aria-label="סוג הקבצים">${TABS.map(([k, t]) => `<button type="button" data-files-tab="${k}" aria-pressed="${k === tab}">${t}${k === 'backup' ? '' : ' ' + count(n[k])}</button>`).join('')}</div>
-      <div class="files-do"><button type="button" class="btn-ghost is-strong" data-files-export>${icon('download')} ייצוא</button><button type="button" class="btn-primary" data-files-import>${icon('upload')} ייבוא</button></div>
+      <div class="files-do"><button type="button" class="btn-ghost is-strong" data-files-export>${icon('upload')} ייצוא</button><button type="button" class="btn-primary" data-files-import>${icon('download')} ייבוא</button></div>
       ${many ? `<div class="files-tools"><select data-by aria-label="חלוקה לקבוצות">${BY.map(([k, t]) => `<option value="${k}"${k === by ? ' selected' : ''}>${t}</option>`).join('')}</select><input type="text" data-find placeholder="חיפוש חודש, כרטיס או קובץ" aria-label="חיפוש בקבצים" value="${esc(query)}" /></div>` : ''}`;
     drawList(L);
     drawFoot(n);
@@ -104,7 +104,7 @@ export function createFiles({ getStore, apply, pick, take, exportAll, exportFile
   function drawFoot(n = fileCounts(getStore())) {
     const sum = { charges: `${many(n.charges, 'דף חיוב אחד', 'דפי חיוב')} · ${charges(n.chargeRows)}`, trades: `${many(n.trades, 'קובץ אחד', 'קבצים')} · ${actions(n.actions)}` }[tab] || '';
     foot.innerHTML = picked.size
-      ? `<p class="foot-say">נבחרו ${picked.size.toLocaleString('he-IL')}</p><button type="button" class="btn-ghost" data-unpick>ניקוי הבחירה</button><button type="button" class="btn-ghost is-strong" data-export-picked>${icon('download')} ייצוא</button><button type="button" class="btn-primary is-danger" data-remove-picked>${icon('trash-2')} מחיקה</button>`
+      ? `<p class="foot-say">נבחרו ${picked.size.toLocaleString('he-IL')}</p><button type="button" class="btn-ghost" data-unpick>ניקוי הבחירה</button><button type="button" class="btn-ghost is-strong" data-export-picked>${icon('upload')} ייצוא</button><button type="button" class="btn-primary is-danger" data-remove-picked>${icon('trash-2')} מחיקה</button>`
       : `<p class="foot-say" role="status">${esc(said || (n[tab] ? sum : ''))}</p>${back ? `<button type="button" class="btn-ghost is-strong" data-back>${icon('undo-2')} ביטול המחיקה</button>` : ''}`;
   }
 

@@ -231,7 +231,19 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
   .main { width: 100%; max-width: none; }
   body { background: #fff; color: #000; }
   .card, .kpi { box-shadow: none !important; break-inside: avoid; }
-  .table-wrap { overflow: visible; }
+  :is(.table-wrap, [data-fill], .growth-table) { max-height: none !important; overflow: visible !important; }
+  .main :is(.icon-btn, .area-tabs, #trainTabs, .scenario-save, .bud-tools, .log-entry, #budHave), .main :is(.btn-ghost, .btn-primary):not(th *), .more-menu { display: none !important; }
+  /* The export of a page puts its name at the head of the paper (page-export.js), in place of the head of the screen. */
+  .main:has(> .print-head) .page-head { display: none !important; } .print-head h1 { margin: 0 0 2px; font-size: 24px; } .print-head p { margin: 0 0 16px; }
+  /* A long table goes on to the next page, under its titles, and what is chosen in a row is a word and not a control. */
+  .card:has(tbody > tr:nth-child(9)) { break-inside: auto; } tr { break-inside: avoid; } .main .table th { position: static !important; }
+  /* The table by the years is too long to stand beside the chart. */
+  .shell #calcView:not(.is-trade) > #schedule { grid-area: 8 / 1 / auto / -1 !important; display: block; }
+  .shell #calcView:not(.is-trade) .card > .chart { flex: none !important; contain: none !important; height: auto !important; min-height: 0; } .shell #calcView:not(.is-trade) .chart svg.balance { position: static; width: 100%; height: auto !important; max-height: none; }
+  .main th button { display: contents; } .main td button svg { display: none; } .main:has(> .print-head) #budMonthPanel > .import-actions { display: none; }
+  .main :is(h2, h3) { break-after: avoid; } .main .table-wrap { contain: none !important; } .main .table { height: auto !important; } .main .table td { padding-block: 5px; }
+  .main .table td :is(select, input:not([type="checkbox"])) { appearance: none; min-height: 0; padding: 0; border: 0; background: none; font-weight: inherit; } .main .table input[type="checkbox"] { display: none; }
+  .growth-side { position: static !important; max-height: none !important; overflow: visible !important; } #calcView { min-height: 0 !important; }
   /* The notebook is a panel on screen; on paper it follows the calculator, if anything is written in it. */
   body:has(#calcView:not([hidden])) #notesPanel:not(:has(textarea:placeholder-shown)) { display: block !important; position: static !important; width: auto; max-width: none; opacity: 1; scale: 1; translate: 0; }
   #notesPanel .icon-btn { display: none; }

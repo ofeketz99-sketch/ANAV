@@ -267,7 +267,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const C = B.catalog(s);
     $('budBody').innerHTML = rows.map(r => `
       <tr class="${r.ok ? '' : 'is-review'}">
-        <td>${esc(dayMonth(r.date))}</td>
+        <td data-cell="${esc(r.date)}">${esc(dayMonth(r.date))}</td>
         <td>${esc(r.name)}</td>
         <td>${esc(r.card)}</td>
         <td class="num">${ils(r.cents)}</td>
@@ -352,7 +352,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budAllBody').innerHTML = page.map(r => `
       <tr data-id="${esc(r.id)}" class="${r.share === 0 ? 'is-off' : ''}">
         <td><input type="checkbox" data-sel="${esc(r.id)}" aria-label="בחירת ${esc(r.name)}" ${ui.sel.has(r.id) ? 'checked' : ''} /></td>
-        <td>${esc(dayMonth(r.date))}<br><small>${esc(B.monthName(r._month))}</small></td>
+        <td data-cell="${esc(r.date)}|${esc(B.monthName(r._month))}">${esc(dayMonth(r.date))}<br><small>${esc(B.monthName(r._month))}</small></td>
         <td>${esc(r.name)}</td>
         <td class="num">${r.share === 0 ? ils2(r.cents) : ils2(mineOf(r))}</td>
         <td><select aria-label="שוטף או חד״פ" data-id="${esc(r.id)}" data-field="type">${typeOpts(r.type)}</select></td>

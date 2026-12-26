@@ -45,6 +45,8 @@ import { createFiles } from './files-view.js';
 import { addImports, restoredImports, dataOfFiles } from './imports.js';
 import { createImporter } from './import-files.js';
 import { joinSheets, openExport } from './export-files.js';
+import { pageSheets, printPage, openAll, tableRows } from './page-export.js';
+import { openMenu } from './more-menu.js';
 import { createPalette } from './palette.js';
 import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
@@ -365,7 +367,24 @@ const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz',
 const planOpen = () => areaNow() === 'portfolio' && portfolioView.view() === 'plan';   // it has steps of its own (plan-view.js)
 function updateUndo() { const a = areaNow(); undoBtn.disabled = !(a === 'calc' ? undoStack.length : a === 'budgets' ? budgetView.canUndo() : planOpen() && portfolioView.plan.canUndo()); }
 undoBtn.addEventListener('click', () => (areaNow() === 'budgets' ? budgetView.undo() : planOpen() ? portfolioView.plan.undo() : areaNow() === 'calc' && undo()));
-$('printBtn').addEventListener('click', () => window.print());
+// ── Export of the screen that is open (page-export.js) ──
+const screenView = () => $(areaNow() + 'View');
+function screenName() {
+  const tab = screenView().querySelector('.area-tabs [aria-selected="true"], #trainTabs [aria-selected="true"]') || $('topTools').querySelector('[aria-selected="true"]'), title = $('topTitle').querySelector('h1').textContent.trim(), sub = tab?.textContent.trim();
+  // What was chosen for the whole screen, as a month or a card, is part of its name.
+  const picked = [...$('topTools').querySelectorAll('select'), ...(areaNow() === 'budgets' && $('budMonth').checkVisibility() ? [$('budMonth')] : [])].filter(s => s.checkVisibility() && (s.selectedIndex > 0 || s.id === 'budMonth')).map(s => s.selectedOptions[0]?.textContent.trim());
+  return [title, sub !== title && sub, ...picked].filter(Boolean).join(', ');
+}
+const fileName = () => `ANAV-${screenName().replace(/[\\/:*?"<>|]/g, '')}-${new Date().toLocaleDateString('sv')}`;
+function exportPage(kind) {
+  const view = screenView();
+  openAll(view);
+  if (kind === 'pdf') { printPage(fileName(), screenName()); return; }
+  try { download(xlsxOf(joinSheets([{ title: screenName(), sheets: [...pageSheets(view, screenName()), ...(areaNow() === 'growth' ? growthView.tables().map(t => ({ name: t.name, table: true, rows: tableRows(t.head, t.rows) })) : [])] }])), fileName() + '.xlsx'); }
+  catch (err) { tell('לא ניתן לייצא את הדף ל־Excel: ' + err.message); }
+}
+$('pageExport').addEventListener('click', () => openMenu($('pageExport'), `<small>ייצוא הדף הזה</small><button type="button" data-pick="pdf">${icon('printer')} PDF, דרך חלון ההדפסה</button><button type="button" data-pick="excel">${icon('file-spreadsheet')} Excel</button>`, exportPage));
+$('printBtn').addEventListener('click', () => exportPage('pdf'));
 // ── Export to Excel (export-files.js): everything, one part of the site, or only what came from the chosen files ──
 function download(blob, name) {
   const link = document.createElement('a');
@@ -1454,7 +1473,7 @@ const palette = createPalette({
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'trending-up', run: () => showSymbol(s) })),
-    ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'upload', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'download', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדפסה', 'printer', () => $('printBtn').click()],
+    ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
       ['פנקס', 'notebook-pen', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
       ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),

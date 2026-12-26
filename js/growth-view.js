@@ -264,14 +264,18 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     if (pops.table.isOpen()) drawTable();
     for (const k in pops) pops[k].place();
   }
+  const COLS = ['עסקה', 'יתרת פתיחה', 'פוזיציה', 'רווח צפוי', 'עמלות', 'מס', 'הפקדה', 'יתרת סגירה', 'מצטבר'];
+  const cellsOf = r => [usd(r.open), usd(r.pos), usd(r.gross), usd(r.cost), usd(r.tax), r.dep ? usd(r.dep) : '–', usd(r.close), pc(r.cum)];
+  /** Every deal of every path, for the export of the page: the chart as numbers. */
+  const tables = () => (lastPlan?.list || []).map(z => ({ name: z.label, head: COLS, rows: z.path.rows.map(r => [cnt(r.i), ...cellsOf(r)]) }));
   // Up to thousands of rows, so it is drawn only while its window is open.
   function drawTable() {
     const P = lastPlan, ts = P.list[tableSeries], rows = ts.path.rows, at = $('.growth-table')?.scrollTop || 0;
     put($('#gr-pop-table'), `<div class="growth-tools">
         ${P.list.length > 1 ? `<select data-act="table-series" aria-label="מסלול בטבלה">${P.list.map((z, i) => `<option value="${i}"${i === tableSeries ? ' selected' : ''}>${esc(z.label)}</option>`).join('')}</select>` : ''}
         <button type="button" class="icon-btn sq" data-act="csv" title="הורדה כקובץ CSV" aria-label="הורדה כקובץ CSV">${icon('download')}</button></div>
-      <div class="table-wrap growth-table"><table class="table"><thead><tr>${['עסקה', 'יתרת פתיחה', 'פוזיציה', 'רווח צפוי', 'עמלות', 'מס', 'הפקדה', 'יתרת סגירה', 'מצטבר'].map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${
-      rows.slice(0, showRows).map(r => `<tr${ts.path.reached === r.i ? ' class="is-hit"' : ''}><td>${cnt(r.i)}</td>${[usd(r.open), usd(r.pos), usd(r.gross), usd(r.cost), usd(r.tax), r.dep ? usd(r.dep) : '–', usd(r.close), pc(r.cum)].map(v => `<td class="num">${ltr(v)}</td>`).join('')}</tr>`).join('')
+      <div class="table-wrap growth-table"><table class="table"><thead><tr>${COLS.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${
+      rows.slice(0, showRows).map(r => `<tr${ts.path.reached === r.i ? ' class="is-hit"' : ''}><td>${cnt(r.i)}</td>${cellsOf(r).map(v => `<td class="num">${ltr(v)}</td>`).join('')}</tr>`).join('')
     }</tbody></table></div>${rows.length > showRows ? `<button type="button" class="btn-ghost" data-act="more">הצגת כל ${cnt(rows.length)} העסקאות</button>` : ''}`);
     $('.growth-table').scrollTop = at;
   }
@@ -395,5 +399,5 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
     load(); st.p = got; save();
     return true;
   }
-  return { render, fromLink };
+  return { render, fromLink, tables };
 }

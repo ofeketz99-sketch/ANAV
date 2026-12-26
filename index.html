@@ -60,6 +60,7 @@
       <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
       <button type="button" class="icon-btn" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש" title="חיפוש (Ctrl+K)"><i data-icon="search"></i></button>
       <button type="button" class="icon-btn" id="undoBtn" aria-label="ביטול פעולה אחרונה" title="ביטול פעולה אחרונה" disabled><i data-icon="undo-2"></i></button>
+      <button type="button" class="icon-btn" id="pageExport" aria-haspopup="menu" aria-expanded="false" aria-label="ייצוא הדף הזה" title="ייצוא הדף הזה ל־PDF או לאקסל"><i data-icon="file-up"></i></button>
       <button type="button" class="icon-btn" id="backupState"><i data-icon="folder-open"></i></button>
       <button type="button" class="icon-btn" id="notesToggle" aria-controls="notesPanel" aria-expanded="false" aria-label="פנקס" title="פנקס"><i data-icon="notebook-pen"></i></button>
       <button type="button" class="icon-btn" id="calcToggle" aria-controls="calcPanel" aria-expanded="false" aria-label="מחשבון כיס" title="מחשבון כיס"><i data-icon="calculator"></i></button>
@@ -218,7 +219,7 @@
             <button type="button" class="btn-ghost" id="budMore" aria-haspopup="true" aria-expanded="false">פעולות <i data-icon="chevron-down"></i></button>
           </div>
           <div class="more-menu" id="budMenu" popover aria-label="פעולות בתקציב">
-            <button type="button" id="budPick" data-import-files="charges"><i data-icon="upload"></i> ייבוא</button>
+            <button type="button" id="budPick" data-import-files="charges"><i data-icon="download"></i> ייבוא</button>
             <button type="button" data-open-files="charges"><i data-icon="folder-open"></i> קבצים וגיבוי</button>
             <button type="button" id="budArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
           </div>
@@ -285,7 +286,7 @@
             <div class="bulk-row"><div class="note" id="budAllTotal"></div><div class="import-actions" id="budAllBulk" hidden></div></div>
             <div class="card table-wrap" data-fill>
               <table class="table">
-                <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th></th></tr></thead>
+                <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date" data-cols="תאריך|חודש">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th></th></tr></thead>
                 <tbody id="budAllBody"></tbody>
               </table>
             </div>
@@ -450,7 +451,7 @@
             <li><a class="tree-item" href="#loan" data-calc="loan"><i class="ico" data-icon="landmark"></i>הלוואה</a></li>
             <li><a class="tree-item" href="#budget" data-calc="budget"><i class="ico" data-icon="wallet"></i>תכנון תקציב</a></li>
             <li><a class="tree-item" href="#position" data-calc="position"><i class="ico" data-icon="arrow-up-down"></i>כניסה לפוזיציה</a></li>
-            <li><a class="tree-item" href="#growth" data-calc="growth"><i class="ico" data-icon="trending-up"></i>צמיחת תיק</a></li>
+            <li><a class="tree-item" href="#growth" data-calc="growth"><i class="ico" data-icon="sprout"></i>צמיחת תיק</a></li>
           </ul>
         </details>
         <details class="tree-group" open>
@@ -549,7 +550,7 @@
           <button type="button" class="tree-item tree-btn" id="installApp" hidden><i class="ico" data-icon="monitor-down"></i>התקנה כאפליקציה</button>
           <ul>
             <li><button type="button" class="tree-item tree-btn" data-open-files=""><i class="ico" data-icon="folder-open"></i>קבצים וגיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסה</button></li>
+            <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסת הדף הזה, או PDF</button></li>
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
           <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />

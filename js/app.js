@@ -1266,12 +1266,12 @@ const phone = createPhone({
   go: hash => go(hash),
   calcs: () => [...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => ({ hash: a.getAttribute('href'), title: a.textContent.trim(), icon: a.querySelector('[data-icon]').dataset.icon })),
   more: () => [
-    { title: 'פנקס', icon: 'notebook-pen', run: () => $('notesToggle').click() }, { title: 'מחשבון כיס', icon: 'calculator', run: () => $('calcToggle').click() },
+    { title: 'פנקס', icon: 'sticky-note', run: () => $('notesToggle').click() }, { title: 'מחשבון כיס', icon: 'calculator', run: () => $('calcToggle').click() },
     { title: 'קבצים וגיבוי', icon: 'folder-open', run: () => $('backupState').click(), due: $('backupState').classList.contains('is-due') },
     { title: 'אימון מסחר', icon: 'candles', hash: '#training' }, { title: 'לוח המסחר', icon: 'calendar-days', hash: '#calendar' },
-    ...(lite.isFull() ? [{ title: 'שאלון אפיון פיננסי', icon: 'check', hash: '#quiz' }] : []),
+    ...(lite.isFull() ? [{ title: 'שאלון אפיון פיננסי', icon: 'list-checks', hash: '#quiz' }] : []),
     { title: 'הגדרות', icon: 'settings', run: () => openSettings('data') },
-    { title: lite.isFull() ? 'תצוגה קצרה לטלפון' : 'כל הכלים', icon: 'sliders-horizontal', run: lite.flip },
+    { title: lite.isFull() ? 'תצוגה קצרה לטלפון' : 'כל הכלים', icon: 'layout-grid', run: lite.flip },
   ],
   add: () => document.querySelector('#logCard [data-tx-open="buy"]').click(),
 });
@@ -1468,13 +1468,13 @@ const WAS = { '#portfolio/log': 'לוג השקעות תנועות כספיות �
 const palette = createPalette({
   items: () => [
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
-    { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'שאלון אפיון פיננסי', also: 'הציון הפיננסי המנטלי תוכן', group: 'תוכן', icon: 'check', first: true, run: () => go('#quiz') },
+    { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'שאלון אפיון פיננסי', also: 'הציון הפיננסי המנטלי תוכן', group: 'תוכן', icon: 'list-checks', first: true, run: () => go('#quiz') },
     { title: 'לוח המסחר', also: 'לוח שנה וול סטריט ימי מסחר חגים אינפלציה ריבית מדד פד CPI PCE FOMC Clarity', group: 'תוכן', icon: 'calendar-days', first: true, run: () => go('#calendar') },
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
-    ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'trending-up', run: () => showSymbol(s) })),
+    ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
     ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
-      ['פנקס', 'notebook-pen', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
+      ['פנקס', 'sticky-note', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
       ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],

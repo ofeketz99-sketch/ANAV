@@ -1482,7 +1482,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
 .tr-panel > * { margin: 0; } .tr-panel h3 { margin-top: 6px; font-size: 13.5px; } .tr-panel p { font-size: 13.5px; line-height: 1.5; }
 /* Long or short: the first choice of a round, filled in the colour of its side. */
-.tr-panel .tr-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; border: 0; background: none; } .tr-side .slide-mark { display: none; } .tr-side svg { width: 18px; height: 18px; } .tr-side svg.is-down { transform: scaleY(-1); }
+.tr-panel .tr-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; border: 0; background: none; } .tr-side .slide-mark { display: none; } .tr-side svg { width: 18px; height: 18px; }
 .tr-panel .tr-side.seg button { --c: var(--gain); display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1.5px solid color-mix(in srgb, var(--c) 45%, var(--line)); border-radius: var(--r-ctl); background: var(--surface); color: var(--c); font-size: 15px; font-weight: 800; } .tr-panel .tr-side.seg button[data-side="-1"] { --c: var(--loss); }
 :root .tr-panel .tr-side.seg button[aria-pressed="true"] { border-color: var(--c); background: var(--c); color: var(--on-accent); box-shadow: 0 4px 12px -5px var(--c); }
 .tr-hold { display: flex; align-items: center; } .tr-hold span { padding-inline: 8px 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; } .tr-hold button { flex: 1; padding-inline: 4px; }

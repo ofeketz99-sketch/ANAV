@@ -95,3 +95,10 @@ test('money taken out does not move the line of the profit', () => {
   const D = C.build({ pf, calc: E.compute(pf, { quotes: {}, fx: {} }, {}), daily: { rows: [row('2026-01-05', 90000, 100000), row('2026-01-06', 40000, 50000), row('2026-01-07', 40000, null)], missing: {} }, E });
   assert.deepEqual(D.daily.rows.map(r => r.profit), [-10000, -10000, null]);
 });
+test('each screen in the menu and each tool in the top bar has an icon of its own', async () => {
+  const { readFile } = await import('node:fs/promises'), { icon } = await import('../js/icons.js'), page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const menu = [...page.matchAll(/class="tree-item" href=[^>]*><i class="ico" data-icon="([^"]+)"/g)].map(m => m[1]), bar = [...page.matchAll(/class="icon-btn" id="(?:searchOpen|undoBtn|pageExport|backupState|notesToggle|calcToggle|sidebarToggle)"[^>]*><i data-icon="([^"]+)"/g)].map(m => m[1]), all = [...menu, ...bar];
+  assert.equal(menu.length, 21); assert.equal(bar.length, 7);
+  assert.deepEqual(all.filter((n, i) => all.indexOf(n) !== i), []);
+  for (const n of all) assert.match(icon(n), /<(path|rect|circle)/, n);
+});

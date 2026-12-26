@@ -159,7 +159,8 @@ export const BudgetEngine=(()=>{
     function mapLabels(state,f){
       const obj=o=>{const out={};for(const [k,v] of Object.entries(o||{})){const n=f(v,false);if(n)out[k]=n;}return out;},months={};
       for(const [k,m] of Object.entries(state.months))months[k]={...m,rows:m.rows.map(r=>r.cat?f(r,true)||{...r,cat:'',sub:'',need:'',how:'none',ok:false}:r)};
-      return {...state,months,shops:obj(state.shops),words:obj(state.words),history:state.history?{...state.history,exact:obj(state.history.exact),shops:obj(state.history.shops)}:null};
+      const quick=(state.quick||[]).map(e=>e.cat?f(e,true)||{...e,cat:'',sub:''}:e);
+      return {...state,months,quick,shops:obj(state.shops),words:obj(state.words),history:state.history?{...state.history,exact:obj(state.history.exact),shops:obj(state.history.shops)}:null};
     }
     const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     const LIMIT={cats:60,subs:40,name:40};
@@ -248,6 +249,7 @@ export const BudgetEngine=(()=>{
     function usage(state){
       const out={},at=id=>out[id]=out[id]||{rows:0,shops:0,subs:{}};
       for(const m of Object.values(state.months))for(const r of m.rows)if(r.cat){const u=at(r.cat);u.rows++;if(r.sub)u.subs[r.sub]=(u.subs[r.sub]||0)+1;}
+      for(const e of state.quick||[])if(e.cat)at(e.cat).rows++;
       const L=learnedOf(state);
       for(const v of [...Object.values(L.shops),...Object.values(L.words)]){const u=at(v.cat);u.shops++;if(v.sub)u.subs[v.sub]=(u.subs[v.sub]||0)+1;}
       return out;
@@ -527,6 +529,19 @@ export const BudgetEngine=(()=>{
         cat,sub:C.sub(c,r.sub)?.id||'',need:NEEDS.includes(r.need)?r.need:'',type:TYPES.includes(r.type)?r.type:'חדפ',
         how:['excel','learned','word','mine','rule','old','none'].includes(r.how)?r.how:'none',ok:!!r.ok&&!!cat};
     }
+    // What the user wrote down when it was spent, before any statement (quick-expense.js): apart from the charges, so a month
+    // with these alone does not pass for a month that was imported. row: the charge it turned out to be; not: charges it is not.
+    function normQuick(list,C){
+      const out=[],ids=new Set();
+      for(const e of Array.isArray(list)?list:[]){
+        const id=str(e?.id,60);if(!id||ids.has(id)||!isDate(e.date)||!Number.isInteger(e.cents)||e.cents<=0)continue;ids.add(id);
+        const c=C.get(e.cat),cash=e.pay==='cash',not=(Array.isArray(e.not)?e.not:[]).slice(0,20).map(x=>str(x,200));
+        out.push({id,date:e.date,cents:e.cents,cat:c?.id||'',sub:C.sub(c,e.sub)?.id||'',note:clean(str(e.note,60)),pay:cash?'cash':'card',
+          of:!cash&&Number.isInteger(e.of)&&e.of>1&&e.of<=60?e.of:1,at:Number.isFinite(e.at)?e.at:0,...(e.row?{row:str(e.row,200)}:{}),...(not.length?{not}:{})});
+      }
+      return out;
+    }
+    const QUICK_PARTS=['bills','living','spending','out'];
     function normDims(list){
       const out=[],ids=new Set(),names=new Set(),text=v=>clean(str(v,LIMIT.name));
       for(const d of Array.isArray(list)?list.slice(0,DIMS.dims):[]){
@@ -543,7 +558,7 @@ export const BudgetEngine=(()=>{
       return Object.keys(o).length?o:null;
     }
     function normalize(raw){
-      const s={schema:1,settings:{...SETTINGS},tree:freshTree(),gone:{},months:{},shops:{},words:{},history:null,cardNames:{},targets:{},dims:[],dimShops:{}};
+      const s={schema:1,settings:{...SETTINGS},tree:freshTree(),gone:{},months:{},shops:{},words:{},history:null,cardNames:{},targets:{},dims:[],dimShops:{},quick:[],quickParts:{}};
       if(!raw||typeof raw!=='object')return s;
       for(const k of Object.keys(SETTINGS)){const v=raw.settings?.[k];if(Number.isFinite(v)&&v>=0&&v<=1e7)s.settings[k]=v;}
       s.tree=normTree(raw.tree);s.gone=normGone(raw.gone,new Set(s.tree.map(c=>c.id)));
@@ -556,6 +571,8 @@ export const BudgetEngine=(()=>{
         const cards={};for(const [c,v] of Object.entries(m.cards||{}))if(v&&typeof v==='object')cards[str(c,12)]={issuer:str(v.issuer,40),final:v.final!==false,asOf:isDate(v.asOf)?v.asOf:'',chargeDate:isDate(v.chargeDate)?v.chargeDate:'',...(v.manual===true?{manual:true}:{})};
         s.months[k]={cards,rows};
       }
+      s.quick=normQuick(raw.quick,C);
+      if(isObj(raw.quickParts))for(const [k,v] of Object.entries(raw.quickParts))if(C.get(k)?.id===k&&QUICK_PARTS.includes(v))s.quickParts[k]=v;
       for(const [k,v] of Object.entries(raw.shops||{})){const l=normLabel(v,C);if(l)s.shops[str(k,160)]={...l,firm:true};}
       for(const [k,v] of Object.entries(raw.words||{})){const l=normLabel(v,C),w=shop(str(k,80));if(l&&w.length>1)s.words[w]=l;}
       if(isObj(raw.targets)){const ids=new Set(s.tree.map(c=>c.id));for(const [k,v] of Object.entries(raw.targets))if(ids.has(k)&&Number.isInteger(v)&&v>0&&v<=TARGET_MAX)s.targets[k]=v;}
@@ -593,6 +610,7 @@ export const BudgetEngine=(()=>{
       const out={schema:1,settings:tools.mergeMap(base.settings,here.settings,there.settings),tree,gone,months,shops:tools.mergeMap(base.shops,here.shops,there.shops),words:tools.mergeMap(base.words,here.words,there.words),history:pick(base.history,here.history,there.history),
         cardNames:tools.mergeMap(base.cardNames||{},here.cardNames||{},there.cardNames||{}),
         targets:tools.mergeMap(base.targets||{},here.targets||{},there.targets||{}),
+        quick:tools.mergeList(base.quick||[],here.quick||[],there.quick||[]),quickParts:tools.mergeMap(base.quickParts||{},here.quickParts||{},there.quickParts||{}),
         dims:tools.mergeList(base.dims||[],here.dims||[],there.dims||[]),dimShops:tools.mergeMap(base.dimShops||{},here.dimShops||{},there.dimShops||{})};
       for(const k of Object.keys(out.dimShops))if(!out.dims.some(d=>d.id===k))delete out.dimShops[k];
       for(const k of Object.keys(out.targets))if(!tree.some(c=>c.id===k))delete out.targets[k];

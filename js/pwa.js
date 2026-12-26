@@ -2,7 +2,7 @@
 // connection (sw.js). On this computer's preview the worker is off, so that what is edited is what is seen; ?pwa turns it on.
 import { tell } from './ask.js';
 
-const alone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const alone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /** button: installs · bar: the <meta name="theme-color">, kept in the colour of the top of the page */
@@ -20,8 +20,16 @@ export function initPwa(button, bar) {
   });
   draw();
 
-  const paint = () => { bar.content = getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim(); };
-  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // The strip of the phone's clock and battery has the colour of the top bar under it. The colours of the site are written as formulas,
+  // which a browser may not accept here (the strip then turns grey), so what is given is the plain colour that comes out.
+  const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const paint = () => {
+    const over = document.querySelector('.topbar');
+    dot.clearRect(0, 0, 1, 1);
+    for (const el of [document.body, over]) if (el) { dot.fillStyle = getComputedStyle(el).backgroundColor; dot.fillRect(0, 0, 1, 1); }
+    bar.content = '#' + [...dot.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');
+  };
+  new MutationObserver(() => requestAnimationFrame(paint)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tones', 'style', 'class'] });
   paint();
 
   // Installed: the browser is asked not to clear the data when it needs room.

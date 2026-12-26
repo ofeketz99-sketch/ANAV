@@ -82,9 +82,9 @@ export function createFiles({ getStore, apply, pick, take, exportAll, exportFile
       ...(L.tradesBefore ? [line({ key: 'before-trades' }, '<b>פעולות מקובץ לא ידוע</b>', `${actions(L.tradesBefore)} · יובאו לפני שהרשימה נשמרה`)] : [])]);
   }
   function backupPage(L) {
-    const { when, auto } = backup.state(), b = (act, text, cls = 'btn-ghost is-strong') => `<button type="button" class="${cls}" data-backup="${act}">${text}</button>`;
+    const { when, auto, hand } = backup.state(), b = (act, text, cls = 'btn-ghost is-strong') => `<button type="button" class="${cls}" data-backup="${act}">${text}</button>`;
     const row = (title, text, buttons, bad = false) => `<li><div><b>${title}</b><small${bad ? ' class="is-loss"' : ''}>${esc(text)}</small></div>${buttons}</li>`;
-    return `<ul class="file-rows backup-rows">${auto ? row('שמירה אוטומטית', auto.text, (auto.act ? b('auto', auto.act) : '') + (auto.on ? b('stop', 'הפסקה', 'link-btn') : ''), auto.bad) : ''}
+    return `<ul class="file-rows backup-rows">${hand ? row('קובץ העבודה', (hand.opened ? `פתוח כאן הקובץ מ־${hand.opened}. ` : '') + 'בוחרים את ANAV.anav מהענן, והוא מחליף את מה שמוצג במכשיר הזה.', b('open', 'פתיחה')) + row('הוצאות שנרשמו במכשיר הזה', hand.unsent ? `${hand.unsent === 1 ? 'הוצאה אחת עוד לא נשלחה' : hand.unsent + ' הוצאות עוד לא נשלחו'} למחשב. שומרים את הקובץ בתיקייה של ANAV.anav.` : 'הכול נשלח.', hand.unsent ? b('send', 'שליחה') : '') : ''}${auto ? row('שמירה אוטומטית', auto.text, (auto.act ? b('auto', auto.act) : '') + (auto.on ? b('stop', 'הפסקה', 'link-btn') : ''), auto.bad) : ''}
       ${row('גיבוי של כל האתר', when, b('save', 'הורדה'))}${row('שחזור מגיבוי', 'מחליף את מה שיש באתר, אחרי אישור.', b('restore', 'בחירת קובץ'))}</ul>`
       + (L.restores.length ? fold('restores', `גיבויים ששוחזרו ${count(L.restores.length)}`, list(L.restores.map(x => line(x, fileName(x.name), 'שוחזר ב־' + day(x.at), false)))) : '');
   }

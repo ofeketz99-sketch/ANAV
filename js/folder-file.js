@@ -14,6 +14,8 @@ export function folder(dir) {
     // Listing first tells a folder that is gone from a file that was not written yet.
     list: () => guard(async () => { const out = []; for await (const n of dir.keys()) out.push(n); return out; }),
     read: name => guard(async () => (await (await dir.getFileHandle(name)).getFile()).text()),
+    // Changes whenever the file does, without reading what is in it.
+    stamp: name => guard(async () => { const f = await (await dir.getFileHandle(name)).getFile(); return f.lastModified + '|' + f.size; }),
     write: (name, t) => guard(async () => {
       const f = await dir.getFileHandle(name, { create: true }), w = await f.createWritable();
       try { await w.write(t); await w.close(); } catch (e) { try { await w.abort(); } catch (_) { /* already closed */ } throw e; }
@@ -30,15 +32,18 @@ export function database(name) {
 }
 
 /**
+ * The file is what counts: the first time it is read in a visit, a value that differs on both sides is taken from it, and later the
+ * last one typed here stays.
  * name: of the file · damaged: how the name of a damaged file that is set aside begins · parse(text), text(data, now): the file's
  * format (parse throws a FileError 'bad' or 'newer') · B: normalize, merge(base, here, there), empty(), count · same: are two
  * states equal · get() the state on screen, use(state) replaces and stores it in the browser · status(s) is told of every change:
- * off, ok, ask, missing, bad, newer, error.
+ * off, ok, ask, missing, bad, newer, error. inbox: { fresh(name), take(text, name) }: other files of the folder that are read into
+ * the state once.
  */
-export function createFolderFile({ name, damaged, parse, text, db, B, get, use, same = sameText, status = () => {}, exclusive = f => f(), now = () => new Date(), delay = 1200 }) {
+export function createFolderFile({ name, damaged, parse, text, db, B, get, use, same = sameText, status = () => {}, inbox = null, exclusive = f => f(), now = () => new Date(), delay = 1200 }) {
   const clean = x => B.normalize(JSON.parse(JSON.stringify(x)));
   // base: what the file held the last time this browser saw it. null: not known, so nothing counts as deleted.
-  let dir = null, base = null, last = null, timer = null, busy = 0, queue = Promise.resolve();
+  let dir = null, base = null, last = null, seen = '', met = false, timer = null, busy = 0, queue = Promise.resolve();
   const st = { state: 'off', folder: '', savedAt: null, pending: false };
   const tell = p => { Object.assign(st, p); st.pending = busy > 0 || !!timer; status({ ...st }); };
   async function remember(b) { base = b; await db.set('base', b); }
@@ -47,16 +52,21 @@ export function createFolderFile({ name, damaged, parse, text, db, B, get, use, 
     if (same(mine, theirs)) return;
     if (base === null) { use(clean(B.merge(B.empty(), theirs, mine))); return; }   // first meeting: both are kept, the file decides
     if (same(theirs, base)) return;
-    use(same(mine, base) ? theirs : clean(B.merge(base, mine, theirs)));
+    use(same(mine, base) ? theirs : clean(met ? B.merge(base, mine, theirs) : B.merge(base, theirs, mine)));
   }
+  const stamp = async () => { try { return dir.stamp ? await dir.stamp(name) : ''; } catch (_) { return ''; } };
   async function work() {
     if (!await dir.permission(false)) throw new FileError('ask');
-    if ((await dir.list()).includes(name)) {
+    const names = await dir.list();
+    if (names.includes(name)) {
+      seen = await stamp();
       const t = await dir.read(name);
       if (t !== last) { const theirs = B.normalize(parse(t)); join(theirs); last = t; await remember(theirs); }
+      met = true;
     } else last = null;
+    if (inbox && last !== null) for (const n of names) if (inbox.fresh(n)) await inbox.take(await dir.read(n), n);
     const s = clean(get());
-    if (last === null || !same(s, base)) { const t = text(s, now()); await dir.write(name, t); last = t; await remember(s); }
+    if (last === null || !same(s, base)) { const t = text(s, now()); await dir.write(name, t); last = t; seen = await stamp(); await remember(s); }
     tell({ state: 'ok', savedAt: now().toISOString() });
   }
   function sync() {
@@ -69,6 +79,12 @@ export function createFolderFile({ name, damaged, parse, text, db, B, get, use, 
     });
     const p = queue.then(run, run); queue = p.catch(() => {}); return p;
   }
+  // A look at the file while the site is open: it is read again only when something wrote to it since, or when the last try failed.
+  async function check() {
+    if (!dir || busy || timer) return;
+    if (st.state === 'ok' && seen && await dir.permission(false) && await stamp() === seen && !(inbox && (await dir.list().catch(() => [])).some(n => inbox.fresh(n)))) return;
+    await sync();
+  }
   function save() { if (!dir) return; clearTimeout(timer); timer = setTimeout(() => { timer = null; sync(); }, delay); tell({}); }
   // whole: the browser copy was read in full. When it was not, or it lost its records, what is missing from it was not deleted.
   // The base is dropped for good then: by the next visit the browser holds a new copy, which would pass for a whole one.
@@ -80,7 +96,11 @@ export function createFolderFile({ name, damaged, parse, text, db, B, get, use, 
     if (b && !base) await db.del('base');
     await sync();
   }
-  async function choose(d) { dir = d; base = null; last = null; st.folder = d.name; await db.set('folder', d.handle); await db.del('base'); await sync(); return st.state; }
+  // whole: the file takes the place of what is here. Otherwise both are kept, and the file decides where they differ.
+  async function choose(d, { whole = false } = {}) {
+    if (whole) { const theirs = B.normalize(parse(await d.read(name))); use(theirs); }
+    dir = d; base = null; last = null; met = false; st.folder = d.name; await db.set('folder', d.handle); await db.del('base'); await sync(); return st.state;
+  }
   async function allow() { if (dir && await dir.permission(true)) await sync(); return st.state; }
   // A damaged file is set aside under another name and written again.
   async function rewrite() {
@@ -89,5 +109,5 @@ export function createFolderFile({ name, damaged, parse, text, db, B, get, use, 
     await sync(); return st.state;
   }
   async function stop() { if (timer) { clearTimeout(timer); timer = null; } await queue; dir = null; base = last = null; await db.del('folder'); await db.del('base'); tell({ state: 'off', folder: '', savedAt: null }); }
-  return { start, choose, allow, save, sync, rewrite, stop, status: () => ({ ...st }) };
+  return { start, choose, allow, save, sync, check, rewrite, stop, status: () => ({ ...st }) };
 }

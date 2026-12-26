@@ -93,3 +93,37 @@ test('merge: both sides added; one account value a date; the same imported actio
   assert.deepEqual(out.imports.map(i => i.name), ['t', 'm', 'x']);
   assert.equal(equal({ a: 1, b: undefined }, { a: 1 }), true); assert.equal(equal([1], { 0: 1 }), false);
 });
+test('the file is what counts: a look finds what was written to it, and only reads it then', async () => {
+  const dir = folderOf(), a = computer(site()), b = computer(site()); let stamp = 1, reads = 0;
+  const read = dir.read, write = dir.write;
+  Object.assign(dir, { stamp: async () => stamp, read: n => { reads++; return read(n); }, write: (n, t) => { stamp++; return write(n, t); } });
+  await a.file.choose(dir); await b.file.choose(dir);
+  await a.file.check(); reads = 0;
+  await a.file.check(); assert.equal(reads, 0);
+  b.state = { ...b.state, notes: 'מהמחשב השני' }; await b.file.sync(); reads = 0;
+  await a.file.check(); assert.equal(reads, 1); assert.equal(a.state.notes, 'מהמחשב השני');
+});
+test('an old copy in the browser never wins over the file when the site opens; what was typed since then does', async () => {
+  const dir = folderOf(), a = computer(site()), b = computer(site());
+  dir.handle = dir; await a.file.choose(dir); await b.file.choose(dir);
+  a.state = { ...a.state, notes: 'ישן, לא נכתב', values: { ...a.state.values, savings: { monthly: 7 } } };
+  b.state = { ...b.state, notes: 'חדש, בקובץ' }; await b.file.sync();
+  a.open(); await a.file.start(true);
+  assert.equal(a.state.notes, 'חדש, בקובץ'); assert.equal(a.state.values.savings.monthly, 7);
+  a.state = { ...a.state, notes: 'הוקלד עכשיו' }; b.state = { ...b.state, notes: 'גם שם' }; await b.file.sync(); await a.file.sync();
+  assert.equal(a.state.notes, 'הוקלד עכשיו');
+});
+test('opening the file whole leaves nothing of what was in the browser, and a damaged one changes nothing', async () => {
+  const dir = folderOf(), a = computer(site()), b = computer(site({ portfolio: { transactions: [buy('old', 'ZZZ')], snapshots: [] }, notesByTab: { loan: 'x' } }));
+  await a.file.choose(dir); await b.file.choose(dir, { whole: true });
+  assert.deepEqual(b.state.portfolio.transactions.map(t => t.id), ['t1']); assert.equal(b.state.notesByTab?.loan, undefined);
+  const c = computer(site({ notes: 'שלי' })); await assert.rejects(c.file.choose(folderOf({ [NAME]: '{' }), { whole: true })); assert.equal(c.state.notes, 'שלי');
+});
+test('what a phone sent into the folder is taken in once', async () => {
+  const dir = folderOf(), a = computer(site()), took = [];
+  a.file = createFolderFile({ name: NAME, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, delay: 1, db: { get: async () => {}, set: async () => {}, del: async () => {} }, get: () => a.state, use: s => { a.state = s; },
+    inbox: { fresh: n => n.startsWith('phone') && !took.includes(n), take: (t, n) => { took.push(n); a.state = { ...a.state, notes: t }; } } });
+  await a.file.choose(dir); dir.files['phone-1'] = 'מהטלפון';
+  await a.file.check(); await a.file.check();
+  assert.deepEqual(took, ['phone-1']); assert.equal(parseSite(dir.files[NAME]).notes, 'מהטלפון');
+});

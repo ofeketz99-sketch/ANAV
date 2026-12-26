@@ -277,7 +277,7 @@ export function pageTransition(root, apply, { first = false, replay = false, as 
   if (separate) {
     const arrive = ARRIVE[kind] || ARRIVE.sequence;
     clear = leaving ? (run.enterAt - now) / PACE : ghosts.length ? LEAVE[kind](ghosts, scene) : 0;
-    if (kind === 'gather') { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
+    if (kind === 'gather' && !onPhone()) { if (!leaving) spark(layer, from, origin, 0, 220); spark(layer, to, origin, Math.max(0, clear - 60), 240); }
     for (const u of units) {
       if (u.big && arrive !== ARRIVE.sequence) { entering.push(STILL.arrive(u, clear + 40)); if (onPhone()) entering.push(...partsIn(u, clear + 40, true)); continue; }
       entering.push(arrive(u, clear, scene));

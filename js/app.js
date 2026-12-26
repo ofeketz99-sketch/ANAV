@@ -53,6 +53,8 @@ import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
 import { SCREENS, applyLayouts, arrangeScreen } from './panel-layout.js';
 import { createTrail } from './trail.js';
+import * as Q from './quick-expense.js';
+import { initFullScreen } from './full-screen.js';
 import { initKeys, initSwitches, showKeys } from './keys.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
@@ -95,12 +97,13 @@ function setPanel(panel, button, open) {
 // Gear = settings and data (backup, restore, Excel, print, undo), calculator = pocket calculator, notebook = the notes.
 // One is open at a time; Escape or a click elsewhere closes it.
 const menuPanel = $('settingsPanel'), menuBtn = $('sidebarToggle');
-const PANELS = [[menuPanel, menuBtn, 'settingsClose'], [$('calcPanel'), $('calcToggle'), 'calcClose'], [$('notesPanel'), $('notesToggle'), 'notesClose']];
+const PANELS = [[menuPanel, menuBtn, 'settingsClose'], [$('calcPanel'), $('calcToggle'), 'calcClose'], [$('notesPanel'), $('notesToggle'), 'notesClose'], [$('quickPanel'), $('quickToggle'), 'quickClose']];
 for (const [panel, button, close] of PANELS) {
   button.addEventListener('click', () => {
     const open = panel.hidden;
     for (const [p, b] of PANELS) setPanel(p, b, p === panel && open);
     if (open && panel.id === 'notesPanel') $('notesInput').focus();
+    if (open && panel.id === 'quickPanel') budgetView.live.opened();
   });
   $(close).addEventListener('click', () => { setPanel(panel, button, false); button.focus(); });
 }
@@ -167,7 +170,7 @@ const values = {};
 for (const [key, c] of Object.entries(CALCS)) {
   values[key] = { ...defaultsOf(c), ...(store.values?.[key] || {}) };
 }
-let persistTimer = 0;
+let persistTimer = 0, ringTimer = 0;
 // While a slider moves, the state is saved once it rests (it holds the whole budget too, so it is large).
 function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(() => persist(), 250); }
 window.addEventListener('pagehide', () => { if (persistTimer) persist(); });
@@ -177,7 +180,7 @@ function persist(what) {
   const { version, values: stored, ...preserved } = store;
   store = buildData(Object.fromEntries(Object.keys(CALCS).map(k => [k, values[k]])), preserved);
   saveSaved(store);
-  if (what !== 'prices') siteFile?.save();
+  if (what !== 'prices') { siteFile?.save(); clearTimeout(ringTimer); ringTimer = setTimeout(() => budgetView.live.sync(), 300); }
 }
 
 // ── The sliders. Each value has a default (its own, or one the user kept: store.resetPoints, the old site's key) ──
@@ -1197,7 +1200,7 @@ function logImports(list, text, kind) { store.imports = addImports(store, list);
 // The window of the files: the one place that imports, exports, deletes and backs up.
 const files = createFiles({
   getStore: () => store, pick: () => $('importFile').click(), take: list => importFiles(list), exportAll: exportExcel, exportFiles,
-  backup: { state: backupLines, save: saveBackup, restore: () => $('restoreFile').click(), auto: () => siteFileClick(), stop: () => siteFile.stop() },
+  backup: { state: backupLines, save: saveBackup, restore: () => $('restoreFile').click(), auto: () => siteFileClick(), open: () => $('workFile').click(), send: () => sendPhone(), stop: () => siteFile.stop() },
   apply({ budget, portfolio, imports }) {
     if (budget !== store.budget) budgetView.replace(budget);
     if (portfolio !== store.portfolio) portfolioView.replace(portfolio);
@@ -1213,7 +1216,20 @@ document.addEventListener('click', e => {
   if (open) openFiles(open.dataset.openFiles); else if (pick) pickFiles(pick.dataset.importFiles);
 });
 const importer = createImporter({ getStore: () => store, market: () => portfolioView.market(), restore: f => restoreFrom(f), charges: f => budgetView.importFiles(f), trades: f => portfolioView.importFiles(f) });
-function importFiles(list) { importSaid = []; return importer(list); }
+async function importFiles(list) {
+  importSaid = [];
+  const rest = [];
+  for (const f of list) if (!/\.txt$/i.test(f.name) || !takePhone(await f.text())) rest.push(f);
+  return importer(rest);
+}
+// Expenses that were written on a phone (quick-expense.js). False: it is another file.
+function takePhone(text, quiet = false) {
+  const got = Q.unpack(text);
+  if (!got) return false;
+  const n = budgetView.takeQuick(got);
+  if (!quiet || n) files.say(n ? (n === 1 ? 'נוספה הוצאה אחת מהטלפון.' : `נוספו ${n} הוצאות מהטלפון.`) : 'כל ההוצאות שבקובץ כבר כאן.');
+  return true;
+}
 $('importFile').addEventListener('change', e => { const list = [...e.target.files]; e.target.value = ''; importFiles(list); });
 // The income of the budget calculator, taken from the income screen: only after a press there, or in the calculator's own links.
 const INCOME = 'budgets.income', incomePlan = {
@@ -1224,7 +1240,9 @@ const INCOME = 'budgets.income', incomePlan = {
   link() { pushUndo('', '', 'budget'); patchTab('links', 'budget', { ...linksOf(store, 'budget'), income: INCOME }); followLinks('budget'); persist(); },
   unlink() { const { income, ...rest } = linksOf(store, 'budget'); pushUndo('', '', 'budget'); patchTab('links', 'budget', rest); persist(); },
 };
-const budgetView = createBudgetView({ incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
+// The three parts of the budget calculator that are followed during the month, in agorot.
+const quickPlan = () => Object.fromEntries(Q.PARTS.map(([id]) => [id, Math.round((convert(values.budget[id], curOf('budget'), 'ILS', rates()) ?? values.budget[id]) * 100)]));
+const budgetView = createBudgetView({ quickPlan, onQuick: x => keepOut(x.id), incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
 portfolioView.bind({ onPrices: () => { if (!$('homeView').hidden) home.render(); }, onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
@@ -1289,6 +1307,7 @@ const phone = createPhone({
     { title: lite.isFull() ? 'תצוגה קצרה לטלפון' : 'כל הכלים', icon: 'layout-grid', run: lite.flip },
   ],
   add: () => document.querySelector('#logCard [data-tx-open="buy"]').click(),
+  canBack: () => !$('navBack').disabled, stepBack: () => { if ($('navBack').disabled) return false; $('navBack').click(); return true; },
 });
 const syncPhone = () => phone.sync(areaNow(), areaNow() === 'list' ? listNow : areaNow() === 'portfolio' ? portfolioView.view() : '');
 function route() {
@@ -1388,7 +1407,8 @@ document.addEventListener('click', e => {
   else arrangeScreen(screenNow(), { get: () => store.layouts, set: next => { store.layouts = next; persist(); redoLayouts(); if (areaNow() === 'budgets') budgetView.render(); } });
 });
 $('topCurrency').addEventListener('click', e => {
-  const sheet = sheetNow(), cur = e.target.closest('[data-cur]')?.dataset.cur;
+  // On a phone only the sign in use is shown, and a press passes to the other one.
+  const sheet = sheetNow(), hit = e.target.closest('[data-cur]')?.dataset.cur, cur = onPhone() && hit === curOf(sheet) ? SHEET_MONEY[sheet].find(c => c !== hit) : hit;
   if (!cur || cur === curOf(sheet)) return;
   setSettings({ currency: { ...store.settings?.currency, [sheet]: cur } });
   route();
@@ -1429,8 +1449,10 @@ const trail = createTrail({ back: $('navBack'), forward: $('navForward'), name: 
 } });
 pageTransition($('main'), route, { first: true });
 // The page is drawn: the symbol that stood in its place (index.html) goes.
-{
+// With a work file it stays until the file was read, so that an older copy is never shown first; a slow disk is not waited for.
+function endSplash() {
   const splash = $('splash');
+  if (!splash) return;
   requestAnimationFrame(() => splash.classList.add('is-done'));
   setTimeout(() => splash.remove(), 400);
 }
@@ -1503,7 +1525,7 @@ const palette = createPalette({
     ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
-    ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
+    ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['הוצאה חדשה', 'coins', () => $('quickPanel').hidden && $('quickToggle').click()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
       ['פנקס', 'sticky-note', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
       ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')], ['קיצורי מקלדת', 'keyboard', showKeys],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
@@ -1569,6 +1591,42 @@ async function restoreFrom(file) {
 const many = (n, one, more) => (n === 1 ? one : n + ' ' + more);
 
 initPwa($('installApp'), $('barColor'));
+initFullScreen($('fullRow'));
+
+// ── A device that cannot keep the file open (an iPhone, most phones): the work file is opened by hand, and what was written here is sent to the computer ──
+// Ids of expenses that were written here: 0 until they are sent. An opened file takes the place of everything but those it has not got yet.
+const OUTBOX = 'anav.quickHere';
+const outbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || '{}') || {}; } catch (_) { return {}; } };
+const setOutbox = o => { try { localStorage.setItem(OUTBOX, JSON.stringify(o)); } catch (_) { /* no storage */ } };
+const byHand = () => !siteFile || (siteFile.status().state === 'off' && onPhone());
+function keepOut(id) { if (byHand()) { setOutbox({ ...outbox(), [id]: 0 }); files.status(); } }
+const unsent = () => { const o = outbox(); return (store.budget?.quick || []).filter(e => o[e.id] === 0); };
+async function sendPhone() {
+  const list = unsent();
+  if (!list.length) return;
+  const file = new File([Q.packText(list)], Q.phoneFileName(new Date()), { type: 'text/plain' });
+  try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }); else download(file, file.name); }
+  catch (e) { if (e?.name !== 'AbortError') tell('הקובץ לא נשלח. אפשר לנסות שוב.'); return; }
+  const o = outbox();
+  for (const e of list) o[e.id] = Date.now();
+  setOutbox(o);
+  files.say(`הקובץ מוכן. כשהוא בתיקייה של ${SITE_FILE}, המחשב קולט אותו לבד.`, 'backup');
+}
+async function openWork(file) {
+  try {
+    if (file.size > 25000000) throw new Error('הקובץ גדול מדי');
+    const data = parseSite(await file.text()), here = outbox(), mine = (store.budget?.quick || []).filter(e => e.id in here), day = /"exportedAt":\s*"([^"]+)"/.exec(await file.slice(0, 400).text())?.[1];
+    if (SITE.count(store) && !localStorage.getItem('anav.workOpened') && !await ask(`לפתוח את הקובץ ${file.name}? הוא יחליף את מה שיש כאן, חוץ מהוצאות שנרשמו במכשיר הזה.`, { yes: 'פתיחה' })) return;
+    const { version, values: incoming, ...rest } = data;
+    takeState(incoming, rest);
+    budgetView.takeQuick(mine);
+    const have = new Set((data.budget?.quick || []).map(e => e.id));
+    setOutbox(Object.fromEntries(Object.entries(here).filter(([id]) => !have.has(id))));
+    try { localStorage.setItem('anav.workOpened', day || new Date().toISOString()); } catch (_) { /* no storage */ }
+    files.say('הקובץ נפתח.', 'backup');
+  } catch (e) { tell(e?.reason === 'newer' ? FILE_SAYS.newer : 'זה לא קובץ עבודה תקין של האתר.'); }
+}
+$('workFile').addEventListener('change', e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) openWork(file); });
 
 // ── One file: everything on the site, in one file that keeps itself up to date in a folder the user chose (folder-file.js, site-file.js) ──
 if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined') {
@@ -1576,10 +1634,16 @@ if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'un
     name: SITE_FILE, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, db: database('anav-site-file'), delay: 2000,
     get: () => buildData(values, store),
     use(next) { const { version, values: incoming, ...rest } = next; takeState(incoming, rest); },
-    status: drawSiteFile, exclusive: f => (navigator.locks ? navigator.locks.request('anav-site-file', f) : f()),
+    status: drawSiteFile,
+    // What a phone sent into the same folder is taken in once.
+    inbox: { fresh: name => Q.isPhoneFile(name) && !(store.phoneFiles || []).includes(name), take: (text, name) => { takePhone(text, true); store.phoneFiles = [...(store.phoneFiles || []), name].slice(-200); persist(); } },
+    exclusive: f => (navigator.locks ? navigator.locks.request('anav-site-file', f) : f()),
   });
   drawSiteFile(siteFile.status());
-  siteFile.start(!!savedState).catch(() => {}).then(async () => {
+  const opening = siteFile.start(!!savedState).catch(() => {});
+  Promise.race([opening, new Promise(r => setTimeout(r, 5000))]).then(endSplash);
+  opening.then(openGate);
+  opening.then(async () => {
     // Before this file there was one of the budget alone. Whoever kept it is told that it is no longer written.
     if (siteFile.status().state !== 'off' || !(await indexedDB.databases?.())?.some(d => d.name === 'anav-budget-file')) return;
     oldFolder = await database('anav-budget-file').get('folder') || null;
@@ -1588,13 +1652,39 @@ if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'un
   // On the way out, what waits is written now. On the way back, another computer may have written to it meanwhile.
   document.addEventListener('visibilitychange', () => {
     const st = siteFile.status();
-    if (document.visibilityState === 'hidden' ? st.pending : ['ok', 'missing', 'error'].includes(st.state)) siteFile.sync();
+    if (document.visibilityState === 'hidden') { if (st.pending) siteFile.sync(); } else look();
   });
+  // The file may be written to while the site is open: by the cloud, by another computer. It is looked at whenever the window is
+  // returned to, and every few seconds while it is in view; not in the middle of typing or of an open window.
+  let typed = 0;
+  document.addEventListener('input', () => { typed = Date.now(); }, true);
+  const busy = () => !!document.querySelector('dialog[open], :is(.float-panel, #txPanel):not([hidden]) form, #txForm:not([hidden]):focus-within') || Date.now() - typed < 8000;
+  const look = () => { if (document.visibilityState === 'visible' && !busy() && ['ok', 'missing', 'error', 'bad', 'newer', 'ask'].includes(siteFile.status().state)) siteFile.check().catch(() => {}); };
+  addEventListener('focus', look);
+  addEventListener('pageshow', e => { if (e.persisted) look(); });
+  setInterval(look, 10000);
+} else endSplash();
+// The site opened and the file was not read: this is said at once, with the way to it, and not only by the colour of an icon.
+async function openGate() {
+  const st = siteFile.status().state;
+  if (st === 'ok') return;
+  if (st === 'off') {
+    // Once, in a browser that holds data and was never given the file.
+    if (byHand() || !SITE.count(store) || localStorage.getItem('anav.fileAsked')) return;
+    localStorage.setItem('anav.fileAsked', '1');
+    if (await ask(`האתר עובד עכשיו מהעותק שבדפדפן הזה. לבחור את התיקייה של קובץ העבודה ${SITE_FILE}, כדי שהאתר יפתח תמיד אותו?`, { yes: 'בחירת התיקייה', no: 'לא עכשיו' })) await siteFileClick();
+    return;
+  }
+  const act = st === 'ask' ? 'פתיחת הקובץ' : st === 'newer' ? '' : 'ניסיון נוסף';
+  const says = (st === 'ask' ? `כדי לפתוח את קובץ העבודה ${SITE_FILE} הדפדפן צריך אישור. כדאי לבחור בו "אישור בכל ביקור", ואז זה לא יישאל שוב.` : FILE_SAYS[st]) + ' עד אז מוצג העותק האחרון שבדפדפן.';
+  if (await ask(says, act ? { yes: act, no: 'המשך בלי הקובץ' } : { yes: 'הבנתי', no: '' }) && act) await siteFileClick();
 }
 // What the backup tab of the files window shows.
 function backupLines() {
   const st = siteFile?.status(), on = !!st && st.state !== 'off';
-  return { when: backupWhen(), auto: !st ? null : {
+  let opened = '';
+  try { opened = localStorage.getItem('anav.workOpened') || ''; } catch (_) { /* no storage */ }
+  return { when: backupWhen(), hand: byHand() ? { unsent: unsent().length, opened: opened && new Date(opened).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) } : null, auto: !st ? null : {
     on, bad: on && st.state !== 'ok',
     act: !on ? 'בחירת תיקייה' : st.state === 'ok' ? '' : st.state === 'ask' ? 'אישור גישה' : 'ניסיון נוסף',
     text: !on ? (oldFolder ? 'קובץ התקציב הנפרד (anav-budget.json) כבר לא מתעדכן. ' : '') + `כל שינוי יישמר לבד בקובץ ${SITE_FILE}, בתיקייה שבוחרים פעם אחת.` : FILE_SAYS[st.state] || (st.pending ? 'שומר…' : `כל שינוי נשמר לבד בקובץ ${SITE_FILE}, בתיקייה "${st.folder}".`),
@@ -1618,8 +1708,16 @@ async function siteFileClick() {
     catch (e) { if (e?.name !== 'AbortError') tell('הדפדפן לא אפשר לבחור את התיקייה הזו.'); return; }
     let names;
     try { names = await dir.list(); } catch (_) { tell('לא ניתן לקרוא את התיקייה הזו.'); return; }
-    if (names.includes(SITE_FILE) && !await ask(`בתיקייה כבר יש קובץ ${SITE_FILE}. לאחד אותו עם מה שיש כאן? הרישומים משני הצדדים יישמרו, ובמקום שיש הבדל יישאר מה שבקובץ.`, { yes: 'איחוד' })) return;
-    if (await siteFile.choose(dir) === 'ok') { celebrate(); if (oldFolder) { oldFolder = null; database('anav-budget-file').del('folder').catch(() => {}); } }
+    let whole = false;
+    if (names.includes(SITE_FILE)) {
+      const how = await ask(`בתיקייה כבר יש קובץ ${SITE_FILE}. לפתוח אותו? הוא יחליף את מה שמוצג כאן, ולפני כן יורד גיבוי של מה שכאן. באיחוד הרישומים משני הצדדים נשמרים, ובמקום שיש הבדל נשאר מה שבקובץ.`, { yes: 'פתיחת הקובץ', other: 'איחוד' });
+      if (!how) return;
+      whole = how === true;
+      if (whole && SITE.count(store)) downloadBackup('ANAV-before-open-');
+    }
+    let done;
+    try { done = await siteFile.choose(dir, { whole }); } catch (e) { tell(FILE_SAYS[e?.reason] || FILE_SAYS.bad); return; }
+    if (done === 'ok') { celebrate(); if (oldFolder) { oldFolder = null; database('anav-budget-file').del('folder').catch(() => {}); } }
   } else if (st === 'ask') await siteFile.allow();
   else if (st === 'bad') { if (await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await siteFile.rewrite(); }
   else await siteFile.sync();

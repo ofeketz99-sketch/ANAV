@@ -13,7 +13,7 @@ export const backOf = view => ({ calc: '#calcs', growth: '#calcs', quiz: '#more'
 export const nameOf = view => NAMES[view] || '';
 
 /** go(hash) opens a screen; calcs(): [{ hash, title, icon }]; more(): [{ title, icon, hash or run, due }]; add(): the window of a new action. */
-export function createPhone({ go, calcs, more, add }) {
+export function createPhone({ go, calcs, more, add, canBack = () => false, stepBack = () => false }) {
   const nav = $('phoneNav'), body = $('listBody'), fab = $('phoneAdd'), back = $('phoneBack');
   let items = [], backTo = '';
   nav.addEventListener('click', e => {
@@ -28,7 +28,7 @@ export function createPhone({ go, calcs, more, add }) {
     const b = e.target.closest('[data-at]'), it = b && items[b.dataset.at];
     if (it) it.hash ? go(it.hash) : it.run();
   });
-  back.addEventListener('click', () => go(backTo));
+  back.addEventListener('click', () => (stepBack() ? 0 : go(backTo)));
   fab.addEventListener('click', add);
   return {
     /** Draws one of the two lists. */
@@ -43,7 +43,8 @@ export function createPhone({ go, calcs, more, add }) {
       all.forEach(b => (b.dataset.goArea === now ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
       nav.style.setProperty('--at', all.findIndex(b => b.dataset.goArea === now));
       backTo = backOf(view);
-      back.hidden = !backTo;
+      // The way back is always at the top, as the phone's own buttons may be out of sight (full-screen.js); only the home has none.
+      back.hidden = view === 'home' || !(backTo || canBack());
       fab.hidden = !(view === 'portfolio' && ['log', 'holdings'].includes(sub));
       // The chosen tab is brought into sight, along its own row only.
       const tab = document.querySelector('.main > :not([hidden]) .area-tabs [aria-selected="true"]'), row = tab?.parentElement;

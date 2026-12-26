@@ -22,7 +22,7 @@ try { now = { ...now, ...JSON.parse(sessionStorage.getItem(KEY)) }; } catch (_) 
 const FIELD = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"])';
 const PARTS = {
   card: ['.main .card:not(.kpi), .sidebar', [8, 15], [26, 54], '--line'],
-  box: ['.main .kpi:not(.pos-pair *)', [7, 13], [18, 34], '--line'],
+  box: ['.main .kpi:not(.pos-pair *)', [7, 13], [18, 34], '--edge'],
   button: ['.btn-primary, .btn-ghost', [4, 8], [11, 19], '--edge'],
   icon: ['.icon-btn:not(.quick-btn)', [3, 6], [11, 18], '--line'],
   chip: ['.inv-chip, .tr-tags button', [4, 7], [10, 16], '--line'],
@@ -30,14 +30,14 @@ const PARTS = {
   field: [`${FIELD}, select, textarea, .slider-track`, [0, 0], [10, 17], '--field-line'],
 };
 // Where a part cannot take the shape (a field has no room for a point), it is simply sharp, with the one round corner when that is the shape.
-const MIX = { card: 'corner', box: 'dent', button: 'bulge', icon: 'corner', chip: 'bulge', group: 'corner', field: 'corner' };
+const MIX = { card: 'corner', box: 'dent', button: 'tail', icon: 'corner', chip: 'bulge', group: 'corner', field: 'corner' };
 const SHAPES = {
   corner: (sel, d, r) => `${sel} { border-radius: 3px 3px ${r}px 3px; }`,
   bulge: (sel, d) => (d ? `${sel} { border-radius: 3px ${d}px ${d}px 3px / 3px 50% 50% 3px; }` : ''),
   // The side is cut by an ellipse, and the same ellipse draws the edge along the cut. What is outside the box (a menu, a halo) stays.
   dent: (sel, d, r, line) => (d ? `${sel} { --cut: ${3 * d}px 67.1% at calc(100% + ${2 * d}px) 50%; background-image: radial-gradient(var(--cut), var(${line}) calc(100% + 1px), transparent calc(100% + 1.6px)); background-origin: border-box; background-repeat: no-repeat; -webkit-mask: radial-gradient(var(--cut), transparent calc(100% - .4px), #000 calc(100% + .4px)) no-clip; mask: radial-gradient(var(--cut), transparent calc(100% - .4px), #000 calc(100% + .4px)) no-clip; box-shadow: none; }` : ''),
-  tail: (sel, d, r, line, part) => (['card', 'box', 'button', 'chip'].includes(part) ? `:is(${sel}) { position: relative; overflow: visible; }
-:is(${sel})::after { content: ''; position: absolute; top: 100%; left: -1px; width: ${d * 2}px; height: ${d + 1}px; box-sizing: border-box; border-left: 1px solid var(${line}); background: radial-gradient(100% 100% at 100% 100%, var(${line}) 100%, transparent calc(100% + 1px)) border-box, var(--fill); -webkit-mask: radial-gradient(100% 100% at 100% 100%, transparent calc(100% - .5px), #000 100%) border-box; mask: radial-gradient(100% 100% at 100% 100%, transparent calc(100% - .5px), #000 100%) border-box; pointer-events: none; }` : ''),
+  tail: (sel, d, r, line, part) => (['card', 'box', 'button', 'chip'].includes(part) ? `:is(${sel}) { ${part === 'button' || part === 'chip' ? 'position: relative; ' : ''}overflow: visible; }
+:is(${sel})::after { content: ''; position: absolute; top: calc(100% + 1px - var(--w, 1px)); left: -1px; width: ${d * 1.6}px; height: ${Math.min(d, 11) + 1}px; box-sizing: border-box; border-left: var(--w, 1px) solid var(${line}); background: radial-gradient(100% 100% at 100% 100%, var(${line}) 100%, transparent calc(100% + var(--w, 1px))) border-box, var(--fill); -webkit-mask: radial-gradient(100% 100% at 100% 100%, transparent calc(100% - .5px), #000 100%) border-box; mask: radial-gradient(100% 100% at 100% 100%, transparent calc(100% - .5px), #000 100%) border-box; pointer-events: none; }` : ''),
 };
 const link = document.createElement('link'), shapes = document.createElement('style');
 link.rel = 'stylesheet';
@@ -55,7 +55,7 @@ function show() {
   for (const b of bar.querySelectorAll('[data-demo]')) b.setAttribute('aria-pressed', String(now[b.dataset.demo] === b.dataset.v));
   const k = now.strong ? 1 : 0;
   shapes.textContent = !now.shape ? '' : Object.entries(PARTS).map(([part, [sel, d, r, line]]) => {
-    const own = `:is(${sel}):not(#styleDemo, #styleDemo *)`, shape = now.shape === 'mix' ? MIX[part] : now.shape;
+    const own = `:is(${sel}):not(#styleDemo, #styleDemo *, .phone .topbar *, .phone .area-tabs, .phone #budImportCard, .tr-side)`, shape = now.shape === 'mix' ? MIX[part] : now.shape;
     return `${own} { border-radius: 3px; }\n${SHAPES[shape](own, d[k], r[k], line, part)}`;
   }).join('\n');
   sessionStorage.setItem(KEY, JSON.stringify(now));

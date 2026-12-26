@@ -16,6 +16,7 @@
 /* ── What the shapes need ── */
 :root[data-demo-shape] {
   .btn-primary { --edge: var(--accent); --fill: var(--accent); } .btn-ghost { --edge: var(--line); --fill: var(--surface); }
+  .btn-ghost.is-strong { --edge: var(--accent); --w: 1.75px; } .kpi { --edge: var(--line); } .main .pos-cards .is-size { --edge: var(--ink-3); }
   .card, .kpi, .sidebar, .inv-chip { --fill: var(--surface); }
   .main .pos-pair, .main .pos-pair > .kpi, .tree-item, .tree-item .ico, .slide-mark, :is(.seg, .area-tabs, .notes-mode, .top-currency) button { border-radius: 3px; }
 }

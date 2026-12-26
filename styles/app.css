@@ -1597,6 +1597,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-num input::-webkit-inner-spin-button { display: none; }
 .tr-panel .inv-chip { padding: 4px 9px; font-size: 12px; }
 .tr-num.is-stop { color: var(--loss); } .tr-num.is-target { color: var(--gain); }
+.tr-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; color: var(--ink-2); font-size: 13px; } .tr-lock .lucide { width: 15px; height: 15px; } .tr-lock .link-btn { font-size: 13px; } .tr-trail button { white-space: nowrap; font-size: 12px; }
 .tr-ratio { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 1.5em; }
 /* The reasons stand in three equal columns; one that is left alone in the last row fills it. */
 .tr-panel .inv-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -1657,7 +1658,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-legend i { width: 11px; height: 11px; border-radius: 3px; background: var(--ink-3); } .tr-legend i.is-pass { border: 1.5px dashed var(--ink-3); background: none; }
 :is(.tr-legend, .tr-parts2) i.is-good { background: var(--gain-fill); } :is(.tr-legend, .tr-parts2) i.is-low { background: var(--loss-fill); } .tr-legend i.is-nil { background: var(--mark-line); }
 .tr-stack h3 { margin: 16px 0 8px; font-size: 14px; } .tr-stack h3 .sub { margin: 0; } .tr-parts2 { display: flex; gap: 2px; height: 22px; } .tr-parts2 i { flex: 1 1 0; border-radius: 4px; background: var(--mark-line); }
-.tr-signs { display: flex; align-items: center; justify-content: center; gap: 3px; } .tr-signs svg { flex: none; width: 12px; height: 12px; } .tr-signs span { white-space: nowrap; } .tr-signs:has(small) svg { display: none; } .tr-panel .tr-signs { padding-inline: 2px; }
+button.tr-signs { display: flex; align-items: center; justify-content: center; gap: 3px; } button.tr-signs svg { flex: none; width: 12px; height: 12px; } button.tr-signs span { white-space: nowrap; } button.tr-signs:has(small) svg { display: none; } .tr-panel button.tr-signs { padding-inline: 2px; }
 .more-menu [role="menuitemcheckbox"] svg { visibility: hidden; color: var(--accent); } .more-menu [role="menuitemcheckbox"][aria-checked="true"] svg { visibility: visible; } .more-menu [role="menuitemcheckbox"][aria-checked="true"] { font-weight: 700; }
 .tr-deep .is-few { color: var(--ink-3); } .tr-deep .is-few td { opacity: .75; } .tr-deep .sub { margin: 4px 0 8px; }
 .tr-memory { display: grid; gap: 12px; } .tr-memory p { margin: 0; } .tr-memory ul { max-height: min(46vh, 460px); margin: 0; padding: 0; overflow: auto; list-style: none; border-block: 1px solid var(--line); scrollbar-width: thin; } .tr-memory li + li { border-top: 1px solid var(--line); }
@@ -1744,7 +1745,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 640px) {
   .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
-  .tr-panel:has(> .tr-live) > h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(> .tr-live) > .seg:not(.tr-trade) { order: 5; }
+  .tr-panel:has(> .tr-live) > h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(> .tr-live) > .seg:not(.tr-hold) { order: 5; }
 }
 
 /* ── The kind of a trade, and the settings of papers ── */

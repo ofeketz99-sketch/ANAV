@@ -50,7 +50,7 @@ test('a chart is drawn from a random stretch, leaves out recent papers, and ends
 test('the price of the decision day is always 100', () => {
   const f = T.frame(made(700, 0.5, 40), dateAt(500));
   near(f.bars[f.at][4], 100); assert.equal(f.bars[f.at][0], dateAt(500)); assert.equal(f.bars.length, T.BEFORE + 199, 'an old round may have fewer days after it');
-  assert.equal(T.frame(made(900), dateAt(500)).bars.length, T.BEFORE + T.MOST); assert.equal(T.frame(made(540), dateAt(500)), null);
+  assert.equal(T.frame(made(900), dateAt(500)).bars.length, T.BEFORE + 399); assert.equal(T.frame(made(540), dateAt(500)), null);
   const p = T.firstPlan(f); assert.equal(T.planError(p), ''); near(T.ratioOf(p), 2, 0.02);
   assert.equal(T.planError(T.firstPlan(f, -1)), '');
 });
@@ -135,7 +135,7 @@ test('a position is held for as long as was chosen, and 60 days when nothing was
   // A jump after the 60th day is found too, and without it the same number of days is left.
   const late = made(T.BEFORE + T.MOST).map((b, i) => (i >= T.BEFORE + 99 ? [b[0], ...b.slice(1).map(x => x * 1.2)] : b)), f = T.frame(late, day), r = { ...round(f, { ...plan, hold: 120 }, 'pass'), hold: 120 };
   assert.equal(r.out.at, 99); const w = T.judge(f, r, null, []); assert.equal(w.jump.i, 99); assert.equal(w.verdict, 'luck'); assert.equal(T.without(f, [99], 120).length, 119);
-  const kept = T.readTraining({ rounds: [saved({ hold: 120 }), saved({ hold: '<b>' }), saved({ hold: 999 })], prefs: { hold: 250 } }); assert.deepEqual(kept.rounds.map(x => x.hold), [120]); assert.equal(kept.prefs.hold, 250);
+  const kept = T.readTraining({ rounds: [saved({ hold: 120 }), saved({ hold: '<b>' }), saved({ hold: 1999 })], prefs: { hold: 250 } }); assert.deepEqual(kept.rounds.map(x => x.hold), [120]); assert.equal(kept.prefs.hold, 250);
   assert.equal(T.readTraining(null).prefs.hold, 60);
 });
 test('practice and tests are kept apart, and an open test shows nothing', () => {
@@ -238,4 +238,35 @@ test('each reason to pass is the opposite of one to enter, in the words of the s
   assert.deepEqual(T.turnTags(['צלב זהב', 'התנגדות', 'אחר'], 1, -1), ['צלב מוות', 'תמיכה', 'אחר']);
   // The names of before are read as the names of now.
   assert.deepEqual(T.nowTags(['מגמה ברורה', 'RSI', 'RSI תומך בירידה', 'תנועה חריגה'], -1), ['מגמת ירידה', 'RSI בעד', 'תנועה חריגה']);
+});
+
+test('the end of the time is a question, and a position that is held on goes to the end of the prices', () => {
+  const f = ahead([101, 102, 103, 104, 105, 106]), short = { ...managed, hold: 3 }, a = M.manage(short, f);
+  assert.deepEqual([a.over, a.at, a.alerts], [false, 2, ['time']]);
+  const on = M.manage(short, f, [{ i: 2, do: 'hold' }]); assert.equal(on.over, true); assert.deepEqual([on.out.kind, on.out.at], ['data', 59]);
+  assert.equal(on.out.held, 0.6);   // the comparison stays with the time that was planned
+  assert.equal(M.manage(short, f, [{ i: 2, do: 'close' }]).out.at, 2);
+  const late = { ...managed, hold: 60, shown: 300, acts: [] }; assert.equal(M.goodPosition(late).shown, 300);
+  assert.equal(T.readTraining({ open: { symbol: 'AAPL', date: '2015-05-05', pos: late } }).open.pos.shown, 300);
+});
+test('a following stop only comes closer, by each of its kinds, for a long and for a short', () => {
+  const f = ahead([103, 106, 109, 107, 105, 103, 100]), out = M.manage(managed, f, [{ i: 0, do: 'hold', trail: 'r1' }]);
+  // 1R is 5: the stop stood at 104 after the high of 109, and is taken on the way down.
+  assert.equal(out.over, false); assert.deepEqual(out.moves.map(m => m.stop), [98, 101, 104]);
+  const all = M.manage(managed, f, [{ i: 0, do: 'hold', trail: 'r1' }, ...[1, 2, 3, 4].map(i => ({ i, do: 'hold' }))]); assert.deepEqual([all.out.kind, all.out.at, all.out.exit], ['stop', 5, 104]);
+  assert.equal(M.stopAt(managed, out.moves, 1), 98); assert.equal(M.stopAt(managed, out.moves, 0), 95);
+  const s = { side: -1, entry: 100, stop: 105, target: 80, hold: 60 }, down = M.manage(s, ahead([97, 94, 91, 93, 95, 97]), [{ i: 0, do: 'hold', trail: 'r1' }]); assert.deepEqual(down.moves.map(m => m.stop), [102, 99, 96]);
+  for (const kind of Object.keys(M.TRAILS)) for (const [p, l] of [[managed, [103, 106, 109, 108, 111, 115]], [s, [97, 94, 91, 92, 89, 85]]]) {
+    const m = M.manage({ ...p, target: p.side > 0 ? 500 : 1 }, ahead(l), [{ i: 0, do: 'hold', trail: kind }]).moves; m.forEach((x, i) => assert.ok(i === 0 || (x.stop - m[i - 1].stop) * p.side > 0, kind));
+  }
+  assert.equal(M.manage(managed, f, [{ i: 0, do: 'hold', trail: 'r1' }, { i: 1, do: 'hold', trail: 0 }]).moves.length, 1 + 0);
+});
+test('a stop that is moved away has to be opened first, and what it cost is counted', () => {
+  assert.notEqual(M.moveError({ ...managed, stop: 90 }, managed, 101), ''); assert.equal(M.moveError({ ...managed, stop: 90 }, managed, 101, true), '');
+  assert.equal(holdTo(managed, managed, 'stop', 80, 101, [70, 130])[0], 95); assert.equal(holdTo(managed, managed, 'stop', 80, 101, [70, 130], true)[0], 80);
+  const out = M.manage(managed, ahead([97, 94, 88, 84]), [{ i: 0, do: 'hold', stop: 85 }]).out;
+  assert.deepEqual([out.kind, out.r, out.wide], ['stop', -3, { n: 1, r: -1 }]);
+  const lucky = M.manage(managed, ahead([97, 94, 98, 104]), [{ i: 0, do: 'hold', stop: 85 }, ...[1, 2, 3, 4, 59].map(i => ({ i, do: 'hold' }))]).out; assert.ok(lucky.r > 0); assert.equal(lucky.wide.r, -1);
+  const m = M.manageStats([saved({ managed: true, out: { ...out, at: 3, start: 0 } })]); assert.equal(m.wide, 1); near(m.cost, -2);
+  assert.equal(M.goodActs([{ i: 1, do: 'hold', trail: 'x' }, { i: 1, do: 'hold', trail: 'ma' }]).length, 1);
 });

@@ -56,11 +56,11 @@ export function dragTo(plan, line, price, [lo, hi]) {
   // Close to the last price, the entry holds on to it.
   return [line === 'entry' && Math.abs(v - 100) < (hi - lo) / 80 && a <= 100 && b >= 100 ? 100 : Number(v.toFixed(2)), v === price];
 }
-/** The same for a position that is already held. was: the lines before · price: the last close. The stop only comes closer to the price. */
-export function holdTo(plan, was, line, price, last, [lo, hi]) {
+/** The same for a position that is already held. was: the lines before · price: the last close. The stop only comes closer to the price, unless it is loose. */
+export function holdTo(plan, was, line, price, last, [lo, hi], loose = false) {
   const up = plan.side > 0, gap = (hi - lo) / 200, above = (line === 'target') === up, near = above ? last + gap : last - gap;
   // A line the price is already past, or closer to than the gap, stays where it was until it is pulled away.
-  const [a, b] = line === 'target' ? (up ? [near, MOST] : [LEAST, near]) : up ? [was.stop, Math.max(was.stop, near)] : [Math.min(was.stop, near), was.stop], v = Math.max(a, Math.min(b, price));
+  const [a, b] = line === 'target' ? (up ? [near, MOST] : [LEAST, near]) : up ? [loose ? LEAST : was.stop, Math.max(was.stop, near)] : [Math.min(was.stop, near), loose ? MOST : was.stop], v = Math.max(a, Math.min(b, price));
   return [Number(v.toFixed(2)), v === price];
 }
 /** How deep a height on the chart is inside its edge: 0 to 1 at the top, 0 to -1 at the bottom. */

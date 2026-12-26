@@ -1,0 +1,45 @@
+/* The trial of ?style (js/style-demo.js). corner-shape: where a browser does not know it, the same corners are simply round. */
+#styleDemo { position: fixed; z-index: 60; inset-block-end: 16px; inset-inline: 0; width: max-content; max-width: calc(100vw - 20px); margin: 0 auto; padding: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; background: var(--surface); box-shadow: var(--shadow-hover); }
+#styleDemo .seg { align-items: center; } #styleDemo .seg span { padding-inline: 8px 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.phone #styleDemo { inset-block-end: calc(76px + env(safe-area-inset-bottom)); gap: 4px; padding: 5px; } .phone #styleDemo button { padding-inline: 9px; min-height: 36px; }
+#styleDemo[hidden] { display: none; }
+:root:has(#styleDemo:not([hidden])) body { padding-block-end: 80px; }
+
+/* ── The leading result, white on the accent ── */
+:root[data-demo-lead] { --lead: oklch(from var(--accent) min(l, .5) c h); }
+:root[data-demo-lead] .main :is(#kpis > .kpi:first-child, #growthKpis > .kpi:first-child, .pos-cards:not(.is-none) > .is-size) { background: var(--lead); border-color: var(--lead); color: #fff; }
+:root[data-demo-lead] .main :is(#kpis > .kpi:first-child, #growthKpis > .kpi:first-child, .pos-cards:not(.is-none) > .is-size):has(.is-loss) { background: oklch(from var(--loss) min(l, .48) c h); border-color: transparent; }
+:root[data-demo-lead] .main :is(#kpis > .kpi:first-child, #growthKpis > .kpi:first-child, .pos-cards:not(.is-none) > .is-size) :is(.kpi-label, .kpi-value, .kpi-note, .kpi-words, .kpi-value *, .kpi-note *, .kpi-words *) { color: #fff; }
+
+/* ── Convex and concave ── */
+:root[data-demo-shape="wave"] {
+  .main .card, .sidebar { border-radius: 30px 3px 30px 3px; }
+  .main .kpi { border-radius: 50% / 9px; }
+  .main .pos-pair, .main .pos-pair > .kpi { border-radius: 16px; corner-shape: round; }
+  .main .kpi:nth-child(even):not(.pos-pair *) { border-radius: 18px; corner-shape: scoop; }
+  .slider-track { border-radius: 16px 3px 16px 3px; }
+  .btn-primary { border-radius: 50% / 9px; padding-inline: 24px; }
+  .btn-ghost { border-radius: 14px 2px 14px 2px; }
+  .seg, .area-tabs, .notes-mode, .top-currency { border-radius: 14px 3px 14px 3px; }
+  :is(.seg, .area-tabs, .notes-mode, .top-currency) button, .slide-mark { border-radius: 7px; corner-shape: scoop; }
+  .icon-btn { border-radius: 50% / 7px; }
+  :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"]), select, textarea) { border-radius: 12px 2px 12px 2px; }
+  .inv-chip { border-radius: 9px; corner-shape: scoop; }
+  .tree-item { border-radius: 14px 2px 14px 2px; }
+  .tree-item .ico { border-radius: 9px 2px 9px 2px; }
+}
+/* ── Cut corners ── */
+:root[data-demo-shape="cut"] {
+  .main .card, .sidebar { border-radius: 24px 0 24px 0; corner-shape: bevel; }
+  .main .kpi { border-radius: 0 16px 0 16px; corner-shape: bevel; }
+  .main .pos-pair, .main .pos-pair > .kpi { border-radius: 14px; corner-shape: bevel; }
+  .slider-track { border-radius: 11px 0 11px 0; corner-shape: bevel; }
+  .btn-primary, .btn-ghost { border-radius: 11px 0 11px 0; corner-shape: bevel; }
+  .seg, .area-tabs, .notes-mode, .top-currency { border-radius: 10px 0 10px 0; corner-shape: bevel; }
+  :is(.seg, .area-tabs, .notes-mode, .top-currency) button, .slide-mark { border-radius: 8px 0 8px 0; corner-shape: bevel; }
+  .icon-btn { border-radius: 9px 0 9px 0; corner-shape: bevel; }
+  :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"]), select, textarea) { border-radius: 0 9px 0 9px; corner-shape: bevel; }
+  .inv-chip { border-radius: 9px 0 9px 0; corner-shape: bevel; }
+  .tree-item { border-radius: 9px 0 9px 0; corner-shape: bevel; }
+  .tree-item .ico { border-radius: 7px 0 7px 0; corner-shape: bevel; }
+}

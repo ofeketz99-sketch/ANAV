@@ -1,8 +1,8 @@
 // A position that is managed while it is held: the target is a place to decide at and not a sale, and only the stop is an order.
 // The days go by until something calls for a decision; what was decided there is kept, and the same days with the same decisions
 // always give the same result. No page, no network and no storage.
-import { closes, sma } from './indicators.js';
-import { play, holdOf } from './training.js';
+import { closes, sma, atr } from './indicators.js';
+import { play, holdOf, FAR } from './training.js';
 
 const NEAR = 0.9, QUIET = 10;      // how much of the way to the target is close to it; days between two stops at the average
 const cut = (v, d = 3) => Number(v.toFixed(d));
@@ -22,11 +22,29 @@ function trade(b, a, price, side, risk) {
   else if (a.do === 'buy' && canBuy(b, a.part)) { const q = b.qty * a.part; b.avg = (b.avg * b.qty + price * q) / (b.qty + q); b.qty += q; }
 }
 export const canBuy = (b, part) => b.qty * (1 + part) <= MOST_HELD + 1e-9;
-/** The lines as they stood along the way: [{ from: the bar it starts at, stop, target, avg }]. */
-export function path(plan, f, acts, { start, fill }) {
+/** The lines as they stood along the way: [{ from: the bar it starts at, stop, target, avg }]. moves: where the stop stood, as manage() gives them. */
+export function path(plan, f, acts, { start, fill }, moves = []) {
   const out = [{ from: f.at + 1 + start, stop: plan.stop, target: plan.target, avg: fill }];
-  acts.forEach((a, k) => { const l = levels(plan, acts.slice(0, k + 1)); out.push({ from: f.at + 2 + a.i, stop: l.stop, target: l.target, avg: book(plan, f, acts.slice(0, k + 1), fill).avg }); });
+  for (const i of [...new Set([...acts, ...moves].map(x => x.i))].sort((a, b) => a - b)) {
+    const l = acts.filter(a => a.i <= i);
+    out.push({ from: f.at + 2 + i, stop: moves.length ? stopAt(plan, moves, i + 1) : levels(plan, l).stop, target: levels(plan, l).target, avg: book(plan, f, l, fill).avg });
+  }
   return out;
+}
+/** Where the stop stands once so many days have gone by. */
+export const stopAt = (plan, moves, shown) => moves.findLast(m => m.i < shown)?.stop ?? plan.stop;
+
+// ── A stop that follows the price ──
+export const TRAILS = { r1: '1R', r2: '2R', atr: 'ATR×3', ma: 'SMA 20' };
+/** Where a following stop would stand at the close of day i: behind the furthest price since the entry, or at the average of 20 days.
+ *  It is only a place: whoever uses it moves the stop closer, and never back. null when it cannot stand there today. */
+export function trailAt(kind, plan, f, i, { start, fill }) {
+  const { side } = plan, k = f.at + 1 + i, risk = Math.abs(plan.entry - plan.stop), seen = f.bars.slice(0, k + 1), days = f.bars.slice(f.at + 1 + start, k + 1), close = f.bars[k][4];
+  if (!TRAILS[kind] || i < start) return null;
+  // What a price did on the day it was bought, before it was bought, is unknown, so only that day's close counts.
+  const far = days.reduce((m, b, n) => { const v = n === 0 && Math.abs(b[1] - fill) > 0.001 ? b[4] : side > 0 ? b[2] : b[3]; return side > 0 ? Math.max(m, v) : Math.min(m, v); }, fill);
+  const v = kind === 'ma' ? sma(closes(seen.slice(-20)), 20).at(-1) : far - side * (kind === 'atr' ? 3 * atr(seen.slice(-120)).at(-1) : (kind === 'r2' ? 2 : 1) * risk);
+  return Number.isFinite(v) && v > 0 && (close - v) * side > 0 ? cut(v, 2) : null;
 }
 /** The target after one that was reached: as far again as the first one was from the entry, until it is ahead of the price. */
 export function nextTarget(plan, target, price) {
@@ -50,17 +68,20 @@ export function cleanEntry(plan, days, { start, fill }) {
 /** Plays a managed position. acts: [{ i, do: 'hold' | 'sell' | 'buy' | 'close', part?, stop?, target? }], i: the day, after the decision day, at whose close it was decided.
  *  Gives { over: false, at, alerts, start, fill } where a decision is needed ('target', 'near', 'drop', 'average'), or { over: true, out }.
  *  out is as of play(), and also peak and low (the most and the least the whole position showed, with its sales and purchases), clean (the entry), held (R of the same entry held to the end) and fixed (R of a sale at the target).
- *  acts null: nobody decides, and the position is held to its stop or its last day. */
-export function manage(plan, f, acts = []) {
-  const days = f.bars.slice(f.at + 1, f.at + 1 + holdOf(plan)), first = play(plan, days);
-  if (AFTER_ENTRY.includes(first.kind)) return { over: true, out: first };
+ *  An act may also carry trail: a kind of TRAILS, or 0 to stop following. The last day of the plan is a question too ('time'), and a position that is held on goes to the end of the prices.
+ *  moves: [{ i, stop }], the stop from the day after i. out.wide: when the stop was moved away, { n: how many times, r: the result had it stayed }.
+ *  acts null: nobody decides, and the position is held to its stop or the last day of the plan. firm: the same decisions, with a stop that never moves away. */
+export function manage(plan, f, acts = [], firm = false) {
+  const days = f.bars.slice(f.at + 1), limit = Math.min(holdOf(plan), days.length) - 1, first = play(plan, days), moves = [];
+  if (AFTER_ENTRY.includes(first.kind)) return { over: true, out: first, moves };
   const { side } = plan, { start, fill } = first, risk = Math.abs(plan.entry - plan.stop), r = price => (price - fill) * side / risk;
   const v = closes(f.bars.slice(0, f.at + 1 + days.length)), avg = sma(v, 50), beyond = k => (v[k] - avg[k]) * side;
   const b = book(plan, f, [], fill);
-  let { stop, target } = plan, best = 0, peak = 0, trough = 0, worst = 0, near = null, reached = null, fell = null, quiet = -Infinity;
+  let { stop, target } = plan, trail = 0, wide = 0, best = 0, peak = 0, trough = 0, worst = 0, near = null, reached = null, fell = null, quiet = -Infinity;
   const end = (kind, at, price) => {
     const out = { kind, start, at, fill, exit: cut(price, 4), r: cut(b.at(price)), best: cut(best), peak: cut(Math.max(peak, b.at(price))), low: cut(Math.min(trough, b.at(price))), worst: cut(worst) };
-    return { over: true, out: acts ? { ...out, clean: cleanEntry(plan, days, first), held: manage(plan, f, null).out.r, fixed: first.r } : out };
+    if (!acts || firm) return { over: true, out, moves };
+    return { over: true, moves, out: { ...out, clean: cleanEntry(plan, days.slice(0, limit + 1), first), held: manage(plan, f, null).out.r, fixed: first.r, ...(wide ? { wide: { n: wide, r: manage(plan, f, acts, true).out.r } } : {}) } };
   };
   for (let i = start; i < days.length; i++) {
     const [, open, high, low, close] = days[i], inside = i === start && Math.abs(open - fill) > 0.001;
@@ -71,7 +92,7 @@ export function manage(plan, f, acts = []) {
     trough = Math.min(trough, b.at(against));
     best = Math.max(best, r(along));
     peak = Math.max(peak, b.at(along));
-    if (i === days.length - 1) return end('time', i, close);
+    if (i === days.length - 1 || !acts && i === limit) return end(i > limit ? 'data' : 'time', i, close);
     if (!acts) continue;
     // Each thing stops the days once: a target until it is moved, a fall until there is a new high, and the average not again right away.
     const alerts = [], k = f.at + 1 + i;
@@ -80,21 +101,29 @@ export function manage(plan, f, acts = []) {
     if (best >= 1 && fell !== best && best - r(close) >= 1) { alerts.push('drop'); fell = best; }
     if (i > start && i - quiet >= QUIET && avg[k - 1] !== null && beyond(k - 1) > 0 && beyond(k) < 0) alerts.push('average');
     if (alerts.length) quiet = i;
-    const act = acts.find(a => a.i === i);
-    if (!act) { if (alerts.length) return { over: false, at: i, alerts, start, fill }; continue; }
-    if (act.do === 'close') return end('left', i, close);
-    trade(b, act, close, side, risk);
-    if (Number.isFinite(act.stop)) stop = act.stop;
-    if (Number.isFinite(act.target)) target = act.target;
+    if (i === limit) alerts.unshift('time');
+    const act = acts.find(a => a.i === i), was = stop;
+    if (act?.do === 'close') return end('left', i, close);
+    if (act) {
+      trade(b, act, close, side, risk);
+      if (Number.isFinite(act.stop)) { const back = (act.stop - stop) * side < -0.005; if (back) wide++; if (!back || !firm) stop = act.stop; }
+      if (Number.isFinite(act.target)) target = act.target;
+      if (act.trail !== undefined) trail = act.trail;
+    }
+    const to = trail ? trailAt(trail, plan, f, i, first) : null;
+    if (to !== null && (to - stop) * side > 0) stop = to;
+    if (stop !== was) moves.push({ i, stop });
+    if (!act && alerts.length && !firm) return { over: false, at: i, alerts, start, fill, moves };
   }
 }
 /** The stop and the target after the decisions made so far. */
 export const levels = (plan, acts) => acts.reduce((p, a) => ({ ...p, ...(Number.isFinite(a.stop) ? { stop: a.stop } : {}), ...(Number.isFinite(a.target) ? { target: a.target } : {}) }), { ...plan });
-/** What is wrong with moved lines, or ''. was: the lines before · price: the last close. A stop only comes closer, so that a loss never grows. */
-export function moveError(p, was, price) {
+export const trailOf = acts => acts.findLast(a => a.trail !== undefined)?.trail || 0;
+/** What is wrong with moved lines, or ''. was: the lines before · price: the last close. A stop only comes closer, unless it was opened on purpose (loose). */
+export function moveError(p, was, price, loose = false) {
   const up = p.side > 0;
   if (![p.stop, p.target].every(v => Number.isFinite(v) && v > 0)) return 'צריך סטופ ויעד.';
-  if ((p.stop - was.stop) * p.side < -0.005) return 'את הסטופ אפשר רק לקרב למחיר, לא להרחיק.';
+  if (!loose && (p.stop - was.stop) * p.side < -0.005) return 'הסטופ נעול להרחקה. אפשר לקרב אותו למחיר, או לפתוח את הנעילה.';
   if (p.stop !== was.stop && (price - p.stop) * p.side <= 0) return `הסטופ צריך להיות ${up ? 'מתחת למחיר' : 'מעל המחיר'} של היום.`;
   if (p.target !== was.target && (p.target - price) * p.side <= 0) return `היעד צריך להיות ${up ? 'מעל המחיר' : 'מתחת למחיר'} של היום.`;
   return '';
@@ -107,11 +136,12 @@ export function manageStats(rounds) {
     n: l.length, good: l.filter(r => r.out.clean === true).length, bad: l.filter(r => r.out.clean === false).length,
     up: up.length, kept: mean(up.map(r => Math.max(0, Math.min(1, r.out.r / (r.out.peak || r.out.best))))),
     held: mean(l.map(r => r.out.r - r.out.held)), fixed: mean(l.map(r => r.out.r - r.out.fixed)),
+    wide: l.filter(r => r.out.wide).length, cost: l.reduce((sum, r) => sum + (r.out.wide ? r.out.r - r.out.wide.r : 0), 0),   // how many had the stop moved away, and what it added or took in all
   };
 }
 /** The saved part of an open managed position, or null when it is not whole. */
 export function goodPosition(p) {
-  if (!p || typeof p !== 'object' || ![1, -1].includes(p.side) || ![p.entry, p.stop, p.target].every(v => Number.isFinite(v) && v > 0) || !Number.isInteger(p.hold) || !Number.isInteger(p.shown) || p.shown < 0 || p.shown > p.hold) return null;
+  if (!p || typeof p !== 'object' || ![1, -1].includes(p.side) || ![p.entry, p.stop, p.target].every(v => Number.isFinite(v) && v > 0) || !Number.isInteger(p.hold) || !Number.isInteger(p.shown) || p.shown < 0 || p.shown > FAR) return null;
   return { side: p.side, entry: p.entry, stop: p.stop, target: p.target, hold: p.hold, shown: p.shown, tags: (Array.isArray(p.tags) ? p.tags : []).filter(t => typeof t === 'string'), note: String(p.note || ''), acts: goodActs(p.acts) };
 }
-export const goodActs = l => (Array.isArray(l) ? l : []).filter(a => a && Number.isInteger(a.i) && a.i >= 0 && DOES.includes(a.do) && (!['sell', 'buy'].includes(a.do) || PARTS.includes(a.part)) && [a.stop, a.target].every(v => v === undefined || Number.isFinite(v)));
+export const goodActs = l => (Array.isArray(l) ? l : []).filter(a => a && Number.isInteger(a.i) && a.i >= 0 && DOES.includes(a.do) && (!['sell', 'buy'].includes(a.do) || PARTS.includes(a.part)) && [a.stop, a.target].every(v => v === undefined || Number.isFinite(v)) && (a.trail === undefined || a.trail === 0 || Object.hasOwn(TRAILS, a.trail)));

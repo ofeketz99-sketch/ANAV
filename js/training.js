@@ -6,6 +6,7 @@ import { goodPosition, goodActs } from './training-manage.js';
 
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
+export const FAR = 1000;                     // and the most days that are kept after the decision, for a position that is held on past its time
 const ORDER_DAYS = 10;                       // how long an order away from the price waits
 const LIMIT = 1000;                          // rounds kept
 const round = (v, d = 2) => Number(v.toFixed(d));
@@ -13,7 +14,7 @@ const DAY = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
 export const shiftDay = (d, n) => iso(Date.parse(d + 'T00:00:00Z') + n * DAY);
 
 // ── Which chart ──
-const STRETCH = 1250;                        // calendar days asked for, enough for BEFORE and MOST with room to choose a day
+const STRETCH = 1800;                        // calendar days asked for, enough for BEFORE and MOST with room to choose a day
 /** A company and a random stretch of its history: { paper, from, to }. recent: symbols to leave out. */
 export function draw(papers, today, recent = [], random = Math.random) {
   const free = papers.filter(p => !recent.includes(p.symbol)), paper = (free.length ? free : papers)[Math.floor(random() * (free.length || papers.length))];
@@ -39,10 +40,10 @@ export function frame(bars, date) {
   const i = bars.findIndex(b => b[0] === date);
   if (i < BEFORE - 1 || bars.length - 1 - i < AFTER) return null;
   const k = 100 / bars[i][4];
-  return { bars: bars.slice(i - BEFORE + 1, i + MOST + 1).map(b => [b[0], ...b.slice(1).map(v => v * k)]), at: BEFORE - 1 };
+  return { bars: bars.slice(i - BEFORE + 1, i + FAR + 1).map(b => [b[0], ...b.slice(1).map(v => v * k)]), at: BEFORE - 1 };
 }
 /** The dates to ask for when a round is opened again. */
-export const rangeOf = date => ({ from: shiftDay(date, -Math.ceil(BEFORE * 1.5) - 10), to: shiftDay(date, Math.ceil(MOST * 1.5) + 10) });
+export const rangeOf = date => ({ from: shiftDay(date, -Math.ceil(BEFORE * 1.5) - 10), to: shiftDay(date, Math.ceil(FAR * 1.5) + 10) });
 
 // ── The plan ──
 export function firstPlan(f, side = 1) {
@@ -270,11 +271,11 @@ const openOf = t => { const o = goodOpen(t.open), pos = o && t.managed ? goodPos
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
-    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= MOST)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
+    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true },
-    open: goodOpen(o.open), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
+    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true },
+    open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
 }
 /** The rounds of practice; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */

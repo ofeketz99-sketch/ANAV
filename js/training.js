@@ -2,6 +2,7 @@
 // and what followed is played. Here are the rules only: which chart, what became of the plan, whether a jump that nobody
 // could see decided it, and the statistics. No page, no network and no storage.
 import { closes, sma, rsi, stochRsi, macd, atr } from './indicators.js';
+import { goodPosition, goodActs } from './training-manage.js';
 
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
@@ -160,7 +161,7 @@ export function causeOf(jump, spy, events) {
 }
 
 export const VERDICTS = {
-  right: 'צדקת שוויתרת', small: 'לא היה כאן הרבה', luck: 'מהלך שלא היה אפשר לדעת', missed: 'פספסת משהו בטרייד', unclear: 'מהלך בלי סימנים ברורים',
+  right: 'ויתור נכון', small: 'מהלך קטן', luck: 'לא היה אפשר לדעת', missed: 'פספסת מהלך', unclear: 'מהלך שקשה לזהות',
 };
 /** The judgement of a round. For a pass: what the plan on the chart would have done, and whether a rise was one to be seen.
  *  For a position: whether the result turned on a jump. { verdict, luck, jump, cause, text, filed, signs, market } */
@@ -170,9 +171,9 @@ export function judge(f, r, spy = null, events = null) {
   const market = spy ? sum(f.at + 1, f.at + 1 + out.at) : null, said = signs(f, side), base = { market, signs: said.map(([t, ok]) => [t, ok ? 1 : 0]) };
   // The jumps that pushed the way the result went, and the same plan without them.
   const won = out.r > 0, pushed = list.filter(j => Math.sign(j.move) === side * (won ? 1 : -1)), top = pushed.toSorted((a, b) => b.size - a.size)[0];
-  const calm = pushed.length ? play({ ...r }, without(f, pushed.map(j => j.i), holdOf(r))) : out;
+  const calm = pushed.length && !(r.managed && r.act === 'enter') ? play({ ...r }, without(f, pushed.map(j => j.i), holdOf(r))) : out;
   const shown = top ? { jump: top, ...causeOf(top, spy, events) } : {};
-  if (r.act === 'enter') return { ...base, ...shown, luck: !!top && (won ? calm.r <= 0 : out.r < 0 && calm.r >= 0) };
+  if (r.act === 'enter') return { ...base, ...shown, luck: !!top && !(r.managed && r.act === 'enter') && (won ? calm.r <= 0 : out.r < 0 && calm.r >= 0) };
   if (out.r <= 0) return { ...base, verdict: 'right' };
   if (out.r < 1) return { ...base, verdict: 'small' };
   if (top && calm.r < 1) return { ...base, ...shown, verdict: 'luck', luck: true };
@@ -182,7 +183,8 @@ export const verdictOf = r => r.mine || r.why?.verdict || null;
 
 // ── Statistics ──
 export const isRight = r => {
-  if (r.act === 'enter') return ['unfilled', 'void'].includes(r.out.kind) ? null : r.out.r > 0;
+  // A managed position is sold by the user's own decisions, so its entry is judged by itself: did it go the right way first.
+  if (r.act === 'enter') return ['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0;
   const v = verdictOf(r);
   return v === 'right' ? true : v === 'missed' || v === 'unclear' ? false : null;   // a small move or bad luck says nothing about the decision
 };
@@ -237,14 +239,15 @@ export function conclusions(rounds) {
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/, SYMBOL = /^[A-Z0-9.\-]{1,12}$/;
 const goodOpen = o => (obj(o) && SYMBOL.test(o.symbol) && DATE.test(o.date) ? { symbol: o.symbol, date: o.date } : null);
+const openOf = t => { const o = goodOpen(t.open), pos = o && t.managed ? goodPosition(t.open.pos) : null; return pos ? { ...o, pos } : o; };
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
-    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= MOST)).slice(-LIMIT);
+    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= MOST)).slice(-LIMIT).map(r => (r.acts === undefined ? r : { ...r, acts: goodActs(r.acts) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER },
-    open: goodOpen(o.open), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: goodOpen(t.open) } : null,
+    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true },
+    open: goodOpen(o.open), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
 }
 /** The rounds of practice; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
@@ -252,5 +255,5 @@ export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {
   const by = new Map();
   for (const r of s.rounds) if (r.test && r.test !== s.test?.id) { if (!by.has(r.test)) by.set(r.test, []); by.get(r.test).push(r); }
-  return [...by].map(([id, rounds]) => ({ id, at: rounds.at(-1).at, size: rounds[0].size || rounds.length, rounds, stats: stats(rounds) })).reverse();
+  return [...by].map(([id, rounds]) => ({ id, at: rounds.at(-1).at, size: rounds[0].size || rounds.length, managed: rounds.some(r => r.managed), rounds, stats: stats(rounds) })).reverse();
 }

@@ -1461,10 +1461,10 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tc-back { stroke: var(--c); stroke-opacity: .65; stroke-dasharray: 4 4; pointer-events: none; } [data-theme="dark"] .tc-back { stroke-opacity: .8; }
 .tc-label rect { fill: var(--surface); stroke: var(--c); stroke-opacity: .55; } .tc-label text { fill: var(--c); font-size: 11.5px; font-weight: 700; text-anchor: middle; direction: rtl; unicode-bidi: plaintext; }
 .tc-label { pointer-events: none; }
-.tc-grab { fill: transparent; cursor: ns-resize; touch-action: none; } .tc-knob { fill: var(--surface); stroke: var(--c); stroke-width: 2; pointer-events: none; }
+.tc-grab { fill: transparent; cursor: ns-resize; touch-action: none; }
 .tc-path { stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 5 4; } .tc-dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
 .tc-tag rect { fill: var(--c); } .tc-tag text { fill: var(--on-accent); font-size: 11.5px; font-weight: 700; text-anchor: middle; }
-.tc-mark circle { fill: var(--warn-ink); } .tc-mark text { fill: var(--on-accent); font-size: 11px; font-weight: 800; text-anchor: middle; }
+.tc-mark circle { fill: var(--warn-ink); } .tc-mark.is-act circle { fill: var(--accent); } .tc-mark text { fill: var(--on-accent); font-size: 11px; font-weight: 800; text-anchor: middle; }
 .tc-cross { pointer-events: none; } .tc-cross line { stroke: var(--ink-3); stroke-dasharray: 3 3; stroke-opacity: .7; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
 .tr-panel > * { margin: 0; } .tr-panel h3 { margin-top: 6px; font-size: 13.5px; } .tr-panel p { font-size: 13.5px; line-height: 1.5; }
@@ -1491,6 +1491,19 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-result.is-right { color: var(--gain); } .tr-result.is-missed { color: var(--loss); }
 .tr-play { display: flex; flex-wrap: wrap; gap: 8px; } .tr-play svg { width: 14px; height: 14px; }
 .tr-paper { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .tr-paper b { font-size: 16px; } .tr-paper .sub { margin: 0; }
+.tr-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .tr-verdict .tr-result { margin: 0; }
+.tr-did { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--ink); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.tr-facts { display: grid; margin: 0; font-size: 13px; } .tr-facts div { display: grid; grid-template-columns: 8.2em minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.tr-facts dt { color: var(--ink-2); } .tr-facts dd { margin: 0; font-weight: 600; } .tr-facts small { display: block; color: var(--ink-2); font-size: 12.5px; font-weight: 400; }
+.tr-facts.is-wide { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 0 24px; margin-top: 8px; } .tr-facts.is-wide div { grid-template-columns: 1fr; gap: 2px; } .tr-facts.is-wide dd { font-size: 17px; font-weight: 800; }
+.tr-mine summary { color: var(--ink-2); font-size: 12.5px; cursor: pointer; } .tr-mine[open] summary { margin-bottom: 8px; }
+.tr-acts { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 13px; } .tr-acts li { display: flex; gap: 8px; } .tr-acts b { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 18px; text-align: center; }
+.tr-panel .form-actions.is-ask { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .is-ask > :first-child { grid-column: 1 / -1; }
+.tr-nums.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tr-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; max-width: 720px; margin: 14px auto; text-align: start; }
+.tr-kinds button { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tr-kinds button:hover { background: var(--hover); } .tr-kinds [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 .75px var(--accent); }
+.tr-kinds span { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; } .tr-walk .tr-kinds { flex: 1 1 100%; margin: 0; max-width: none; }
 .tr-signs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .tr-signs li { display: flex; align-items: center; gap: 6px; } .tr-signs svg { width: 14px; height: 14px; flex: none; } .tr-signs span { color: var(--ink-2); }
 .tr-note { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1604,7 +1617,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 640px) {
   .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
-  .tr-panel:has(> .tr-live) > h2 { display: none; } .tr-panel:has(> .tr-live) > .seg { order: 5; }
+  .tr-panel:has(> .tr-live) > h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(> .tr-live) > .seg { order: 5; }
 }
 
 /* ── The kind of a trade, and the settings of papers ── */

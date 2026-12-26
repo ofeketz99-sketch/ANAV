@@ -56,6 +56,13 @@ export function dragTo(plan, line, price, [lo, hi]) {
   // Close to the last price, the entry holds on to it.
   return [line === 'entry' && Math.abs(v - 100) < (hi - lo) / 80 && a <= 100 && b >= 100 ? 100 : Number(v.toFixed(2)), v === price];
 }
+/** The same for a position that is already held. was: the lines before · price: the last close. The stop only comes closer to the price. */
+export function holdTo(plan, was, line, price, last, [lo, hi]) {
+  const up = plan.side > 0, gap = (hi - lo) / 200, above = (line === 'target') === up, near = above ? last + gap : last - gap;
+  // A line the price is already past, or closer to than the gap, stays where it was until it is pulled away.
+  const [a, b] = line === 'target' ? (up ? [near, MOST] : [LEAST, near]) : up ? [was.stop, Math.max(was.stop, near)] : [Math.min(was.stop, near), was.stop], v = Math.max(a, Math.min(b, price));
+  return [Number(v.toFixed(2)), v === price];
+}
 /** How deep a height on the chart is inside its edge: 0 to 1 at the top, 0 to -1 at the bottom. */
 export const edgeOf = (y, L) => {
   const near = Math.min(40, L.priceH * 0.09);   // less than the room left there, so that a line at rest is never inside it
@@ -100,15 +107,16 @@ export function spread(at, gap, lo, hi) {
 const span = (L, { from, to }) => { const x0 = Math.max(0, L.x(from) - L.step / 2); return [x0, Math.max(x0 + 6, Math.min(L.plotW, L.x(to) + L.step / 2))]; };
 // The two areas go behind the candles; the lines and the labels in front of them.
 function zones(plan, L, o) {
-  const [x0, x1] = span(L, o), w = x1 - x0, y = { target: L.y(plan.target), entry: L.y(plan.entry), stop: L.y(plan.stop) }, risk = Math.abs(plan.entry - plan.stop), box = (k, a, b) => `<rect class="tc-zone is-${k}" x="${x0.toFixed(1)}" y="${Math.min(a, b).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.abs(a - b).toFixed(1)}"/>`;
+  const [x0, x1] = span(L, o), w = x1 - x0, y = { target: L.y(plan.target), entry: L.y(plan.entry), stop: L.y(plan.stop) }, risk = o.risk || Math.abs(plan.entry - plan.stop), box = (k, a, b) => `<rect class="tc-zone is-${k}" x="${x0.toFixed(1)}" y="${Math.min(a, b).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.abs(a - b).toFixed(1)}"/>`;
   // Faint lines at every whole R on the way to the target.
   let steps = '';
   const total = Math.abs(plan.target - plan.entry) / risk;
   if (total <= 12) for (let n = 1; n < total - 0.05; n++) steps += `<line class="tc-r" x1="${x0}" x2="${x1}" y1="${L.y(plan.entry + plan.side * n * risk)}" y2="${L.y(plan.entry + plan.side * n * risk)}"/>`;
-  return box('target', y.entry, y.target) + box('stop', y.entry, y.stop) + steps;
+  // A stop that was moved past the entry keeps a gain, so there is no loss to paint.
+  return box('target', y.entry, y.target) + ((plan.entry - plan.stop) * plan.side > 0 ? box('stop', y.entry, y.stop) : '') + steps;
 }
-function position(plan, L, { from, to, edit, exit }) {
-  const [x0, x1] = span(L, { from, to }), w = x1 - x0, total = Math.abs(plan.target - plan.entry) / Math.abs(plan.entry - plan.stop);
+function position(plan, L, { from, to, edit, exit, risk }) {
+  const [x0, x1] = span(L, { from, to }), w = x1 - x0, total = Math.abs(plan.target - plan.entry) / (risk || Math.abs(plan.entry - plan.stop));
   const kinds = ['target', 'entry', 'stop'], y = Object.fromEntries(kinds.map(k => [k, L.y(plan[k])]));
   const text = {
     target: `יעד ${pct(plan.side * (plan.target / plan.entry - 1) * 100)} · ${apart(total.toFixed(1) + 'R')}`,
@@ -121,7 +129,7 @@ function position(plan, L, { from, to, edit, exit }) {
   return `<g class="tc-pos">${x0 > 0 ? ['target', 'stop'].map(k => `<line class="tc-back is-${k}" x1="0" x2="${x0.toFixed(1)}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/>`).join('') : ''}${kinds.map(k => `<line class="tc-line is-${k}" x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/><line class="tc-guide is-${k}" x1="${x1.toFixed(1)}" x2="${L.plotW}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/>`).join('')}
     ${exit ? `<line class="tc-path ${exit.good ? 'is-target' : 'is-stop'}" x1="${L.x(exit.start)}" y1="${L.y(exit.fill)}" x2="${L.x(exit.at)}" y2="${L.y(exit.price)}"/><circle class="tc-dot ${exit.good ? 'is-target' : 'is-stop'}" cx="${L.x(exit.at)}" cy="${L.y(exit.price)}" r="5"/>` : ''}
     ${!edit && w < (L.plotW < 400 ? 60 : 170) ? '' : kinds.map((k, i) => `<g class="tc-label is-${k}" transform="translate(${mid.toFixed(1)} ${at[i].toFixed(1)})"><rect x="${-half}" y="-11" width="${2 * half}" height="22" rx="11"/><text y="4">${(narrow ? short : text)[k]}</text></g>`).join('')}
-    ${edit ? kinds.map(k => `<rect class="tc-grab" data-line="${k}" x="${x0.toFixed(1)}" y="${(y[k] - 15).toFixed(1)}" width="${(L.width - x0).toFixed(1)}" height="30"/><circle class="tc-knob is-${k}" cx="${x0.toFixed(1)}" cy="${y[k].toFixed(1)}" r="5"/>`).join('') : ''}</g>`;
+    ${edit ? kinds.filter(k => !edit.length || edit.includes(k)).map(k => `<rect class="tc-grab" data-line="${k}" x="${x0.toFixed(1)}" y="${(y[k] - 15).toFixed(1)}" width="${(L.width - x0).toFixed(1)}" height="30"/>`).join('') : ''}</g>`;
 }
 function pane(k, L, data) {
   const top = L.paneTop(k), h = L.sub, name = { rsi: 'RSI 14', stoch: 'Stoch RSI 14, 3, 3', macd: 'MACD 12, 26, 9' }[k];
@@ -144,7 +152,8 @@ function pane(k, L, data) {
   return `<g class="tc-pane"><line class="tc-split" x1="0" x2="${L.width}" y1="${top - GAP / 2}" y2="${top - GAP / 2}"/>${levels.map(v => `<line class="tc-level" x1="0" x2="${L.plotW}" y1="${y(v)}" y2="${y(v)}"/><text class="tc-tick" x="${L.plotW + 8}" y="${y(v) + 4}">${v}</text>`).join('')}${lines}
     <text class="tc-name" x="8" y="${top + 13}">${name} ${last.map(([v, c]) => (v === null || v === undefined ? '' : `<tspan style="fill:${c}" dx="6">${v.toFixed(k === 'macd' ? 2 : 0)}</tspan>`)).join('')}</text></g>`;
 }
-/** o: { bars, first, slots, width, height, plan, show, data, edit, from, to, exit, cut, hold, mark, dates, label } · cut: the last bar known when deciding. */
+/** o: { bars, first, slots, width, height, plan, show, data, edit, from, to, exit, cut, hold, mark, acts, risk, dates, label } · cut: the last bar known when deciding.
+ *  edit: true, or the names of the lines that can be dragged · acts: the bars at which something was decided, numbered in their order · risk: that of the plan, when the stop was moved. */
 export function tradeChart(o) {
   const L = layout(o), { bars, show, plan } = o, data = o.data || computeAll(bars, show), last = bars.at(-1), ticks = niceTicks(...L.range, Math.max(3, Math.round(L.priceH / 62)));
   const tags = [...(plan ? ['target', 'entry', 'stop'].map(k => [k, plan[k]]) : []), ...(plan && Math.abs(last[4] - plan.entry) < 0.005 ? [] : [['last', last[4]]])];
@@ -152,7 +161,7 @@ export function tradeChart(o) {
   const days = [];
   for (let i = L.first; i < L.first + o.slots; i++) if ((i - o.cut) % 20 === 0 && L.x(i) > 26 && L.x(i) < L.plotW - 20) days.push([L.x(i), o.dates ? (bars[i] ? bars[i][0].slice(2).split('-').reverse().join('/') : '') : i === o.cut ? 'היום' : (i > o.cut ? '+' : '−') + Math.abs(i - o.cut)]);
   const every = Math.ceil(days.length * (o.dates ? 62 : 42) / L.plotW), zero = days.findIndex(d => d[1] === 'היום');
-  const mark = (o.mark || []).filter(m => m.i >= L.first && bars[m.i]).map(m => `<g class="tc-mark" transform="translate(${L.x(m.i).toFixed(1)} ${(L.y(bars[m.i][2]) - 13).toFixed(1)})"><circle r="8"/><text y="4">!</text></g>`).join('');
+  const mark = (o.mark || []).filter(m => m.i >= L.first && bars[m.i]).map(m => `<g class="tc-mark" transform="translate(${L.x(m.i).toFixed(1)} ${(L.y(bars[m.i][2]) - 13).toFixed(1)})"><circle r="8"/><text y="4">!</text></g>`).join('') + (o.acts || []).map((i, k) => (i < L.first || !bars[i] ? '' : `<g class="tc-mark is-act" transform="translate(${L.x(i).toFixed(1)} ${Math.min(L.priceH - 10, L.y(bars[i][3]) + 14).toFixed(1)})"><circle r="8"/><text y="4">${k + 1}</text></g>`)).join('');
   const svg = `<svg class="tc" width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}" direction="ltr" role="img" aria-label="${o.label}">
     ${ticks.map(v => `<line class="tc-grid" x1="0" x2="${L.plotW}" y1="${L.y(v).toFixed(1)}" y2="${L.y(v).toFixed(1)}"/>${tagY.some(y => Math.abs(y - L.y(v)) < 17) ? '' : `<text class="tc-tick" x="${L.plotW + 8}" y="${(L.y(v) + 4).toFixed(1)}">${num(v)}</text>`}`).join('')}
     ${days.filter((_, i) => (i - Math.max(0, zero)) % every === 0).map(([x, t]) => `<line class="tc-grid" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${L.height - 20}"/><text class="tc-tick is-mid" x="${x.toFixed(1)}" y="${L.height - 5}">${t}</text>`).join('')}

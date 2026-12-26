@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
+import * as M from '../js/training-manage.js';
 import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
 import { PAPERS } from '../js/training-papers.js';
-import { niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout } from '../js/trade-chart.js';
+import { niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo } from '../js/trade-chart.js';
 import { closedGroups } from '../js/menu-groups.js';
 import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
 
@@ -188,4 +189,34 @@ test('conclusions compare only what has enough decisions, and say which way it w
   assert.deepEqual(Object.keys(by), ['act', 'edge', 'signs', 'sides', 'tags', 'missed']);
   assert.equal(by.edge.tone, 'good'); near(by.edge.bars[1][1], 100 / 3); assert.deepEqual(by.signs.bars.map(b => b[1]), [2, -1]); assert.equal(by.signs.tone, 'good');
   assert.match(by.tags.title, /מגמה.*היפוך/); assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
+});
+const managed = { side: 1, entry: 100, stop: 95, target: 110, hold: 60 };
+// A quiet past, and then days that close at the given prices; what is left of the time stays at the last of them.
+const ahead = list => { const past = made(T.BEFORE), l = [...list, ...Array(60 - list.length).fill(list.at(-1))]; return { at: T.BEFORE - 1, bars: [...past, ...l.map((c, i) => { const o = i ? l[i - 1] : 100; return [dateAt(T.BEFORE + i), o, Math.max(o, c), Math.min(o, c), c]; })] }; };
+test('a managed position stops where there is something to decide, and the target does not sell it', () => {
+  const f = ahead([103, 109.2, 112, 118, 112, 108]), a = M.manage(managed, f);
+  assert.deepEqual([a.over, a.at, a.alerts], [false, 1, ['near']]);
+  const b = M.manage(managed, f, [{ i: 1, do: 'hold' }]); assert.deepEqual([b.at, b.alerts], [2, ['target']]);
+  const c = M.manage(managed, f, [{ i: 1, do: 'hold' }, { i: 2, do: 'hold' }]); assert.deepEqual([c.at, c.alerts], [4, ['drop']]);
+  const out = M.manage(managed, f, [{ i: 1, do: 'hold' }, { i: 2, do: 'half' }, { i: 4, do: 'close' }]).out;
+  assert.equal(out.kind, 'left'); near(out.r, 2.4); assert.equal(out.best, 3.6); assert.equal(out.clean, true); near(out.held, 1.6); assert.equal(out.fixed, 2);
+});
+test('a moved stop sells, a position nobody touched ends with the time, and a decision never sees the days after it', () => {
+  const f = ahead([103, 112, 106, 90]), out = M.manage(managed, f, [{ i: 1, do: 'hold', stop: 108 }]).out; assert.deepEqual([out.kind, out.at, out.exit], ['stop', 2, 108]);
+  assert.equal(M.manage(managed, ahead([101, 102]), []).out.kind, 'time'); assert.equal(M.manage(managed, ahead([97, 90]), []).out.clean, false);
+  const g = { ...f, bars: f.bars.map((b, i) => (i > f.at + 2 ? [b[0], 50, 50, 50, 50] : b)) }; assert.deepEqual(M.manage(managed, f), M.manage(managed, g));
+  const short = M.manage({ side: -1, entry: 100, stop: 105, target: 90, hold: 60 }, ahead([97, 89])); assert.deepEqual([short.at, short.alerts], [1, ['target']]);
+});
+test('a held stop only comes closer, by hand and by dragging', () => {
+  const was = { ...managed }, range = [80, 130];
+  assert.match(M.moveError({ ...was, stop: 90 }, was, 112), /לקרב/); assert.match(M.moveError({ ...was, stop: 113 }, was, 112), /מתחת/); assert.match(M.moveError({ ...was, target: 111 }, was, 112), /מעל/); assert.equal(M.moveError({ ...was, stop: 105 }, was, 112), ''); assert.equal(M.moveError(was, was, 112), '');
+  assert.equal(holdTo(was, was, 'stop', 60, 112, range)[0], 95); assert.equal(holdTo(was, was, 'stop', 105, 112, range)[0], 105); assert.equal(holdTo(was, was, 'stop', 125, 112, range)[0], 111.75);
+  const s = { side: -1, entry: 100, stop: 105, target: 90, hold: 60 }; for (const k of ['stop', 'target']) for (const v of [1, 80, 95, 300]) assert.equal(M.moveError({ ...s, [k]: holdTo(s, s, k, v, 88, range)[0] }, s, 88), '');
+});
+test('the entry and the management are counted apart, and an open position is kept', () => {
+  const r = (o, x = {}) => saved({ managed: true, acts: [], out: { kind: 'left', at: 5, start: 0, best: 2, worst: 0, held: 0, fixed: 2, clean: true, ...o }, ...x }), list = [r({ r: 1 }), r({ r: -0.5, best: 0.5, clean: false }), r({ r: -0.2, clean: true })];
+  assert.deepEqual(list.map(T.isRight), [true, false, true]);
+  const m = M.manageStats([...list, saved()]); assert.equal(m.n, 3); assert.equal(m.good, 2); assert.equal(m.kept, 0.25); near(m.held, 0.1);
+  const pos = { ...managed, shown: 4, tags: ['RSI'], note: '', acts: [{ i: 1, do: 'hold' }, { i: 2, do: '<b>' }] }, open = { symbol: 'AAPL', date: '2015-05-05', pos }, t = { id: 't', size: 5, at: 'x', open };
+  assert.equal(T.readTraining({ test: { ...t, managed: true } }).test.open.pos.acts.length, 1); assert.equal(T.readTraining({ test: t }).test.open.pos, undefined); assert.equal(T.readTraining({ test: { ...t, managed: true, open: { ...open, pos: { side: 1 } } } }).test.open.pos, undefined);
 });

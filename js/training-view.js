@@ -8,6 +8,9 @@ import { INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, pr
 import { MarketData } from './market-data.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
+import { openMenu } from './more-menu.js';
+import { openMemory } from './training-memory.js';
+import { insight, better, marketOn, LEAST, FEW } from './training-insight.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -61,7 +64,8 @@ export function createTraining({ get, set, onTab }) {
   const ahead = () => { next ||= find(null).catch(() => null); };
   const take = async () => { const n = next; next = null; return (n && await n) || find(null); };
   let index = null;
-  const market = () => (index ||= bars('SPY', '2003-01-01', today()).then(l => (l.length ? new Map(l.slice(1).map((b, i) => [b[0], (b[4] / l[i][4] - 1) * 100])) : null)).catch(() => { index = null; return null; }));
+  let spyOn = null, spyFailed = false;   // the market of each day, for the deeper analysis
+  const market = () => (index ||= bars('SPY', '2003-01-01', today()).then(l => (l.length ? (spyOn = marketOn(l)) && new Map(l.slice(1).map((b, i) => [b[0], (b[4] / l[i][4] - 1) * 100])) : null)).catch(() => { index = null; return null; }));
   async function reports(symbol, f) {
     const cik = PAPERS.find(p => p.symbol === symbol)?.cik;
     if (!cik) return null;
@@ -462,6 +466,24 @@ export function createTraining({ get, set, onTab }) {
     $('trainOrder').textContent = bad ? '' : Math.abs(plan.entry - 100) < 0.005 ? `${plan.side > 0 ? 'קנייה' : 'מכירה בשורט'} במחיר השוק, בפתיחה של היום הבא.` : 'פקודה שמחכה למחיר, עד 10 ימי מסחר.';
   }
   const chips = (list, on, attr) => list.map(t => `<button type="button" class="inv-chip" data-${attr}="${esc(t)}" aria-pressed="${on.includes(t)}">${esc(t)}</button>`).join('');
+  // The indicators are one reason that opens to three: a small list beside it, that stays open while they are chosen.
+  const SIGNS = 'אינדיקטורים', signText = (tags, act) => { const n = T.SIGNALS.filter(x => tags.includes(T.signalTag(x, act))); return n.length === 1 ? ltr(n[0]) : SIGNS + (n.length ? ` <small>${n.length}</small>` : ''); };
+  function reasons(list, tags, act) {
+    const own = T.SIGNALS.map(x => T.signalTag(x, act)), plain = list.filter(t => !own.includes(t)), all = plain.map(t => chips([t], tags, 'tag'));
+    all.splice(3, 0, `<button type="button" class="inv-chip tr-signs" data-signs="${act}" aria-haspopup="menu" aria-expanded="false" aria-pressed="${own.some(t => tags.includes(t))}" title="${SIGNS}: ${T.SIGNALS.join(', ')}"><span>${signText(tags, act)}</span>${icon('chevron-down')}</button>`);
+    return all.join('');
+  }
+  function pickSigns(button) {
+    const c = now(), act = button.dataset.signs, on = x => c.tags.includes(T.signalTag(x, act));
+    openMenu(button, `<small>${act === 'enter' ? 'אינדיקטורים בעד הכניסה' : 'אינדיקטורים נגד הכניסה'}</small>${T.SIGNALS.map(x => `<button type="button" role="menuitemcheckbox" aria-checked="${on(x)}" data-pick="${x}">${icon('check')} ${ltr(x)}</button>`).join('')}`, (x, row) => {
+      const tag = T.signalTag(x, act);
+      c.tags = on(x) ? c.tags.filter(t => t !== tag) : [...c.tags, tag];
+      row.setAttribute('aria-checked', String(on(x)));
+      button.setAttribute('aria-pressed', String(T.SIGNALS.some(on)));
+      button.querySelector('span').innerHTML = signText(c.tags, act);
+      split();
+    }, { stay: true });
+  }
   const field = (k, name) => `<label class="tr-num is-${k}">${name}<input id="train-${k}" data-num="${k}" type="number" step="0.1" min="0.1" inputmode="decimal" dir="ltr" value="${lines(now())[k]}" /></label>`;
   // A panel too tall for its place is shown a part at a time, by these buttons; with room for all of it they are not there.
   const parts = names => `<div class="seg tr-parts" role="group" aria-label="מה להציג">${names.map((t, i) => `<button type="button" data-part="${i}">${t}<b></b></button>`).join('')}</div>`;
@@ -484,8 +506,8 @@ export function createTraining({ get, set, onTab }) {
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
       <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p>
       <h3>סיבות${c.mode === 'test' ? ' (צריך לפחות אחת)' : ' (לא חובה, אבל שווה)'}</h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
-      <div data-in="0"><p class="sub">להיכנס ל${to}</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${chips(why.enter, c.tags, 'tag')}</div></div>
-      <div data-in="1"><p class="sub">לוותר על ה${to}</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${chips(why.pass, c.tags, 'tag')}</div></div>
+      <div data-in="0"><p class="sub">להיכנס ל${to}</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${reasons(why.enter, c.tags, 'enter')}</div></div>
+      <div data-in="1"><p class="sub">לוותר על ה${to}</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${reasons(why.pass, c.tags, 'pass')}</div></div>
       <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>
       </div><p class="note" id="trainMsg" role="alert"></p>
       <div class="form-actions"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost is-strong" data-do="pass">ויתור על העסקה</button></div>`;
@@ -691,9 +713,24 @@ export function createTraining({ get, set, onTab }) {
     const v = [0, ...list], lo = Math.min(...v), hi = Math.max(...v), y = x => 6 + 128 * (1 - (x - lo) / (hi - lo || 1)), pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(2)} ${y(x).toFixed(1)}`);
     return `<section class="card"><div class="card-head"><h2>R מצטבר, עסקה אחרי עסקה</h2><b class="${tone(list.at(-1))}">${R(list.at(-1))}</b></div><svg class="tr-curve" viewBox="0 0 100 140" preserveAspectRatio="none" role="img" aria-label="R מצטבר לאורך ${list.length} עסקאות"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts.join(' ')}"/></svg><div class="tr-scale" dir="ltr" aria-hidden="true"><span>0</span>${list.length > 3 ? `<span>${Math.round(list.length / 2)}</span>` : ''}<span dir="rtl">${list.length} עסקאות</span></div></section>`;
   }
+  // The deeper analysis takes everything that is kept, practice and finished tests together: it needs as many entries as there are.
+  function deepPage() {
+    const list = [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)];
+    if (!spyOn && !spyFailed) market().then(() => { spyFailed = !spyOn; if (view === 'stats' && statsOf === 'deep' && !cur.review) render(); });
+    const x = insight(list, spyOn);
+    if (!x.n) return '<section class="card empty-card"><h2>עוד אין כניסות לנתח</h2><p class="sub">הניתוח נבנה מהאימונים ומהבחינות הגמורות.</p><button type="button" class="btn-primary" data-tab="practice">לאימון</button></section>';
+    const table = (head, rows) => `<div class="table-wrap"><table class="table"><thead><tr><th>${head}</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th><th>סך הכול</th></tr></thead><tbody>${rows.map(r => `<tr${r.n < FEW ? ' class="is-few"' : ''}><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.win === null ? '–' : Math.round(r.win * 100) + '%'}</td><td class="${tone(r.avg)}">${r.avg === null ? '–' : R(r.avg)}</td><td class="${tone(r.total)}">${r.n ? R(r.total) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
+    const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`, none = t => `<p class="sub">${t}</p>`, wait = none(spyFailed ? 'מחירי S&P 500 לא נטענו, ולכן אי אפשר לדעת מה היה מצב השוק.' : 'טוען את מחירי S&P 500…');
+    return `<div class="q-cols tr-deep">${card('אסטרטגיות שעבדו', x.worked.length ? table('כיוון וסיבות', x.worked.slice(0, 10)) : none(`אין עדיין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע חיובי.`))}${card('אסטרטגיות שנכשלו', x.failed.length ? table('כיוון וסיבות', x.failed.slice(0, 10)) : none(`אין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע שלילי.`))}
+      ${card('מצב השוק', x.market ? none(better(x.market.map(r => ({ ...r, name: r.name.replace('שוק ', 'בשוק ') })))) + table('S&P 500 ביום ההחלטה', x.market) : wait)}${card('עם השוק או נגדו (Contrarian)', x.against ? none(better(x.against.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('הכיוון של הכניסה', x.against) : wait)}
+      ${card('עם מגמת המניה או נגדה', none(better(x.trend.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('המניה עצמה', x.trend))}${card('לפי סקטור', table('סקטור', x.sectors))}</div>
+      <section class="card"><p class="sub">אסטרטגיה היא כיוון עם סיבה אחת או שתיים שסימנת, ולכן כניסה אחת יכולה להופיע בכמה שורות. שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה מבוססת על פחות מ־${FEW} כניסות, והיא כיוון לבדיקה ולא מסקנה.</p></section>`;
+  }
+  const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
   function statsPage() {
     const tests = T.testsOf(s), list = statsOf === 'practice' ? T.practiceOf(s) : tests.flatMap(t => t.rounds), st = T.stats(list);
-    const pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="של מה">${[['practice', 'אימונים'], ['test', 'בחינות']].map(([k, t]) => `<button type="button" data-stats="${k}" aria-pressed="${k === statsOf}">${t}</button>`).join('')}</div></div>`;
+    const pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="של מה">${[['practice', 'אימונים'], ['test', 'בחינות'], ['deep', 'ניתוח מתקדם']].map(([k, t]) => `<button type="button" data-stats="${k}" aria-pressed="${k === statsOf}">${t}</button>`).join('')}</div>${memory()}</div>`;
+    if (statsOf === 'deep') return pick + deepPage();
     if (!st.n) return `${pick}<section class="card empty-card"><h2>${statsOf === 'practice' ? 'עוד אין אימונים' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הגרף הראשון.</p><button type="button" class="btn-primary" data-tab="${statsOf}">${statsOf === 'practice' ? 'לאימון' : 'לבחינה'}</button></section>`;
     return `${pick}${cards(st)}${manageCard(list)}${found(list)}<div class="q-cols">${curve(st.curve)}${passCard(st)}${st.tags.length ? `<section class="card"><h2>לפי סיבת הכניסה</h2><div class="table-wrap"><table class="table"><thead><tr><th>סיבה</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th></tr></thead><tbody>${st.tags.map(t => `<tr><td>${esc(t.tag)}</td><td>${t.n}</td><td>${Math.round(t.win * 100)}%</td><td class="${tone(t.avg)}">${R(t.avg)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
       ${st.entered ? `<section class="card"><h2>לונג מול שורט</h2><div class="table-wrap"><table class="table"><thead><tr><th>כיוון</th><th>כניסות</th><th>ממוצע</th></tr></thead><tbody>${st.sides.map(x => `<tr><td>${x.side > 0 ? 'לונג' : 'שורט'}</td><td>${x.n}</td><td class="${tone(x.avg)}">${x.avg === null ? '–' : R(x.avg)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}</div>${statsOf === 'test' ? testList(tests) : ''}`;
@@ -707,7 +744,7 @@ export function createTraining({ get, set, onTab }) {
   const logList = () => [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)].filter(r => logOf === 'all' || !!r.test === (logOf === 'test')).sort((a, b) => (a.at < b.at ? 1 : -1));
   function logPage() {
     if (cur.review?.from === 'log') return board(cur.review);
-    const list = logList(), pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="מה להציג">${[['all', 'הכול'], ['practice', 'אימונים'], ['test', 'בחינות']].map(([k, t]) => `<button type="button" data-log="${k}" aria-pressed="${k === logOf}">${t}</button>`).join('')}</div>${list.length ? `<button type="button" class="btn-ghost" data-do="clear">${icon('trash-2')} מחיקת מה שמוצג</button>` : ''}</div>`;
+    const list = logList(), pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="מה להציג">${[['all', 'הכול'], ['practice', 'אימונים'], ['test', 'בחינות']].map(([k, t]) => `<button type="button" data-log="${k}" aria-pressed="${k === logOf}">${t}</button>`).join('')}</div>${memory()}</div>`;
     return pick + (list.length ? rows(list, 'כל ההחלטות', logMax) : '<section class="card empty-card"><h2>היומן ריק</h2><p class="sub">כל החלטה נרשמת כאן, עם הסיבות ועם מה שקרה.</p></section>');
   }
 
@@ -743,15 +780,10 @@ export function createTraining({ get, set, onTab }) {
       if (!await ask(n ? `לסיים עכשיו? הציון יחושב לפי ${n} מתוך ${s.test.size} גרפים.${now()?.phase === 'manage' ? ' הפוזיציה הפתוחה לא תיספר.' : ''}` : 'לבטל את הבחינה? עוד לא ענית על אף גרף.', { yes: n ? 'סיום' : 'ביטול הבחינה' })) return;
       if (s.test) finish();
     },
-    clear: async () => {
-      if (!await ask(`למחוק מהיומן ${logOf === 'all' ? 'את כל האימונים והבחינות' : logOf === 'test' ? 'את כל הבחינות' : 'את כל האימונים'}? גם הסטטיסטיקה שלהם תימחק.`, { yes: 'מחיקה', danger: true })) return;
-      s.rounds = s.rounds.filter(r => r.test === s.test?.id && r.test || logOf !== 'all' && !!r.test !== (logOf === 'test'));
-      save();
-      render();
-    },
+    memory: () => openMemory({ state: () => s, keep: rounds => { s.rounds = rounds; if (testShown && !T.testsOf(s).some(t => t.id === testShown)) testShown = null; save(); render(); } }),
   };
   function press(e) {
-    const b = e.target.closest('[data-do], [data-act], [data-trade], [data-kind], [data-part], [data-tag], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
+    const b = e.target.closest('[data-do], [data-act], [data-trade], [data-kind], [data-part], [data-tag], [data-signs], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
     if (!b || !root.contains(b)) return;
     const d = b.dataset, c = now();
     if (d.do) act[d.do]();
@@ -760,6 +792,7 @@ export function createTraining({ get, set, onTab }) {
     else if (d.kind !== undefined) { s.prefs.managed = !!d.kind; for (const x of root.querySelectorAll('[data-kind]')) x.setAttribute('aria-pressed', String(x === b)); save(); }
     else if (d.part) { c.part = d.part; split(); }
     else if (d.tag) { c.tags = c.tags.includes(d.tag) ? c.tags.filter(t => t !== d.tag) : [...c.tags, d.tag]; b.setAttribute('aria-pressed', String(c.tags.includes(d.tag))); split(); }
+    else if (d.signs) pickSigns(b);
     else if (d.side) { if (Number(d.side) !== c.plan.side) { c.tags = T.turnTags(c.tags, c.plan.side, Number(d.side)); const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
     else if (d.hold) { c.plan.hold = s.prefs.hold = Number(d.hold); for (const x of root.querySelectorAll('[data-hold]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.show) { s.prefs.show = s.prefs.show.includes(d.show) ? s.prefs.show.filter(k => k !== d.show) : [...s.prefs.show, d.show]; b.setAttribute('aria-pressed', String(s.prefs.show.includes(d.show))); save(); draw(); }

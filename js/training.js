@@ -187,7 +187,6 @@ const REASONS = [
   ['מגמת עלייה', 'אין מגמה', 'מגמת ירידה', 'אין מגמה'],
   ['פריצה', 'אין פריצה', 'שבירה', 'אין שבירה'],
   ['צלב זהב', 'צלב מוות', 'צלב מוות', 'צלב זהב'],
-  ['RSI בעד', 'RSI נגד', 'RSI בעד', 'RSI נגד'],
   ['מחיר חזק', 'מחיר חלש', 'מחיר חלש', 'מחיר חזק'],
   ['תמיכה', 'התנגדות', 'התנגדות', 'תמיכה'],
   ['היפוך', 'אין היפוך', 'היפוך', 'אין היפוך'],
@@ -203,7 +202,9 @@ const WERE = {
   'מחיר מתוח': 'מתוח', 'המחיר עלה יותר מדי': 'מתוח', 'המחיר ירד יותר מדי': 'מתוח', 'יחס משתלם': 'יחס טוב', 'יחס לא משתלם': 'יחס חלש',
 };
 export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(WERE, t) ? [WERE[t]].flat().at(side > 0 ? 0 : -1) : t)))];
-export const whysOf = side => { const k = side > 0 ? 0 : 2; return { enter: REASONS.map(r => r[k]), pass: REASONS.map(r => r[k + 1]) }; };
+// One reason, "indicators", opens to these three. Each is kept as a reason of its own.
+export const SIGNALS = ['RSI', 'Stoch RSI', 'MACD'], signalTag = (name, act) => `${name} ${act === 'enter' ? 'בעד' : 'נגד'}`;
+export const whysOf = side => { const k = side > 0 ? 0 : 2, own = act => SIGNALS.map(n => signalTag(n, act)); return { enter: [...REASONS.map(r => r[k]), ...own('enter')], pass: [...REASONS.map(r => r[k + 1]), ...own('pass')] }; };
 /** The reasons that were chosen, in the words of the other side. */
 export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
 

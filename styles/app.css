@@ -1477,7 +1477,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-panel .inv-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .tr-panel .inv-chips > .inv-chip { min-height: 30px; padding: 3px 4px; border-radius: 8px; line-height: 1.2; text-align: center; }
 .tr-panel .inv-chips > .inv-chip:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
-.tr-panel .inv-chips:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tr-panel .inv-chips > .inv-chip:nth-child(4):last-child { grid-column: auto; }
+.tr-panel .inv-chips:has(> :is(:nth-child(4), :nth-child(8)):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tr-panel .inv-chips > .inv-chip:nth-child(4):last-child { grid-column: auto; }
 .tr-panel [data-mine] { min-height: 40px; }
 .tr-panel .form-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .tr-panel .form-actions button { justify-content: center; text-align: center; }
 @media (max-width: 640px) { .tr-panel .inv-chips > .inv-chip { min-height: 40px; } .tr-panel .form-actions button { min-height: 44px; } }

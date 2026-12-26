@@ -2,6 +2,7 @@
 import { CALCS, BUDGET_PARTS, YEARLY_PART, unitIn } from './calculators.js';
 import { createHome } from './home-view.js';
 import { createQuiz } from './quiz-view.js';
+import { factsOf, incomeNow } from './quiz-facts.js';
 import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
 import { createFolderFile, folder, database } from './folder-file.js';
 import { NAME as SITE_FILE, DAMAGED, SITE, sameSite, siteText, parseSite } from './site-file.js';
@@ -1225,7 +1226,16 @@ portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#po
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
 const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => pickFiles('charges'), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => saveBackup(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
-const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); } });
+// What the questionnaire may set beside an answer of the owner. Read again only when something in it changed.
+let quizSaw = [], quizKnows = null;
+function quizData() {
+  const day = new Date().toLocaleDateString('en-CA'), now = [store.budget, store.incomes, store.portfolio, day];
+  if (!quizKnows || now.some((v, i) => v !== quizSaw[i])) {
+    quizSaw = now; quizKnows = { facts: factsOf({ budget: store.budget, incomes: store.incomes, holdings: store.portfolio?.transactions?.length ? portfolioView.compute().holdings : [] }, day), income: incomeNow(store.incomes, day) };
+  }
+  return quizKnows;
+}
+const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; persist(); }, known: quizData });
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 const calendar = createCalendar($('calendarBody'));
 const SHELL_KEY = 'anav.shell.v1';

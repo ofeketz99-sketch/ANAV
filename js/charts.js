@@ -50,6 +50,7 @@ export function xLabel(x, grain) {
 }
 
 // ── Pieces ──
+// rows: [name, value, colour]. The colour is that of the mark on the chart, and is left out where there is only one.
 const tip = (head, rows) => ` data-tip="${esc(JSON.stringify([String(head), rows.filter(Boolean).map(r => r.map(String))]))}" tabindex="0"`;
 const ids = p => (p.ids?.length ? ` data-ids="${esc(p.ids.join(','))}"` : '');
 const svg = (w, h, inner, label = '') => `<svg class="ch-svg" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="Heebo, Arial, sans-serif" role="group"${label ? ` aria-label="${esc(label)}"` : ''} direction="ltr">${inner}</svg>`;
@@ -98,7 +99,7 @@ function axes(r, cfg, W, H, named, all = r.series) {
   if (bars || cfg.type === 'area') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
   const nt = niceTicks(lo, hi, 4, whole), Y = v => T + (1 - (v - nt.lo) / (nt.hi - nt.lo)) * (H - T - B);
   const slot = (W - L - R) / n, X = i => L + slot * (i + .5), base = Y(Math.max(nt.lo, Math.min(nt.hi, 0)));
-  const single = r.series.length === 1 && !r.series[0].group, own = tonesFor(r.groupTones, all.map(s => s.group), cfg.color), col = j => own?.[all.indexOf(r.series[j])] || colorAt(all.indexOf(r.series[j]) + (cfg.color || 0));   // its place among all of them, so that no two plots share a colour
+  const single = r.series.length === 1 && !r.series[0].group, own = tonesFor(r.groupTones, all.map(s => s.group), cfg.color), colOf = s => own?.[all.indexOf(s)] || colorAt(all.indexOf(s) + (cfg.color || 0)), col = j => colOf(r.series[j]);   // its place among all of them, so that no two plots share a colour
   let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, unit), { anchor: 'end' })).join('');
   const room = r.grain === 'month' && r.kind !== 'cat' ? 34 : r.grain && String(xs[0] ?? '').length > 7 ? 64 : 58, every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / room))));
   xs.forEach((x, i) => { if ((n - 1 - i) % every === 0) { const t = xLabel(x, r.grain); g += text(Math.min(W - 26, X(i)), H - 6, t.length > 14 ? t.slice(0, 13) + '…' : t, { anchor: X(i) + 28 > W && every === 1 && slot > 80 ? 'end' : 'middle' }); } });
@@ -110,6 +111,8 @@ function axes(r, cfg, W, H, named, all = r.series) {
     g += `<path d="${d}" fill="none" stroke="${col(j)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     if (n <= 16) g += pts.map(([i, y]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${n === 1 ? 4 : 3}" fill="${col(j)}" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
   });
+  // Bars that are alone on their plot are green and red when some of them are below zero.
+  const fillOf = (s, y) => (!bars || stacked || r.plain || s.group || all.some(t => t !== s && t.axis === s.axis) ? colOf(s) : y < 0 ? DOWN : s.points.some(p => p.y < 0) ? UP : colOf(s));
   // One target for each place on the axis: its details name every series there.
   xs.forEach((x, i) => {
     const at = r.series.map((s, j) => ({ s, j, p: s.points[i] })).filter(o => Number.isFinite(o.p.y));
@@ -121,7 +124,7 @@ function axes(r, cfg, W, H, named, all = r.series) {
     });
     else marks = `<line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>`;
     const list = { ids: [...new Set(at.flatMap(o => o.p.ids || []))] };
-    g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), all.filter(s => Number.isFinite(s.points[i].y)).map(s => [s.name || '', full(s.points[i].y, s.unit)]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
+    g += `<g class="ch-hit"${ids(list)}${tip(xLabel(x, r.grain), all.filter(s => Number.isFinite(s.points[i].y)).map(s => [s.name || '', full(s.points[i].y, s.unit), ...(all.length > 1 ? [fillOf(s, s.points[i].y)] : [])]))}><rect x="${(X(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent" class="ch-ghost"/>${marks}</g>`;
   });
   if (cfg.labels && n <= 24) r.series.forEach(s => s.points.forEach((p, i) => { if (Number.isFinite(p.y)) g += text(X(i), Y(p.y) - 6, short(p.y, unit), { size: 10, ink: '--ink-2' }); }));
   // Drawn over the marks. What they are and how much is written in the legend, so that nothing covers the bars.
@@ -235,10 +238,10 @@ export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit 
     g += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
   });
   g += marks.filter(m => day(m.date) >= t0 && day(m.date) <= t1).map(m => `<circle cx="${X(m.date).toFixed(1)}" cy="${Y(m.value).toFixed(1)}" r="${marks.length > 40 ? 2 : 4}" fill="var(--c3)" stroke="var(--surface)" stroke-width="${marks.length > 40 ? 0 : 1.5}"/>`).join('');
-  const at = Object.fromEntries(marks.map(m => [m.date, m.value]));
+  const at = Object.fromEntries(marks.map(m => [m.date, m.value])), tone = c => (lines.length + (marks.length ? 1 : 0) > 1 ? [c] : []);
   g += have.map((r, i) => {
     const x = X(r.date), a = i ? (X(have[i - 1].date) + x) / 2 : L, b = i < have.length - 1 ? (X(have[i + 1].date) + x) / 2 : W - R;
-    return `<g class="ch-hit"${tip(dayLabel(r.date), [...lines.map(l => (Number.isFinite(r[l.key]) ? [l.label, money(r[l.key])] : null)), at[r.date] === undefined ? null : [markLabel, money(at[r.date])], ...more(r)]).replace(' tabindex="0"', '')}><rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1, b - a).toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/></g>`;
+    return `<g class="ch-hit"${tip(dayLabel(r.date), [...lines.map(l => (Number.isFinite(r[l.key]) ? [l.label, money(r[l.key]), ...tone(l.color)] : null)), at[r.date] === undefined ? null : [markLabel, money(at[r.date]), ...tone('var(--c3)')], ...more(r)]).replace(' tabindex="0"', '')}><rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1, b - a).toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/></g>`;
   }).join('');
   if (STRIP) {
     const top = Math.max(...flows.map(f => Math.abs(f.v))), mid = H + STRIP / 2;
@@ -282,7 +285,7 @@ function showTip(el, x, y) {
   if (on !== el) {
     on = el;
     const [head, list] = JSON.parse(el.dataset.tip);
-    card.innerHTML = (head ? `<b><bdi>${esc(head)}</bdi></b>` : '') + list.map(([k, v]) => `<span>${esc(k)}<strong><bdi>${esc(v)}</bdi></strong></span>`).join('');
+    card.innerHTML = (head ? `<b><bdi>${esc(head)}</bdi></b>` : '') + list.map(([k, v, c]) => `<span>${c ? `<i style="background:${esc(c)}"></i>` : list.some(x => x[2]) ? '<i></i>' : ''}${esc(k)}<strong><bdi>${esc(v)}</bdi></strong></span>`).join('');
     card.hidden = false;
   }
   const w = card.offsetWidth, h = card.offsetHeight;

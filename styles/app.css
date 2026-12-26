@@ -1215,8 +1215,9 @@ small .file-name { font-weight: 400; }
 .ch-heat :is(td, th) { padding-block: 6px; white-space: nowrap; }
 .ch-tip { position: fixed; z-index: 90; display: grid; gap: 3px; min-width: 110px; max-width: 300px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow-hover); font-size: 12.5px; pointer-events: none; }
 .ch-tip > b { color: var(--ink); }
-.ch-tip span { display: flex; justify-content: space-between; gap: 16px; }
-.ch-tip strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.ch-tip span { display: flex; align-items: center; gap: 6px; }
+.ch-tip i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.ch-tip strong { margin-inline-start: auto; padding-inline-start: 10px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .sheet { width: min(520px, calc(100vw - 24px)); max-height: 88dvh; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-hover); overflow: hidden; }
 .sheet[open] { display: flex; flex-direction: column; }

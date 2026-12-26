@@ -5,11 +5,19 @@ import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
 import { PRESSES } from './press.js';
 import { icon } from './icons.js';
+import { dayLabel } from './charts.js';
 import { AVERAGES, LINES, WIDTHS, averagesOf } from './averages.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const options = (pairs, chosen) => pairs.map(([v, text]) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${text}</option>`).join('');
+// A short choice is a row of buttons. They are drawn once, so the mark slides from one to the next.
+const seg = (id, pairs, chosen) => {
+  const box = $(id);
+  if (!box.querySelector('button')) box.insertAdjacentHTML('beforeend', pairs.map(([v, text]) => `<button type="button" data-val="${v}">${text}</button>`).join(''));
+  box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === chosen)));
+};
+const onSeg = (id, pick) => $(id).addEventListener('click', e => { const b = e.target.closest('[data-val]'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); pick(b.dataset.val); });
 const curOptions = (list, chosen) => options(list.map(c => [c, `${CURRENCIES[c][0]} ${CURRENCIES[c][1]}`]), chosen);
 
 /**
@@ -38,12 +46,12 @@ export function createSettings({ get, areas, rates, on }) {
     $('accentPick').innerHTML = Object.entries(ACCENTS).map(([k, [name, hex]]) =>
       `<button type="button" data-accent-pick="${k}" style="--swatch:${hex}" title="${name}" aria-label="${name}" aria-pressed="${hex === accent}">${icon('check')}</button>`).join('')
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
-    $('themePick').innerHTML = options(Object.entries(THEMES), s.theme || 'light');
+    seg('themePick', Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
     $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg><input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" /></span>
       <select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
-    $('pressPick').innerHTML = options(Object.entries(PRESSES), s.press || 'on');
+    seg('pressPick', Object.entries(PRESSES), s.press || 'on');
   }
   $('accentPick').addEventListener('click', e => {
     const b = e.target.closest('[data-accent-pick]');
@@ -54,10 +62,10 @@ export function createSettings({ get, areas, rates, on }) {
   });
   $('accentPick').addEventListener('input', e => { if (e.target.type === 'color') on.look({ accent: e.target.value }); });
   $('accentPick').addEventListener('change', e => { if (e.target.type === 'color') drawLook(); });
-  $('themePick').addEventListener('change', e => on.look({ theme: e.target.value === 'light' ? undefined : e.target.value }));
+  onSeg('themePick', v => on.look({ theme: v === 'light' ? undefined : v }));
   $('tonesPick').addEventListener('change', e => on.look({ tones: e.target.value }));
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
-  $('pressPick').addEventListener('change', e => on.look({ press: e.target.value }));
+  onSeg('pressPick', v => on.look({ press: v }));
   $('averagesPick').addEventListener('input', e => { const { part } = e.target.dataset; if (part) on.average(e.target.closest('[data-average]').dataset.average, { [part]: part === 'width' ? Number(e.target.value) : e.target.value }); });
   $('lookReset').addEventListener('click', () => { for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
 
@@ -73,7 +81,7 @@ export function createSettings({ get, areas, rates, on }) {
   }
   function say(note) {
     const s = get(), r = rates(), lacking = ['holdings', 'budgets'].map(k => currencyOf(s, k)).find(c => c !== 'ILS' && !r[c]);
-    $('ratesNote').textContent = note || (lacking ? `חסר שער ל${CURRENCIES[lacking][1]}, ולכן הסכומים עדיין מוצגים בשקלים.` : s.ratesDate ? 'השערים עודכנו לפי ' + s.ratesDate.split('-').reverse().join('.') : '');
+    $('ratesNote').textContent = note || (lacking ? `חסר שער ל${CURRENCIES[lacking][1]}, ולכן הסכומים עדיין מוצגים בשקלים.` : s.ratesDate ? 'השערים עודכנו לפי ' + dayLabel(s.ratesDate) : '');
   }
   $('moneyPage').addEventListener('change', e => {
     const { curSheet, rate } = e.target.dataset;

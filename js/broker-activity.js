@@ -146,7 +146,7 @@ export function planActivity(state, tables, { learned = {}, answers = {} } = {})
       if (twin) {
         usedOther.add(twin);
         if (twin.date === tx.date) stop('dup', 'קיימת כבר פעולה כזו בתיק');
-        else stop('conflict', 'פעולה דומה רשומה בתיק בתאריך ' + twin.date.split('-').reverse().join('/'));
+        else stop('conflict', 'פעולה דומה רשומה בתיק בתאריך ' + twin.date.slice(2).split('-').reverse().join('/'));
       }
     });
     if (t.col.balance !== undefined) out.notes.push(...checkBalance(rows, out.rows));

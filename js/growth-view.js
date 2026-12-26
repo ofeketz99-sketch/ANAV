@@ -16,9 +16,9 @@ const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let sign = '$'; // of the screen's currency, read at each full drawing
-const usd = v => (v < 0 ? '-' : '') + sign + nf2.format(Math.abs(v));
+const usd = v => (v < 0 ? '−' : '') + sign + nf2.format(Math.abs(v));
 const short = v => {
-  const a = Math.abs(v), s = (v < 0 ? '-' : '') + sign;
+  const a = Math.abs(v), s = (v < 0 ? '−' : '') + sign;
   for (const [n, letter] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) if (a >= n) return s + +(a / n).toFixed(1) + letter;
   return s + Math.round(a);
 };
@@ -243,7 +243,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       : !mc ? `<p class="growth-note">${cnt(x.runs)} מסלולים אקראיים עם אותו אחוז הצלחה ואותו יחס סיכוי לסיכון. מראה את הטווח שבו נמצאים 80% מהמסלולים.</p><button type="button" class="btn-ghost is-strong" data-act="mc-on">${icon('dices')} הרצת הסימולציה</button>`
         : `${dl([[`מגיעים ליעד תוך ${cnt(mc.H)} עסקאות`, ltr(pc(mc.reach))], ['חציון עסקאות ליעד', mc.medianTrades == null ? '–' : cnt(Math.round(mc.medianTrades))],
           ['יתרה בסוף, אחוזון 10', ltr(usd(mc.p10[mc.H]))], ['יתרה בסוף, חציון', ltr(usd(mc.p50[mc.H]))], ['יתרה בסוף, אחוזון 90', ltr(usd(mc.p90[mc.H]))],
-          ['ירידה מהשיא, חציון', ltr('-' + pc(mc.medianDD)), 'loss'], ...(mc.ruin > 0 ? [['מסלולים שבהם התיק נמחק', ltr(pc(mc.ruin)), 'loss']] : [])])}
+          ['ירידה מהשיא, חציון', ltr('−' + pc(mc.medianDD)), 'loss'], ...(mc.ruin > 0 ? [['מסלולים שבהם התיק נמחק', ltr(pc(mc.ruin)), 'loss']] : [])])}
           <div class="growth-tools">${seg('runs', [[100, '100'], [300, '300'], [500, '500']], 'מספר מסלולים')}<button type="button" class="btn-ghost" data-act="mc-new">${icon('refresh-ccw')} הגרלה חדשה</button><button type="button" class="btn-ghost" data-act="mc-off">הסתרה</button></div>`;
     tableSeries = Math.min(tableSeries, P.list.length - 1);
     const ts = P.list[tableSeries];
@@ -254,7 +254,7 @@ export function createGrowthView({ root, getState, setState, getCurrency = () =>
       ${row('קו של השקעה פסיבית', `<button type="button" class="inv-chip" data-act="passive" aria-pressed="${x.showPassive}">${x.showPassive ? 'מוצג' : 'מוסתר'}</button>`)}`);
     const five = streaks[1];
     const said = {
-      quality: `${ltr('1:' + nf1.format(Q.rr))} · תוחלת ${ltr(pc(Q.perPos))}`, streak: `${five.k} הפסדים: ${ltr('-' + pc(five.drop))}`,
+      quality: `${ltr('1:' + nf1.format(Q.rr))} · תוחלת ${ltr(pc(Q.perPos))}`, streak: `${five.k} הפסדים: ${ltr('−' + pc(five.drop))}`,
       sim: x.win >= 100 ? 'דורשת אחוז הצלחה' : !mc ? 'עוד לא הורצה' : `${ltr(pc(mc.reach))} מגיעים ליעד`, table: `${cnt(ts.path.rows.length)} עסקאות`,
     };
     for (const k in said) $(`[data-sum="${k}"]`).innerHTML = said[k];

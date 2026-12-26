@@ -87,7 +87,7 @@ test('the sector of the plan is a field of its own, beside the one written on th
   assert.deepEqual(d.trades.rows.map(r=>[r.symbol,r.sector,r.planSector]).sort(),[['ALFA','טכנולוגיה','שבבים'],['BETA','אנרגיה','לא משויך'],['GAMA','לא מוגדר','לא משויך']]);
   assert.equal(d.holdings.rows[0].planSector,'לא משויך');
   assert.equal(C.compute({dataset:'trades',x:'planSector',metrics:[{agg:'count'}],type:'donut'},d).tones['שבבים'],2);
-  assert.equal(ds.trades.rows[0].planSector,'אין תכנית');
+  assert.equal(ds.trades.rows[0].planSector,'אין תוכנית');
 });
 test('the colours of the sectors are used only when each has its own',()=>{
   assert.deepEqual(tonesFor({a:3,b:1},['a','b'],0),['var(--c3)','var(--c1)']);

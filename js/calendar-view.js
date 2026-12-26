@@ -4,7 +4,7 @@ import { FIRST, LAST, HOLIDAYS, HALF_DAYS, KINDS, plus, weekday, monday, hoursOf
 
 const KEY = 'anav.calendar.v1', DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], LETTERS = 'אבגדהוש';
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-const short = d => `${+d.slice(8)}.${+d.slice(5, 7)}`, named = d => `יום ${DAYS[weekday(d)]} ${short(d)}`;
+const short = d => `${d.slice(8)}/${d.slice(5, 7)}`, named = d => `יום ${DAYS[weekday(d)]} ${short(d)}`;
 const dot = k => `<i class="cal-dot" data-kind="${k}"></i>`;
 const row = e => `<li>${dot(e.kind)}<span>${e.title} <small>${named(e.date)}${e.time ? ', ' + israelTime(e.date, e.time) : ''}${e.unsure ? ' · לא סופי' : ''}</small></span></li>`;
 const stop = d => `<li class="cal-stop"><span>${HOLIDAYS[d] ? 'סגור' : `מקוצר, עד ${israelTime(d, '13:00')}`} <small>${named(d)}, ${reasonOf(d)}</small></span></li>`;
@@ -14,7 +14,7 @@ const fit = d => (d < FIRST ? FIRST : d > LAST ? LAST : d);
 export function readView(raw) {
   let v = null;
   try { v = JSON.parse(raw || 'null'); } catch (_) { /* damaged: as new */ }
-  return { mode: v?.mode === 'year' ? 'year' : 'weeks', only: v?.only === true, off: Array.isArray(v?.off) ? v.off.filter(k => KINDS[k]) : [] };
+  return { mode: v?.mode === 'weeks' ? 'weeks' : 'year', only: v?.only === true, off: Array.isArray(v?.off) ? v.off.filter(k => KINDS[k]) : [] };
 }
 /** The headline of a day of buying, and the line under it. */
 export function verdict(day) {
@@ -36,7 +36,7 @@ export function createCalendar(root) {
     const items = [...days.filter(reasonOf).map(d => [d, stop(d)]), ...eventsIn(days[0], days[13], st.off).map(e => [e.date, row(e)])].sort((x, y) => x[0].localeCompare(y[0]));
     $('date').value = day; $('prev').disabled = day <= FIRST; $('next').disabled = day >= LAST; $('today').disabled = day === today;
     $('say').textContent = head; $('sub').textContent = sub;
-    $('bars').innerHTML = days.map((d, i) => `<div class="cal-col${i ? '' : ' is-day'}"><span class="cal-tube${hoursOf(d) ? '' : ' is-shut'}"><i style="height:${hoursOf(d) / 6.5 * 100}%"></i></span><b>${LETTERS[weekday(d)]}׳</b><span>${+d.slice(8)}<span class="cal-mon">.${+d.slice(5, 7)}</span></span><span class="cal-dots">${eventsIn(d, d, st.off).map(e => dot(e.kind)).join('')}</span></div>`).join('');
+    $('bars').innerHTML = days.map((d, i) => `<div class="cal-col${i ? '' : ' is-day'}"><span class="cal-tube${hoursOf(d) ? '' : ' is-shut'}"><i style="height:${hoursOf(d) / 6.5 * 100}%"></i></span><b>${LETTERS[weekday(d)]}׳</b><span>${+d.slice(8)}<span class="cal-mon">/${d.slice(5, 7)}</span></span><span class="cal-dots">${eventsIn(d, d, st.off).map(e => dot(e.kind)).join('')}</span></div>`).join('');
     $('facts').innerHTML = [[a.sessions, `ימי מסחר ב־7 הימים הבאים${days.slice(1, 8).some(d => HALF_DAYS[d]) ? ', אחד מקוצר' : ''}`], [a.hours, 'שעות מסחר ב־7 הימים הבאים (בשבוע מלא 32.5)'], [next ? short(next.date) : '–', next ? 'האירוע הבא: ' + next.title : 'אין אירוע נוסף בלוח']]
       .map(([v, t]) => `<div><strong>${v}</strong><span>${t}</span></div>`).join('');
     $('soon').innerHTML = items.map(x => x[1]).join('') || '<li class="cal-none">אין אירועים ב־14 הימים האלה.</li>';

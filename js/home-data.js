@@ -148,7 +148,7 @@ export const HomeData=(()=>{
   // v089: one count of what needs handling. The badges on the tabs and the home table "דורש טיפול" both read it, so they agree.
   // tabs: how many items each tab holds. bad: a problem (drawn in red). month: the month shown in "החודש" (the latest when not given).
   // stores: {budget,invest} true when the saved data of that area is damaged.
-  function attention({budget:state,calc,mk,file,today,now,month,stores}){
+  function attention({budget:state,calc,mk,file,today,now,month,stores,coming}){
     const B=BudgetEngine,out=[],keys=state?Object.keys(state.months).sort():[],nm=k=>B.monthName(k);
     const tabs={budget:{month:0,charges:0,fixed:0,months:0,cards:0},invest:{log:0,holdings:0}};
     // label: the topic in a word or two, for a table; n: how many (null when it is not a count).
@@ -182,7 +182,8 @@ export const HomeData=(()=>{
       }
     }else add('עדיין לא יובא קובץ חיובים','ייבוא',{area:'budget',view:'month',act:'import'});
     if(calc&&calc.holdings.length){
-      if(calc.missingPrices.length)add(calc.missingPrices.length===1?'חסר מחיר לנייר אחד':'חסר מחיר ל־'+calc.missingPrices.length+' ניירות','לתיק',{area:'invest',view:'holdings'},false,'invest.holdings',calc.missingPrices.length,'ניירות בלי מחיר');
+      // While the first answer is on its way, one line of the same height keeps the place.
+      if(calc.missingPrices.length)add(coming?'המחירים נטענים…':calc.missingPrices.length===1?'חסר מחיר לנייר אחד':'חסר מחיר ל־'+calc.missingPrices.length+' ניירות','לתיק',{area:'invest',view:'holdings'},false,'invest.holdings',calc.missingPrices.length,'ניירות בלי מחיר');
       const old=calc.holdings.filter(h=>h.price!==null&&MarketData.isStale(mk.quotes[h.symbol],MarketData.kindOf(h.symbol,h.market),now));
       if(old.length)add(old.length===1?'מחיר ישן לנייר אחד':'מחירים ישנים ל־'+old.length+' ניירות','לתיק',{area:'invest',view:'holdings'},false,'invest.holdings',old.length,'מחיר ישן');
       if(calc.issues.length)add(calc.issues.length===1?'פעולה אחת ביומן דורשת בדיקה':calc.issues.length+' פעולות ביומן דורשות בדיקה','ליומן',{area:'invest',view:'log'},false,'invest.log',calc.issues.length,'פעולות לבדיקה ביומן');

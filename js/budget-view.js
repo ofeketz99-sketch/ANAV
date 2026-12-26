@@ -17,7 +17,7 @@ import * as N from './income.js';
 import { createIncomeView } from './income-view.js';
 import { createBoards } from './boards-view.js';
 import { ChartData } from './chart-data.js';
-import { drawResult } from './charts.js';
+import { drawResult, dayLabel } from './charts.js';
 import { budgetDatasets, budgetRanges, periodText, budgetBoard, PACE, SPLIT, STACK } from './budget-charts.js';
 
 const $ = id => document.getElementById(id);
@@ -28,6 +28,8 @@ const fmt2 = new Intl.NumberFormat('he-IL', { minimumFractionDigits: 2, maximumF
 let shown = { cur: 'ILS', rate: 1 };
 const ils = c => (c < 0 ? '−' : '') + signOf(shown.cur) + fmt0.format(Math.abs(Math.round(c / shown.rate / 100)));
 const ils2 = c => (c < 0 ? '−' : '') + signOf(shown.cur) + fmt2.format(Math.abs(c) / shown.rate / 100);
+// The kind of a charge as it is written: what is kept has no quotation mark.
+const typeName = t => (t === 'חדפ' ? 'חד״פ' : t);
 const dayMonth = d => (d && d.length >= 10 ? d.slice(8) + '/' + d.slice(5, 7) : '');
 const NOCAT = 'ללא קטגוריה';
 // The status of a charge. "wait" and "review" both need the user; "off" charges are not counted at all.
@@ -39,6 +41,7 @@ const STATUS = {
   off: ['לא נכללים', r => r.share === 0],
   all: ['הכול', () => true],
 };
+const PAGE = 60;   // rows of the long list drawn at first; the rest come as it is scrolled
 const CHIPS = ['all', 'wait', 'nocat', 'review', 'done', 'off'];
 
 // Sorting a table of charges by a column: [column, 1 or -1]. What is empty stays last both ways, and equal ones by date.
@@ -64,6 +67,10 @@ export const BUDGET_VIEWS = ['month', 'charts', 'charges', 'fixed', 'months', 'c
 /** Screens that became a part of another one: their addresses still open that part. */
 export const BUDGET_PART = { charts: 'months', insights: 'months', cards: 'labels' };
 const TITLE = { month: 'החודש', income: 'הכנסות', charges: 'כל החיובים', fixed: 'התחייבויות', months: 'מגמות', labels: 'כרטיסים וקטגוריות' };
+const SUB = {
+  month: 'כמה חויב החודש, על מה, ומה עוד מחכה לסיווג.', income: 'מה נכנס בכל חודש, ומה נשאר אחרי החיובים.', charges: 'חיפוש, סינון וסיווג של כל החיובים מכל הכרטיסים.',
+  fixed: 'הוראות קבע, חיובים שחוזרים ותשלומים שכבר התחייבת להם.', months: 'איך ההוצאות משתנות מחודש לחודש, ובאיזו קטגוריה.', labels: 'שמות הכרטיסים, הקטגוריות, היעדים והתגיות.',
+};
 export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {}, incomePlan = { state: () => ({ value: null }) } }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
@@ -108,7 +115,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   let labPage = 'cats';
   let tab = 'month';
   let pending = null; // the import preview, until the user confirms or cancels it
-  const ui = { status: 'all', from: '', to: '', cat: '', q: '', limit: 300, sel: new Set(), cmpA: '', cmpB: '' };
+  const ui = { status: 'all', from: '', to: '', cat: '', q: '', limit: PAGE, sel: new Set(), cmpA: '', cmpB: '' };
 
   const months = s => Object.keys(s.months).sort();
   // The month on screen: the chosen one, else the newest one that exists.
@@ -122,9 +129,9 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   const subOpts = (C, cat, sel) => {
     const c = C.get(cat);
     const subs = c ? c.subs : [];
-    return '<option value="">בלי תת קטגוריה</option>' + subs.map(x => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    return '<option value="">בלי תת קטגוריה</option>' + subs.map(x => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name.replace('\\', '/'))}</option>`).join('');
   };
-  const typeOpts = sel => ['', ...B.TYPES].map(t => `<option value="${esc(t)}" ${t === (sel || '') ? 'selected' : ''}>${t ? esc(t) : 'בחירה'}</option>`).join('');
+  const typeOpts = sel => ['', ...B.TYPES].map(t => `<option value="${esc(t)}" ${t === (sel || '') ? 'selected' : ''}>${t ? esc(typeName(t)) : 'בחירה'}</option>`).join('');
   const needOpts = sel => ['', ...B.NEEDS].map(t => `<option value="${esc(t)}" ${t === (sel || '') ? 'selected' : ''}>${t ? esc(t) : 'בחירה'}</option>`).join('');
   const catOf = (C, r) => (r.cat ? (C.name(r.cat) || NOCAT) : NOCAT);
   const badge = r => {
@@ -191,7 +198,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   // What was imported, month by month and card by card, and what is still missing.
   function renderHave(s) {
-    const cov = B.coverage(s, today()), day = d => d.split('-').reverse().join('/');
+    const cov = B.coverage(s, today()), day = dayLabel;
     const where = x => esc(B.monthName(x.month)) + (cov.cards.length > 1 ? ` (${esc(cardName(s, x.card))})` : '');
     $('budHave').hidden = !cov.months.length;
     if (!cov.months.length) return;
@@ -239,10 +246,10 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   function renderSummary(s, rows, cur) {
     const t = B.summary(rows, s.settings);
-    const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="amt">${esc(k)} ${ils(v)}</span>`).join(' · ');
+    const need = Object.entries(t.need).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="amt"><small>${esc(k)}</small>${ils(v)}</span>`).join('');
     const kpi = (label, value) => `<article class="card kpi"><span class="kpi-label">${label}</span><strong class="kpi-value">${value}</strong></article>`;
     $('budSummary').innerHTML =
-      kpi('סך החודש', ils(t.total)) + incomeCard(cur, kpi) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need || '–');
+      kpi('סך החודש', ils(t.total)) + incomeCard(cur, kpi) + kpi('חיובים', t.n) + kpi('ממתינים לסיווג', t.review) + kpi('לפי צורך', need ? `<span class="kpi-pairs">${need}</span>` : '–');
   }
   // What was charged in each month on every card, and whether that is all of it. Read once for each drawing.
   let spentBy = null;
@@ -288,7 +295,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     // One chart of this month alone, and one of it beside the two before it.
     strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown }).charges, pace: chartData({ last: cur }).charges }, 240);
     tagHeads(s, 'budBody');
-    renderRows(s, sorts.budBody ? sortCharges(rows, sorts.budBody, B.catalog(s), s.dims) : rows);
+    renderRows(s, sorts.budBody ? sortCharges(rows, sorts.budBody, B.catalog(s), s.dims) : rows.slice().sort(newest));
   }
   function quickButton(id, rows) {
     const n = rows.filter(waits).length;
@@ -349,10 +356,22 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budAllTotal').hidden = !!ui.sel.size;   // in the same line, so that choosing a charge does not move the table
     $('budAllBulk').innerHTML = `<b>נבחרו ${ui.sel.size}</b> <select data-bulk="cat" aria-label="קטגוריה לנבחרים">${catOpts(C, '', 'קטגוריה')}</select> <select data-bulk="type" aria-label="שוטף או חד״פ לנבחרים">${typeOpts('')}</select> ${s.dims.map(d => `<select data-bulk-tag="${esc(d.id)}" aria-label="${esc(d.name)} לנבחרים"><option value="">${esc(d.name)}</option>${d.values.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}<option value="-">בלי ערך</option></select>`).join('')} <button type="button" class="btn-ghost" data-act="bulk-clear">ביטול הבחירה</button>`;
     tagHeads(s, 'budAllBody', 8);
-    $('budAllBody').innerHTML = page.map(r => `
+    $('budAllBody').innerHTML = page.map(r => allRow(s, C, r)).join('') || `<tr><td colspan="${10 + s.dims.length}" class="sub">${ui.status === 'wait' ? 'אין חיובים שמחכים לסיווג או לאישור.' : 'אין חיובים שמתאימים לסינון.'}</td></tr>`;
+    moreLeft(list.length - page.length);
+  }
+  const moreLeft = n => { $('budAllMore').hidden = n <= 0; $('budAllMore').textContent = `עוד ${Math.max(0, n)} חיובים`; };
+  // The next part of the list is added under what is there, so nothing that was drawn is drawn again.
+  function showMore(count = 150) {
+    const s = state(), C = B.catalog(s), list = visibleRows(s), from = ui.limit;
+    if (list.length <= from) { moreLeft(0); return; }
+    ui.limit += count;
+    $('budAllBody').insertAdjacentHTML('beforeend', list.slice(from, ui.limit).map(r => allRow(s, C, r)).join(''));
+    moreLeft(list.length - ui.limit);
+  }
+  const allRow = (s, C, r) => `
       <tr data-id="${esc(r.id)}" class="${r.share === 0 ? 'is-off' : ''}">
         <td><input type="checkbox" data-sel="${esc(r.id)}" aria-label="בחירת ${esc(r.name)}" ${ui.sel.has(r.id) ? 'checked' : ''} /></td>
-        <td data-cell="${esc(r.date)}|${esc(B.monthName(r._month))}">${esc(dayMonth(r.date))}<br><small>${esc(B.monthName(r._month))}</small></td>
+        <td data-cell="${esc(r.date)}|${esc(B.monthName(r._month))}">${esc(dayLabel(r.date))}<small>${esc(B.monthName(r._month))}</small></td>
         <td>${esc(r.name)}</td>
         <td class="num">${r.share === 0 ? ils2(r.cents) : ils2(mineOf(r))}</td>
         <td><select aria-label="שוטף או חד״פ" data-id="${esc(r.id)}" data-field="type">${typeOpts(r.type)}</select></td>
@@ -365,9 +384,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
           <button type="button" data-act="half" data-id="${esc(r.id)}" aria-pressed="${r.share === 0.5}" title="רק חצי מהסכום שלי" aria-label="רק חצי מהסכום שלי">½</button>
           <button type="button" data-act="off" data-id="${esc(r.id)}" aria-pressed="${r.share === 0}" title="לא לכלול בסיכום" aria-label="לא לכלול בסיכום">✕</button>
         </td>
-      </tr>`).join('') || `<tr><td colspan="${10 + s.dims.length}" class="sub">${ui.status === 'wait' ? 'אין חיובים שמחכים לסיווג או לאישור.' : 'אין חיובים שמתאימים לסינון.'}</td></tr>`;
-    $('budAllMore').hidden = list.length <= page.length;
-  }
+      </tr>`;
 
   // ---------- fixed charges: standing orders, repeats every month without one, and instalments ----------
   function renderFixed(all) {
@@ -377,8 +394,8 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const rep = B.repeats(s.months, cur);
     const inst = B.installments(s.months[cur]?.rows || []);
     const keys = months(s);
-    $('budStanding').innerHTML = list.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td>${f.months} מתוך ${keys.length}</td></tr>`).join('') || '<tr><td colspan="4" class="note">אין הוראות קבע או מינויים בקבצים שנקלטו.</td></tr>';
-    $('budRepeats').innerHTML = rep.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${money(f.avg)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td>${f.months} מתוך ${f.of}</td></tr>`).join('') || '<tr><td colspan="5" class="note">אין חיובים שחוזרים בלי הוראת קבע.</td></tr>';
+    $('budStanding').innerHTML = list.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td class="is-one">${f.months} מתוך ${keys.length}</td></tr>`).join('') || '<tr><td colspan="4" class="note">אין הוראות קבע או מינויים בקבצים שנקלטו.</td></tr>';
+    $('budRepeats').innerHTML = rep.map(f => `<tr><td><b>${esc(f.name)}</b>${f.missing ? '<br><small>לא הופיע בחודש הזה</small>' : ''}</td><td>${money(f.last.cents)}</td><td>${money(f.avg)}</td><td>${f.change ? (f.change > 0 ? 'עלה ' : 'ירד ') + money(Math.abs(f.change)) : '–'}</td><td class="is-one">${f.months} מתוך ${f.of}</td></tr>`).join('') || '<tr><td colspan="5" class="note">אין חיובים שחוזרים בלי הוראת קבע.</td></tr>';
     $('budInst').innerHTML = inst.map(x => `<tr><td><b>${esc(x.row.name)}</b><br><small>תשלום ${x.row.inst.n} מתוך ${x.row.inst.of}</small></td><td>${money(x.row.cents)}</td><td>${x.left}</td><td>${ils(x.rest)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">אין תשלומים בחודש הזה.</td></tr>';
     $('budInstTitle').textContent = 'עסקאות בתשלומים, ' + B.monthName(cur);
   }
@@ -389,15 +406,15 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const C = B.catalog(s);
     const keys = months(s);
     strip('budMonthsCharts', [STACK], chartData(), 230, periodText(keys));
-    const S = keys.map(k => [k, B.summary(s.months[k].rows, s.settings)]);
+    const back = keys.slice().reverse(), S = back.map(k => [k, B.summary(s.months[k].rows, s.settings)]);
     const sum = n => S.reduce((t, x) => t + (x[1].cat[n] || 0), 0);
     const names = [...new Set(S.flatMap(x => Object.keys(x[1].cat)))].sort((a, b) => sum(b) - sum(a));
     const G = new Map(X.analyze(all, { card }, {}).groups.map(g => [g.id, g])), NONE = [NOCAT, 'ללא', X.NOCAT], groupOf = id => G.get(id) || (NONE.includes(id) ? G.get(X.NOCAT) : null);
     const more = id => { const g = groupOf(id); return `<td class="num"><b>${ils(sum(id))}</b></td><td class="num">${g ? ils(g.avg) : '–'}</td><td class="num">${g && g.share !== null ? pctOf(g.share) : '–'}</td>`; };
     const name = id => (id === NOCAT || id === "ללא" || id === X.NOCAT ? NOCAT : (C.name(id) || id));
-    $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}<th>סה״כ</th><th title="ממוצע של החודשים המלאים">ממוצע לחודש</th><th title="מתוך ההוצאה בחודשים המלאים">אחוז</th></tr></thead>
-      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}${more(n)}</tr>`).join("")}
-      <tr><td><b>סה״כ</b></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}<td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td></tr>${incomeRows(keys)}</tbody>`;
+    $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th><th>סה״כ</th><th title="ממוצע של החודשים המלאים">ממוצע לחודש</th><th title="מתוך ההוצאה בחודשים המלאים">אחוז</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}</tr></thead>
+      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${more(n)}${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>סה״כ</b></td><td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}</tr>${incomeRows(back)}</tbody>`;
     if (keys.length < 2) { $("budCmp").innerHTML = ""; return; }
     if (!keys.includes(ui.cmpA)) ui.cmpA = keys.includes(month) ? month : keys[keys.length - 1];
     if (!keys.includes(ui.cmpB) || ui.cmpB === ui.cmpA) { const i = keys.indexOf(ui.cmpA); ui.cmpB = keys[i > 0 ? i - 1 : 1]; }
@@ -414,7 +431,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   function incomeRows(keys) {
     const d = incomes(), total = keys.map(k => N.monthOf(d, k).total), left = keys.map((k, i) => N.leftOf(total[i], spent(k)?.cents));
     if (card || total.every(v => v === null)) return '';
-    const line = (name, list, note) => { const known = list.filter(v => v !== null), sum = known.reduce((a, b) => a + b, 0); return `<tr title="${note}"><td><b>${name}</b></td>${list.map(v => `<td class="num${v < 0 ? ' is-loss' : ''}">${v === null ? '<span class="inc-missing">חסר</span>' : ils(v)}</td>`).join('')}<td class="num"><b>${ils(sum)}</b></td><td class="num">${ils(sum / known.length)}</td><td></td></tr>`; };
+    const line = (name, list, note) => { const known = list.filter(v => v !== null), sum = known.reduce((a, b) => a + b, 0); return `<tr title="${note}"><td><b>${name}</b></td><td class="num"><b>${ils(sum)}</b></td><td class="num">${ils(sum / known.length)}</td><td></td>${list.map(v => `<td class="num${v < 0 ? ' is-loss' : ''}">${v === null ? '<span class="inc-missing">חסר</span>' : ils(v)}</td>`).join('')}</tr>`; };
     return line('הכנסה', total, 'הסכום והממוצע הם של החודשים שהוזנו') + line('נשאר אחרי החיובים', left, 'רק חודשים שהוזנה בהם הכנסה');
   }
 
@@ -456,7 +473,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const C = B.catalog(s);
     const cats = C.list;
     const needOpt = sel => B.NEEDS.map(n => `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}</option>`).join("");
-    const toOpt = (self) => '<option value="">להשאיר בלי קטגוריה</option>' + cats.filter(c => c.id !== self).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    const toOpt = (self) => '<option value="">אחרי מחיקה: בלי קטגוריה</option>' + cats.filter(c => c.id !== self).map(c => `<option value="${esc(c.id)}">אחרי מחיקה: ${esc(c.name)}</option>`).join("");
     $("budLabelsBody").innerHTML = cats.map((c, i) => `
       <tr>
         <td><input type="text" maxlength="40" value="${esc(c.name)}" data-cat-name="${esc(c.id)}" aria-label="שם הקטגוריה" /></td>
@@ -469,7 +486,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
         <td>
           <button type="button" class="btn-ghost" data-act="cat-up" data-id="${esc(c.id)}" ${i === 0 ? "disabled" : ""} aria-label="העלאה">↑</button>
           <button type="button" class="btn-ghost" data-act="cat-down" data-id="${esc(c.id)}" ${i === cats.length - 1 ? "disabled" : ""} aria-label="הורדה">↓</button>
-          <select data-cat-to="${esc(c.id)}" aria-label="להעביר את החיובים ל">${toOpt(c.id)}</select>
+          <select data-cat-to="${esc(c.id)}" title="לאן יעברו החיובים כשמוחקים את הקטגוריה" aria-label="לאן יעברו החיובים אחרי מחיקה">${toOpt(c.id)}</select>
           <button type="button" class="btn-ghost" data-act="cat-del" data-id="${esc(c.id)}">מחיקה</button>
         </td>
       </tr>`).join("") || `<tr><td colspan="5" class="note">אין קטגוריות.</td></tr>`;
@@ -576,6 +593,8 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     // No month yet (or an undo took the last one away): the empty card, on every tab.
     const empty = noMonths && tab !== 'income';
     $('budgetsTitle').textContent = TITLE[BUDGET_PART[tab] || tab];
+    $('budgetsSub').textContent = SUB[BUDGET_PART[tab] || tab];
+    $('budMonthDelete').hidden = tab !== 'month' || noMonths;
     renderHave(s);
     $('budEmpty').hidden = !empty;
     $('budMain').hidden = empty;
@@ -672,7 +691,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     if (chip && chip.closest('#budChips')) { ui.status = chip.dataset.status; render(); return; }
     const act = e.target.closest('[data-act]');
     if (act && act.dataset.act === 'bulk-clear') { ui.sel.clear(); render(); return; }
-    if (e.target.id === 'budAllMore') { ui.limit += 300; render(); return; }
+    if (e.target.id === 'budAllMore') { showMore(); return; }
     if (e.target.id === 'budAllAll') {
       const s = state();
       const ids = visibleRows(s).slice(0, ui.limit).map(r => r.id);
@@ -722,7 +741,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   function statementLine(p, i) {
     const { s } = p, rows = takenOf(p), wait = s.sections.pending.length, wrong = s.matches === false, ask = s.generic && (s.ask.month || !/^\d{4}$/.test(s.card));
     const head = `<b>${esc(B.monthName(s.period))}</b> · כרטיס ${esc(s.card)} · ${rows.length} חיובים, ${ils(rows.reduce((t, r) => t + r.cents, 0))}${wrong ? ' · <b class="is-loss">הסכום לא תואם לסך שבקובץ</b>' : ''}${s.problems.length ? ` · <span class="is-loss">${s.problems.length} שורות לא נכללו</span>` : ''}<small>${fileName(p.file)}</small>`;
-    const table = `<div class="table-wrap"><table class="table imp-rows"><thead><tr><th>תאריך</th><th>בית עסק</th><th>סכום</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td><bdi>${esc(r.name)}</bdi></td><td>${ils2(r.cents)}</td></tr>`).join('')}</tbody></table></div>`;
+    const table = `<div class="table-wrap"><table class="table imp-rows"><thead><tr><th>תאריך</th><th>בית עסק</th><th>סכום</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(dayLabel(r.date))}</td><td><bdi>${esc(r.name)}</bdi></td><td>${ils2(r.cents)}</td></tr>`).join('')}</tbody></table></div>`;
     return fold('stmt-' + i, head, (s.generic ? askLine(p, i) : '') + (wait ? `<label class="check"><input type="checkbox" data-pend="${i}"${p.pending ? ' checked' : ''} /> לכלול גם ${wait} עסקאות שטרם נקלטו</label>` : '') + unread(s) + (rows.length ? fold('rows-' + i, `${count(rows.length)} חיובים`, table, { open: false }) : ''), { open: ask || wrong });
   }
   function renderImport() {
@@ -802,14 +821,16 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !$('budgetsView').hidden && !$('budMain').hidden && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); undo(); }
     });
     $('budAllBody').addEventListener('change', onAllChange);
+    const wrap = $('budAllBody').closest('.table-wrap');
+    wrap.addEventListener('scroll', () => { if (!$('budAllMore').hidden && wrap.scrollTop + wrap.clientHeight > wrap.scrollHeight - 900) showMore(); }, { passive: true });
     $('budAllBody').addEventListener('click', onRowAct);
     $('budAllPanel').addEventListener('click', onAllClick);
     $('budAllPanel').addEventListener('change', e => {
-      if (e.target.id === 'budFrom') { ui.from = e.target.value; ui.limit = 300; render(); }
-      else if (e.target.id === 'budTo') { ui.to = e.target.value; ui.limit = 300; render(); }
-      else if (e.target.id === 'budAllCat') { ui.cat = e.target.value; ui.limit = 300; render(); }
+      if (e.target.id === 'budFrom') { ui.from = e.target.value; ui.limit = PAGE; render(); }
+      else if (e.target.id === 'budTo') { ui.to = e.target.value; ui.limit = PAGE; render(); }
+      else if (e.target.id === 'budAllCat') { ui.cat = e.target.value; ui.limit = PAGE; render(); }
     });
-    $('budAllSearch').addEventListener('input', e => { ui.q = e.target.value; ui.limit = 300; render(); });
+    $('budAllSearch').addEventListener('input', e => { ui.q = e.target.value; ui.limit = PAGE; render(); });
     $('budAllBulk').addEventListener('change', onAllChange);
     $('budCardsCard').addEventListener('change', onCardName);
     $('budLabelsPanel').addEventListener('change', onLabelsChange);
@@ -827,7 +848,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
 
   // From the quick search: the charges, filtered by this text.
-  function find(text) { ui.q = text; ui.limit = 300; $('budAllSearch').value = text; onTab('charges'); }
+  function find(text) { ui.q = text; ui.limit = PAGE; $('budAllSearch').value = text; onTab('charges'); }
   // What the income can give the budget calculator, in shekels.
   function incomeGives() {
     const d = incomes(), now = today().slice(0, 7), avg = N.average(d, now), last = N.latest(d, now);

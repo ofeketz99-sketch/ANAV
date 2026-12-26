@@ -349,7 +349,7 @@ export function glide(el, change) {
 const TILT = [ // selector, how deep the pressed edge sinks (px), how near the eye is (px): a low, wide item needs a near one to show
   ['.main .kpi:not(:has(input), .pos-pair > *), .main .pos-pair', 16, 700],   // the loss and the gain are one box
   ['.tree-item:not(.float-panel *, .sheet *)', 15, 260],   // the menu only: in the settings and in windows nothing moves
-  ['.topbar .icon-btn, .main .btn-primary, .main .btn-ghost:not(:disabled)', 5, 300],
+  ['.main .btn-primary, .main .btn-ghost:not(:disabled)', 5, 300],
 ];
 export const TILTS = { all: 'בכל מקום', content: 'רק בתוכן, לא בתפריט', off: 'כבויה' };
 let tiltMode = 'all';
@@ -405,6 +405,8 @@ export function initTilt() {
   }, { passive: true });
   document.addEventListener('scroll', () => { if (mouse) wake(); }, { passive: true, capture: true });
   document.documentElement.addEventListener('pointerleave', () => { mouse = null; wake(); });
+  // A window that a press opened covers what is under the pointer: the button behind it goes back to its rest.
+  for (const e of ['click', 'keyup']) document.addEventListener(e, () => { if (mouse) setTimeout(wake, 60); }, { passive: true, capture: true });
 }
 
 // ── The filled marker of a tab bar or a switch: one shape that slides to the chosen button ──

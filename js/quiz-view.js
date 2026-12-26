@@ -67,7 +67,7 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
     const { a, keys, asked } = Z.look(x.answers), pos = Math.min(TOPICS.length - 1, x.pos), t = TOPICS[pos], p = Z.progress(x.answers), last = pos === TOPICS.length - 1;
     const steps = TOPICS.map((y, i) => {
       const list = asked.filter(q => q.topic === y.id), n = list.filter(q => a[q.id] !== undefined).length;
-      return `<button type="button" class="inv-chip" data-topic="${i}" data-area="${y.area}" style="--done:${list.length ? Math.round(n / list.length * 100) : 100}%" aria-pressed="${i === pos}"${n === list.length ? ' data-full' : ''}><span>${esc(y.short)}</span> <small>${list.length ? `${n}/${list.length}` : 'לא רלוונטי'}</small></button>`;
+      return `<button type="button" class="inv-chip" data-topic="${i}" data-area="${y.area}" style="--done:${list.length ? Math.round(n / list.length * 100) : 0}%" aria-pressed="${i === pos}"${n === list.length ? ' data-full' : ''}><span>${esc(y.short)}</span> <small>${list.length ? `${n}/${list.length}` : 'לא רלוונטי'}</small></button>`;
     }).join('');
     const mine = asked.filter(q => q.topic === t.id);
     return `<section class="card q-top"><div class="card-head"><b><bdi>${esc(x.name)}</bdi> <small class="sub">${p.done} מתוך ${p.total} שאלות נענו</small></b><span class="q-to"><button type="button" class="btn-ghost" data-q="list">כל השאלונים</button><button type="button" class="btn-ghost is-strong" data-q="result">לתוצאות</button></span></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct)}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>

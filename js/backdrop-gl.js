@@ -1,6 +1,6 @@
 // The rendered backdrops: abstract scenes drawn by the graphics card (WebGL), in the site's main colour.
-// They move, but only just: a few pixels a second, no pulsing and nothing that follows the pointer, so that the eye never
-// leaves the numbers for them. To stay light they are drawn about 24 times a second, below full resolution where the scene
+// They move so that it is seen, but evenly: no pulsing, no jumps and nothing that follows the pointer, so that the eye does not
+// leave the numbers for them. How fast is a choice (MOVES in backdrop.js). To stay light they are drawn about 24 times a second, below full resolution where the scene
 // is soft anyway, not at all in a hidden tab or during a page transition, and with less detail on a slow computer.
 
 import { rgbOf } from './look.js';
@@ -8,8 +8,10 @@ import { rgbOf } from './look.js';
 /** Per scene: its shader, the resolution it needs (1: every pixel) and how strongly it shows (1: in full). The strengths are the
     highest at which grey text straight on the page (#475569) keeps a contrast of 4.5, in every main colour. */
 const HEAD = `precision highp float;
-uniform vec2 R; uniform vec3 A, C, H; uniform float P, T, D;
-const vec3 BG = vec3(.976, .984, 1.), W = vec3(1.);
+uniform vec2 R; uniform vec3 A, C, H; uniform float P, T, D; uniform vec3 G;
+// The page behind the scene. In the dark look a scene is painted light and turned over at its end.
+#define BG (D > .5 ? vec3(.976, .984, 1.) : G)
+const vec3 W = vec3(1.);
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6. - 15.) + 10.);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -20,7 +22,7 @@ const TAIL = `
 void main() {
   vec3 c = mix(BG, clamp(scene((2. * gl_FragCoord.xy - R) / R.y), 0., 1.), P);
   // The dark look: light and dark change places, each colour keeps its hue, and it all lies over the dark page (--bg-canvas).
-  if (D > .5) c = clamp(vec3(.043, .063, .106) + (c + 1. - max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * vec3(.80, .80, .74), 0., 1.);
+  if (D > .5) c = clamp(G + (c + 1. - max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * vec3(.80, .80, .74), 0., 1.);
   // A grain finer than one step of colour: without it soft slopes show as bands.
   gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 17.) - 1.) / 255., 1.);
 }`;
@@ -104,7 +106,7 @@ vec3 scene(vec2 q) {
 // Where each drop rests (x, y in halves of the height, before the window's shape) and its size: at the corners and the foot of
 // the page, where the boxes leave room. Each wanders round its place on its own slow path.
 const DROPS = [[-1.25, -.58, .42], [-.76, -.74, .3], [-1.5, -.02, .22], [1.2, .6, .4], [.72, .74, .25], [1.46, .16, .19], [.3, -.74, .28], [.76, -.6, .17]];
-const blobsAt = (t, wide) => new Float32Array(DROPS.flatMap(([x, y, r], i) => [x * wide + .05 * Math.sin(t * .09 + i * 1.7), y + .045 * Math.cos(t * .075 + i * 2.3), (i % 3 - 1) * .1, r]));
+const blobsAt = (t, wide) => new Float32Array(DROPS.flatMap(([x, y, r], i) => [x * wide + .13 * Math.sin(t * .05 + i * 1.7) + .05 * Math.sin(t * .031 + i), y + .11 * Math.cos(t * .043 + i * 2.3) + .04 * Math.sin(t * .067 + i * 3.1), (i % 3 - 1) * .1, r * (1 + .06 * Math.sin(t * .037 + i * 2.1))]));
 
 /** A drawer over a canvas: draw(kind, time, colour, power), or null when the browser has no WebGL. */
 export function createPainter(canvas) {
@@ -124,13 +126,13 @@ export function createPainter(canvas) {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${kind}: ${gl.getShaderInfoLog(s)}`);
     }
     gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
-    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'C', 'H', 'P', 'T', 'D', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
+    return (made[kind] = { p, at: Object.fromEntries(['R', 'A', 'C', 'H', 'P', 'T', 'D', 'G', 'B'].map(n => [n, gl.getUniformLocation(p, n)])) });
   }
   return {
     draw(kind, time, colour, power = GL_SCENES[kind].power) {
       const { p, at } = program(kind), { width: w, height: h } = canvas;
       gl.viewport(0, 0, w, h); gl.useProgram(p);
-      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour.slice(0, 3)); gl.uniform1f(at.D, colour[3]); gl.uniform3fv(at.C, colour.slice(4, 7)); gl.uniform3fv(at.H, colour.slice(7, 10)); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
+      gl.uniform2f(at.R, w, h); gl.uniform3fv(at.A, colour.slice(0, 3)); gl.uniform1f(at.D, colour[3]); gl.uniform3fv(at.C, colour.slice(4, 7)); gl.uniform3fv(at.H, colour.slice(7, 10)); gl.uniform3fv(at.G, colour.slice(10, 13)); gl.uniform1f(at.P, power); gl.uniform1f(at.T, time);
       if (GL_SCENES[kind].blobs) gl.uniform4fv(at.B, blobsAt(time, w / h / 1.78));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
@@ -141,12 +143,12 @@ export function createPainter(canvas) {
 export function colourNow() {
   const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent-own').trim(), dark = Number(document.documentElement.dataset.theme === 'dark');
   const own = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#4338ca', near = (c, turn) => rgbOf(`oklch(from ${own} .68 ${c} calc(h + ${turn}))`).map(v => v / 255);
-  return [...rgbOf(own).map(v => v / 255), dark, ...near(.16, -32), ...near(.2, 38)];
+  return [...rgbOf(own).map(v => v / 255), dark, ...near(.16, -32), ...near(.2, 38), ...rgbOf(getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas')).map(v => v / 255)];
 }
 
 const FRAME = 1000 / 24, START = 40; // ms between pictures; the moment every scene starts from, and stays at when it is still
-/** A living scene that fills `box`. still(): whether nothing may move now. onFail: this browser cannot draw it. */
-export function playScene(box, kind, { still, onFail }) {
+/** A living scene that fills `box`. still(): whether nothing may move now. pace(): how fast time passes. onFail: this browser cannot draw it. */
+export function playScene(box, kind, { still, pace = () => 1, onFail }) {
   const canvas = document.createElement('canvas');
   box.append(canvas);
   let painter = null, colour = colourNow(), time = START, last = 0, drawn = 0, frame = 0, detail = 1, slow = 0, seen = 0, stopped = false;
@@ -171,7 +173,7 @@ export function playScene(box, kind, { still, onFail }) {
       slow = slow * .95 + gap * .05;
       if (slow > 34) { seen = 0; slow = 0; if (detail < .5) return; detail *= .7; fit(); }
     }
-    if (now - drawn >= FRAME - 4 && !document.querySelector('body > .motion-layer')) { time += Math.min(.1, (now - drawn) / 1000); drawn = now; draw(); }
+    if (now - drawn >= FRAME - 4 && !document.querySelector('body > .motion-layer')) { time += Math.min(.1, (now - drawn) / 1000) * pace(); drawn = now; draw(); }
     if (!stopped) frame = requestAnimationFrame(tick);
   }
   const wake = () => { if (!frame && !stopped && !still()) { last = drawn = performance.now(); frame = requestAnimationFrame(tick); } };

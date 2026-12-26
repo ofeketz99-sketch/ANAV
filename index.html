@@ -57,7 +57,9 @@
     <button type="button" class="icon-btn" id="phoneBack" aria-label="חזרה" hidden><i class="flip" data-icon="chevron-left"></i></button>
     <div class="top-title" id="topTitle"><div class="top-name"><h1></h1><p></p></div><div class="top-tools" id="topTools"></div></div>
     <div class="top-actions">
-      <select class="top-currency" id="topCurrency" aria-label="המטבע של המסך הזה" title="המטבע של המסך הזה" hidden></select>
+      <button type="button" class="icon-btn" id="navBack" aria-label="אחורה" disabled><i data-icon="arrow-right"></i></button>
+      <button type="button" class="icon-btn" id="navForward" aria-label="קדימה" disabled><i data-icon="arrow-left"></i></button>
+      <span class="seg top-currency" id="topCurrency" role="group" aria-label="המטבע של המסך הזה" hidden></span>
       <button type="button" class="icon-btn" id="searchOpen" aria-haspopup="dialog" aria-label="חיפוש" title="חיפוש (Ctrl+K)"><i data-icon="search"></i></button>
       <button type="button" class="icon-btn" id="undoBtn" aria-label="ביטול פעולה אחרונה" title="ביטול פעולה אחרונה" disabled><i data-icon="undo-2"></i></button>
       <button type="button" class="icon-btn" id="pageExport" aria-haspopup="menu" aria-expanded="false" aria-label="ייצוא הדף הזה" title="ייצוא הדף הזה ל־PDF או לאקסל"><i data-icon="file-up"></i></button>
@@ -71,7 +73,7 @@
   <div class="shell">
     <main class="main" id="main">
       <section id="homeView" aria-labelledby="homeTitle" hidden>
-        <div class="page-head"><p class="eyebrow">בית</p><h1 id="homeTitle">מבט כללי</h1><p class="sub">ההשקעות, החיובים ומה שמחכה לטיפול. לחיצה על כותרת פותחת את המסך המלא.</p><button type="button" class="btn-ghost" id="homeArrange"><i data-icon="grip-vertical"></i> סידור הדף</button></div>
+        <div class="page-head"><p class="eyebrow">בית</p><h1 id="homeTitle">מבט כללי</h1><p class="sub">ההשקעות, החיובים ומה שמחכה לטיפול. לחיצה על כותרת פותחת את המסך המלא.</p><button type="button" class="btn-ghost" id="homeArrange"><i data-icon="grip-vertical"></i> סידור המסך</button></div>
         <div class="home" id="homeBody"></div>
       </section>
       <section id="listView" aria-labelledby="listTitle" hidden>
@@ -160,7 +162,7 @@
             <div class="alloc-foot"><button type="button" class="btn-ghost" id="allocAdd"><i data-icon="plus"></i> <span id="allocAddText"></span></button><span class="sub" id="allocNote" role="status"></span><button type="button" class="btn-ghost" id="allocSync" hidden></button></div>
           </div>
           <div class="form-actions">
-            <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרשום בלוג</span><i data-icon="chevron-left" class="chev"></i></button>
+            <button type="button" id="positionLog" class="log-entry" title="פותח כאן טופס קנייה ממולא. נרשם ביומן רק אחרי שמירה" hidden><i data-icon="notebook-pen"></i><span>נכנסתי, לרישום ביומן</span><i data-icon="chevron-left" class="chev"></i></button>
           </div>
           <details class="growth-layer links" id="linksBox" hidden>
             <summary><span>חיבור למסכים אחרים</span><small id="linksCount"></small><i data-icon="chevron-down" class="chev"></i></summary>
@@ -178,10 +180,10 @@
 
       <section class="card" id="scenarios" aria-labelledby="scenariosTitle">
         <div class="data-head"><h2 id="scenariosTitle">תרחישים</h2><button type="button" id="positionKeep" class="btn-ghost is-strong" hidden><i data-icon="bookmark"></i> שמירת הנוכחית</button></div>
-        <p class="sub">שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.</p>
+        <p class="sub">אפשר לשמור את הנתונים הנוכחיים, לחזור אליהם ולהשוות. עד 12 תרחישים לכל מחשבון.</p>
         <div class="scenario-save">
           <input id="scenarioName" type="text" maxlength="42" placeholder="שם התרחיש, למשל: 25 שנה" aria-label="שם התרחיש" />
-          <button type="button" id="scenarioSave" class="btn-ghost is-strong">שמור תרחיש</button>
+          <button type="button" id="scenarioSave" class="btn-ghost is-strong">שמירת תרחיש</button>
         </div>
         <p class="note" id="scenarioMessage" role="status"></p>
         <div class="table-wrap"><table class="table is-stacking"><thead id="scenarioHead"></thead><tbody id="scenarioBody"></tbody></table></div>
@@ -209,7 +211,7 @@
         <div class="page-head">
           <p class="eyebrow">הוצאות וחיובים</p>
           <h1 id="budgetsTitle">החודש</h1>
-          <p class="sub">ייבוא דפי חיוב של כרטיס האשראי | סיווג חיובים </p>
+          <p class="sub" id="budgetsSub"></p>
           <label class="period" id="budCardPick" hidden>כרטיס<select id="budCard"></select></label>
           <div class="seg part-switch" id="budTrendParts" role="group" aria-label="מה להציג" hidden><button type="button" data-bud-part="months" aria-pressed="true">סיכום</button><button type="button" data-bud-part="charts" aria-pressed="false">הגרפים שלי</button></div>
         </div>
@@ -222,6 +224,7 @@
             <button type="button" id="budPick" data-import-files="charges"><i data-icon="download"></i> ייבוא</button>
             <button type="button" data-open-files="charges"><i data-icon="folder-open"></i> קבצים וגיבוי</button>
             <button type="button" id="budArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
+            <button type="button" id="budMonthDelete" hidden><i data-icon="trash-2"></i> מחיקת החודש…</button>
           </div>
           <p class="note live-line" id="budNote" role="status"></p>
           <details class="explain have" id="budHave" hidden><summary id="budHaveSum"></summary><div class="table-wrap"><table class="table" id="budHaveTable"></table></div></details>
@@ -242,9 +245,8 @@
           <div id="budMonthPanel">
             <div class="import-actions">
               <label>חודש <select id="budMonth" aria-label="בחירת חודש"></select></label>
-              <label><input type="checkbox" id="budOnly" /> שינוי רק לחיוב הזה</label>
+              <label title="בלי הסימון, שינוי של סיווג נלמד לבית העסק ומוחל גם על החיובים הבאים שלו"><input type="checkbox" id="budOnly" /> להחיל רק על החיוב הזה, בלי ללמוד לפעם הבאה</label>
               <button type="button" class="btn-primary" id="budQuick" hidden></button>
-              <button type="button" class="icon-btn" id="budMonthDelete" aria-label="מחיקת החודש" title="מחיקת החודש"><i data-icon="trash-2"></i></button>
             </div>
             <section class="kpis" id="budSummary" aria-label="סיכום החודש"></section>
             <section class="card" id="budGoals" hidden></section>
@@ -286,11 +288,11 @@
             <div class="bulk-row"><div class="note" id="budAllTotal"></div><div class="import-actions" id="budAllBulk" hidden></div></div>
             <div class="card table-wrap" data-fill>
               <table class="table">
-                <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date" data-cols="תאריך|חודש">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th></th></tr></thead>
+                <thead><tr><th><input type="checkbox" id="budAllAll" aria-label="בחירת כל החיובים שמוצגים" /></th><th data-key="date" data-cols="תאריך|חודש">תאריך</th><th data-key="name">בית עסק</th><th data-key="amt">סכום</th><th data-key="type">שוטף או חד״פ</th><th data-key="need">צורך</th><th data-key="cat">קטגוריה</th><th data-key="sub">תת קטגוריה</th><th data-key="state">מצב</th><th class="th-key">½ רק חצי שלי<br />✕ לא לכלול</th></tr></thead>
                 <tbody id="budAllBody"></tbody>
               </table>
             </div>
-            <div class="import-actions more-row"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד 300</button></div>
+            <div class="import-actions more-row"><button type="button" class="btn-ghost" id="budAllMore" hidden>עוד</button></div>
           </div>
 
           <div id="budChartsPanel" class="port-stack" hidden></div>
@@ -300,7 +302,7 @@
             <div class="port-stack" id="budLabMore"></div>
             <section class="card table-wrap" id="budCardsCard" hidden><table class="table" id="budCardsTable"></table></section>
             <section class="card" id="budLabCats">
-              <div class="import-actions"><label title="סכום שלא רוצים לעבור בחודש. מופיע כקו בגרפים ובדף הבית. ריק: בלי תקרה">תקרת הוצאות לחודש (₪) <input type="number" min="0" placeholder="לא הוגדרה" step="100" inputmode="numeric" class="target-in" id="budHigh" data-limit="high" /></label><label>הוצאה קטנה עד (₪) <input type="number" min="0" step="10" inputmode="numeric" class="target-in" id="budSmall" data-limit="small" /></label></div>
+              <div class="import-actions"><label title="סכום שלא רוצים לעבור בחודש. מופיע כקו בגרפים ובדף הבית. ריק: בלי תקרה">תקרת הוצאות לחודש (₪) <input type="number" min="0" placeholder="אין" step="100" inputmode="numeric" class="target-in" id="budHigh" data-limit="high" /></label><label>הוצאה קטנה עד (₪) <input type="number" min="0" step="10" inputmode="numeric" class="target-in" id="budSmall" data-limit="small" /></label></div>
               <div class="import-actions">
                 <input type="text" id="budNewCat" maxlength="40" placeholder="קטגוריה חדשה" aria-label="קטגוריה חדשה" />
                 <button type="button" class="btn-ghost" id="budNewCatBtn">הוספה</button>
@@ -357,7 +359,7 @@
           <h1 id="portfolioTitle">יומן פעולות</h1>
           <p class="sub" id="portfolioSub"></p>
           <label class="period" id="portPeriod" hidden>תקופה<select id="periodPick"></select></label>
-          <label class="period" id="planPickBox" hidden>תכנית<select id="planPick"></select></label>
+          <label class="period" id="planPickBox" hidden>תוכנית<select id="planPick"></select></label>
           <button type="button" class="btn-ghost" id="planMore" aria-haspopup="true" aria-expanded="false" hidden>פעולות <i data-icon="chevron-down"></i></button>
           <button type="button" class="btn-ghost head-tool" id="portArrange" data-arrange-screen><i data-icon="grip-vertical"></i> סידור המסך</button>
         </div>
@@ -403,7 +405,7 @@
             <div class="table-wrap"><table class="table"><thead><tr><th>סימול</th><th>כמות</th><th>עלות ממוצעת</th><th>מחיר</th><th>היום</th><th>שווי (<span data-shown-sign>₪</span>)</th><th>רווח לא ממומש</th><th>משקל</th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
           </section>
           <section class="card" id="planCard">
-            <div class="card-head"><h2>תכנית מול ביצוע</h2><button type="button" class="btn-ghost is-strong" data-plan-go><i data-icon="chart-pie"></i> תכנון תיק</button></div>
+            <div class="card-head"><h2>תוכנית מול ביצוע</h2><button type="button" class="btn-ghost is-strong" data-plan-go><i data-icon="chart-pie"></i> תכנון תיק</button></div>
             <div id="planCardBody"></div>
           </section>
           <section class="card" id="riskCard">
@@ -416,13 +418,13 @@
 
         <div class="port-panel" data-port-panel="plan" id="planPanel" hidden>
           <div class="port-stack" id="planBody"></div>
-          <div class="more-menu" id="planMenu" popover aria-label="פעולות על התכנית">
+          <div class="more-menu" id="planMenu" popover aria-label="פעולות על התוכנית">
             <button type="button" data-plan="active" hidden><i data-icon="check"></i> הפיכה לפעילה</button>
-            <button type="button" data-plan="add"><i data-icon="plus"></i> תכנית חדשה</button>
-            <button type="button" data-plan="copy"><i data-icon="copy"></i> שכפול התכנית</button>
+            <button type="button" data-plan="add"><i data-icon="plus"></i> תוכנית חדשה</button>
+            <button type="button" data-plan="copy"><i data-icon="copy"></i> שכפול התוכנית</button>
             <button type="button" data-plan="name"><i data-icon="pencil"></i> שינוי שם</button>
             <hr />
-            <button type="button" data-plan="drop"><i data-icon="trash-2"></i> מחיקת התכנית</button>
+            <button type="button" data-plan="drop"><i data-icon="trash-2"></i> מחיקת התוכנית</button>
           </div>
         </div>
 
@@ -523,7 +525,7 @@
             <button type="button" id="notesModeShared" data-notes-mode="shared" aria-pressed="true">משותף</button>
             <button type="button" id="notesModeSeparate" data-notes-mode="separate" aria-pressed="false">לפי מחשבון</button>
           </div>
-        <textarea id="notesInput" class="notes-input" maxlength="6000" spellcheck="true" aria-label="פנקס משותף" placeholder="רשום כאן הערות..."></textarea>
+        <textarea id="notesInput" class="notes-input" maxlength="6000" spellcheck="true" aria-label="פנקס משותף" placeholder="מקום להערות"></textarea>
         <p class="note"><span id="notesSaveStatus">נשמר מקומית</span> · <span id="notesCounter">0 תווים</span></p>
       </section>
 
@@ -551,6 +553,7 @@
           <ul>
             <li><button type="button" class="tree-item tree-btn" data-open-files=""><i class="ico" data-icon="folder-open"></i>קבצים וגיבוי</button></li>
             <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסת הדף הזה, או PDF</button></li>
+            <li data-desk><button type="button" class="tree-item tree-btn" id="keysBtn"><i class="ico" data-icon="keyboard"></i>קיצורי מקלדת</button></li>
           </ul>
           <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
           <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
@@ -558,19 +561,19 @@
           </div>
           <div data-settings-page="look" hidden>
           <h3>צבעים</h3>
-          <div class="set-row"><label for="themePick">מצב תצוגה</label><select id="themePick"></select></div>
+          <div class="set-row"><span id="themeLabel">מצב תצוגה</span><div class="seg" id="themePick" role="group" aria-labelledby="themeLabel"></div></div>
           <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
           <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
           <h3 id="averagesLabel">ממוצעים בגרף הפוזיציה</h3>
           <div id="averagesPick" role="group" aria-labelledby="averagesLabel"></div>
           <h3>תנועה</h3>
           <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
-          <div class="set-row"><label for="pressPick">אפקטי לחיצה</label><select id="pressPick"></select></div>
-          <div class="set-row"><label for="transitionPick">מעבר בין מסכים</label><select id="transitionPick"><option value="on">לפי אזור</option><option value="none">ללא מעבר</option></select><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
+          <div class="set-row"><span id="pressLabel">אפקטי לחיצה</span><div class="seg" id="pressPick" role="group" aria-labelledby="pressLabel"></div></div>
+          <div class="set-row"><span id="transitionLabel">מעבר בין מסכים</span><div class="seg" id="transitionPick" role="group" aria-labelledby="transitionLabel"><button type="button" data-val="on">לפי אזור</button><button type="button" data-val="none">ללא מעבר</button></div><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
           <p class="note motion-note" id="transitionNote" role="status">בתוך אזור: היפוך, שינוי צורה, פופ ואחד אחד. בין אזורים: מפל ואיסוף לנקודה. תיבה גדולה תמיד מתחלפת בשקט במקומה.</p>
           <h3 id="backdropLabel">רקע</h3>
           <div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div>
-          <div class="set-row"><label for="backdropMove">תנועת הרקע</label><select id="backdropMove"></select></div>
+          <div class="set-row"><span id="moveLabel">תנועת הרקע</span><div class="seg" id="backdropMove" role="group" aria-labelledby="moveLabel"></div></div>
           <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
           </div>
           <div data-settings-page="money" id="moneyPage" hidden></div>

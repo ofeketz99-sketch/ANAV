@@ -5,7 +5,7 @@
 import { PortfolioEngine as E } from './portfolio-engine.js';
 import { suggestIcon, SECTOR_ICONS, NO_ICON } from './sector-icons.js';
 
-export const VERSION = 1, CASH = 'cash', COLOURS = 8;
+export const VERSION = 1, CASH = 'cash', COLOURS = 9;
 export const STATES = { watch: 'במעקב', setup: 'מחכה לסטאפ' }, HELD = 'מוחזקת';
 export const TEMPLATE = ['חשמל ותשתיות', 'שבבים וקישוריות', 'תוכנה ודאטה', 'פינטק', 'ביטחון רחפנים וחלל', 'בריאות', 'חומרים', 'קריפטו'];
 const TOLERANCE = 2;
@@ -42,7 +42,7 @@ function planOf(raw) {
   }
   for (const c of list(raw.caps)) if (isObj(c)) caps.push({ id: text(c.id, 40) || newId('c'), name: text(c.name, 40) || 'תקרה משותפת', limit: percent(c.limit), sectorIds: [...new Set(list(c.sectorIds))].filter(id => sectors.some(s => s.id === id)) });
   const d = raw.defaults, count = Math.round(number(d?.count, 1000) || 0);
-  return { id: text(raw.id, 40) || newId('p'), name: text(raw.name, 40) || 'תכנית', defaults: { entry: percent(d?.entry), cap: percent(d?.cap), count: count || null }, tolerance: percent(raw.tolerance) ?? TOLERANCE, caps, sectors, papers };
+  return { id: text(raw.id, 40) || newId('p'), name: text(raw.name, 40) || 'תוכנית', defaults: { entry: percent(d?.entry), cap: percent(d?.cap), count: count || null }, tolerance: percent(raw.tolerance) ?? TOLERANCE, caps, sectors, papers };
 }
 /** Saved by a later version of the site: shown as such, and never written over. */
 export const isNewer = raw => isObj(raw) && Number(raw.version) > VERSION;
@@ -55,7 +55,7 @@ export function normalize(raw) {
 export const activePlan = state => state.plans.find(p => p.id === state.activeId) || null;
 
 // ── Plans ──
-export const emptyPlan = (name = 'התכנית שלי') => planOf({ name });
+export const emptyPlan = (name = 'התוכנית שלי') => planOf({ name });
 export function templatePlan(name) {
   let plan = emptyPlan(name);
   for (const n of TEMPLATE) plan = addSector(plan, n).plan;

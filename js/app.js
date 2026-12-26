@@ -52,6 +52,8 @@ import { createPalette } from './palette.js';
 import { ask, tell } from './ask.js';
 import { openSheet } from './sheet.js';
 import { SCREENS, applyLayouts, arrangeScreen } from './panel-layout.js';
+import { createTrail } from './trail.js';
+import { initKeys, initSwitches, showKeys } from './keys.js';
 
 // Backup reminder: after two weeks without a backup, the status line says so.
 const LAST_BACKUP_KEY = 'anav.lastBackup';
@@ -113,9 +115,11 @@ initBackdrop(document.querySelector('.bg-art'), $('backdropPick'), $('backdropMo
 initPress();
 initTilt();
 initMarkers();
+initSwitches();
 const fitTables = initFill($('main'));
-$('transitionPick').value = transitionsOn() ? 'on' : 'none';
-$('transitionPick').addEventListener('change', e => setTransitions(e.target.value !== 'none'));
+const markTransition = () => $('transitionPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.val === 'on') === transitionsOn())));
+markTransition();
+$('transitionPick').addEventListener('click', e => { const b = e.target.closest('[data-val]'); if (b) { setTransitions(b.dataset.val !== 'none'); markTransition(); } });
 // A look at the transitions, one at each press: the open page changes places with itself.
 let shownKind = -1;
 $('transitionTry').addEventListener('click', () => {
@@ -236,6 +240,7 @@ function buildForm(key) {
   if (!isPos) $('positionSaved').hidden = true;
   $('posRisks').hidden = $('positionKeep').hidden = !isPos;
   $('scenarioName').parentElement.hidden = isPos;
+  $('scenarioName').placeholder = `שם התרחיש${CALCS[key].example ? ', למשל: ' + CALCS[key].example : ''}`;
   $('schedule').hidden = isPos || key === 'budget';
   $('paperHead').hidden = key !== 'position' || !values.position.symbol;
 }
@@ -461,13 +466,13 @@ function render({ smooth = false, soon = false } = {}) {
   const rival = comparedOf(current), other = rival && computeOf(current, rival.values, inputsOf(current, rival));
   if (other) $('compareNote').innerHTML = compareText(rival.name, res, other);
   drawAverages();
-  $('chartTitle').textContent = res.chartTitle || (res.series ? 'לאורך זמן' : 'לאן הולך הכסף?');
+  $('chartTitle').textContent = res.chartTitle || (res.series ? CALCS[current].chart || 'לאורך זמן' : 'לאן הולך הכסף?');
   $('schedule').style.setProperty('--rows', res.table.length + 1);
   if (res.series) {
     drawChart({ series: res.series, max: res.seriesMax, deposits: res.deposits, goal: res.goal, changes: res.deposits && eventsOf(current), rival: other?.series });
     // In a plan that is saved into, what was put in and what was earned are two columns.
     const sign = signOf(curOf(current)), put = !!res.deposits;
-    $('scheduleHead').innerHTML = `<tr><th>שנה</th>${put ? '<th>הופקד בשנה</th>' : ''}${put ? `<th>${res.table[0]?.[2] || ''}</th><th>שווי בסוף השנה (${sign})</th>` : `<th>יתרה / ערך בסוף השנה (${sign})</th><th>${res.table[0]?.[2] || ''}</th>`}</tr>`;
+    $('scheduleHead').innerHTML = `<tr><th>שנה</th>${put ? '<th>הופקד בשנה</th>' : ''}${put ? `<th>${res.table[0]?.[2] || ''}</th><th>שווי בסוף השנה (${sign})</th>` : `<th>יתרה בסוף השנה (${sign})</th><th>${res.table[0]?.[2] || ''}</th>`}</tr>`;
     $('scheduleBody').innerHTML = res.table.map(([y, end, label, val, paid]) => {
       const cell = v => `<td class="num">${v < 0 ? `<bdi dir="ltr">−${money(-v)}</bdi>` : money(v)}</td>`;
       return `<tr><td>${y}</td>${put ? cell(paid) + cell(val) + cell(end) : cell(end) + cell(val)}</tr>`;
@@ -568,10 +573,10 @@ function renderScenarios() {
   const rows = list.map(rec => {
     const r = computeOf(current, rec.values, inputsOf(current, rec)), on = rec.id === store.compareIds?.[current];
     const cells = kpiLabels.map((label, i) => `<td class="num" data-label="${label}">${r ? show(r.kpis[i][1]) : '–'}</td>`).join('');
-    return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טען</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחק</button></td></tr>`;
+    return `<tr><td>${escapeHtml(rec.name)}</td>${cells}<td><button type="button" class="subtle" data-scenario-compare="${rec.id}" aria-pressed="${on}">${on ? 'הפסקת השוואה' : 'השוואה'}</button> <button type="button" class="subtle" data-scenario-load="${rec.id}">טעינה</button> <button type="button" class="subtle" data-scenario-delete="${rec.id}">מחיקה</button></td></tr>`;
   }).join('');
   $('scenariosTitle').textContent = 'תרחישים';
-  $('scenarios').querySelector('.sub').textContent = 'שמרו את הנתונים הנוכחיים, טענו אותם או השוו בין התרחישים. עד 12 לכל מחשבון.';
+  $('scenarios').querySelector('.sub').textContent = 'אפשר לשמור את הנתונים הנוכחיים, לחזור אליהם ולהשוות. עד 12 תרחישים לכל מחשבון.';
   $('scenarioHead').innerHTML = `<tr><th>תרחיש</th>${kpiLabels.map(l => `<th>${l}</th>`).join('')}<th></th></tr>`;
   $('scenarioBody').innerHTML = rows || `<tr><td colspan="${kpiLabels.length + 2}">אין תרחישים שמורים למחשבון הזה.</td></tr>`;
 }
@@ -721,7 +726,7 @@ function renderPlanned() {
   };
   $('plannedList').innerHTML = list.length
     ? list.slice().sort((a, b) => a.month - b.month).map((e, i) =>
-        `<li>${escapeHtml(label(e))} <button type="button" class="subtle" data-planned-delete="${i}">מחק</button></li>`).join('')
+        `<li>${escapeHtml(label(e))} <button type="button" class="subtle" data-planned-delete="${i}">מחיקה</button></li>`).join('')
     : '<li class="note">אין שינויים מתוכננים.</li>';
   plannedPop.place();
 }
@@ -753,7 +758,7 @@ function renderYearly() {
   $('yearlySum').textContent = 'הוצאות שנתיות: ' + (total ? money(total) : 'ללא');
   $('yearlyBox').classList.toggle('has-items', !!total);
   $('yearlyUnit').textContent = signOf(curOf('budget')) + ' לשנה';
-  $('yearlyList').innerHTML = list.map((x, i) => `<li><span>${escapeHtml(x.title)}: ${money(x.amount)} לשנה</span> <button type="button" class="subtle" data-yearly-delete="${i}">מחק</button></li>`).join('') || '<li class="note">אין הוצאות שנתיות.</li>';
+  $('yearlyList').innerHTML = list.map((x, i) => `<li><span>${escapeHtml(x.title)}: ${money(x.amount)} לשנה</span> <button type="button" class="subtle" data-yearly-delete="${i}">מחיקה</button></li>`).join('') || '<li class="note">אין הוצאות שנתיות.</li>';
   $('yearlyTotal').textContent = total ? `סך הכול ${money(total)} לשנה, ${money(total / 12)} בחודש בממוצע.` : '';
   yearlyPop.place();
 }
@@ -947,7 +952,7 @@ function drawPlanCap() {
   b.disabled = !known || room < least;
   b.dataset.room = known ? room : '';
   b.innerHTML = !known ? 'תקרה: חסר מחיר או שער' : room < least ? 'הגיעה לתקרה' : `עד התקרה <bdi dir="ltr">${money(room)}</bdi>`;
-  b.title = known ? `התקרה בתכנית התיק היא ${r.cap}% מהתיק. ${room < least ? 'מה שמוחזק כבר מגיע אליה.' : 'לחיצה קובעת את מה שנשאר עד אליה כתקרת הפוזיציה.'}` : 'שווי התיק לא ידוע, ולכן אי אפשר לחשב כמה נשאר עד התקרה.';
+  b.title = known ? `התקרה בתוכנית התיק היא ${r.cap}% מהתיק. ${room < least ? 'מה שמוחזק כבר מגיע אליה.' : 'לחיצה קובעת את מה שנשאר עד אליה כתקרת הפוזיציה.'}` : 'שווי התיק לא ידוע, ולכן אי אפשר לחשב כמה נשאר עד התקרה.';
 }
 $('positionCap').addEventListener('click', () => { const room = Number($('positionCap').dataset.room); if (room > 0) setPosition({ capBy: 'amt', maxPosAmt: room }); });
 function syncPosition() {
@@ -1222,7 +1227,7 @@ const INCOME = 'budgets.income', incomePlan = {
 const budgetView = createBudgetView({ incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
-portfolioView.bind({ onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
+portfolioView.bind({ onPrices: () => { if (!$('homeView').hidden) home.render(); }, onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
 const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => pickFiles('charges'), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => saveBackup(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
@@ -1337,7 +1342,7 @@ const sheetNow = () => ({ calc: () => current, growth: () => 'growth', budgets: 
 // In a wide window the head of the screen stands in the top bar: its name, what it is for, and its tools. The tools themselves
 // move, so they work the same in both places; in a narrower window and in print they are at the head of the screen.
 const wideBar = matchMedia('screen and (min-width: 1051px)'), headTools = new Map();
-const roomyBar = matchMedia('screen and (min-width: 1200px)');   // the line about the statements needs more room
+const roomyBar = matchMedia('screen and (min-width: 1500px)');   // the line about the statements needs more room
 for (const q of [wideBar, roomyBar]) q.addEventListener('change', () => { placeTools(); syncTitle(); fitTables(); });
 function placeTools() {
   for (const el of document.querySelectorAll('.main .page-head > :not(.eyebrow, h1, .sub), #trainTabs, #budHave, #budImportCard > .import-actions')) {
@@ -1354,12 +1359,18 @@ function syncTitle() {
   why.textContent = why.title = name.title = head?.querySelector('.sub')?.textContent.trim() || '';
 }
 document.addEventListener('click', e => { const have = $('budHave'); if (have.open && have.parentElement === $('topTools') && !have.contains(e.target) && !e.target.closest('dialog')) have.open = false; });
-const narrow = matchMedia('(max-width: 640px)');   // a phone has room for the sign only
-narrow.addEventListener('change', () => syncTopbar());
 function syncTopbar() {
   const sheet = sheetNow(), list = SHEET_MONEY[sheet], pick = $('topCurrency');
   pick.hidden = !list;
-  if (list) pick.innerHTML = list.map(c => `<option value="${c}"${c === curOf(sheet) ? ' selected' : ''}>${narrow.matches ? CURRENCIES[c][0] : CURRENCIES[c].join(' ')}</option>`).join('');
+  if (list) {
+    // The buttons stay while the list is the same, so the mark slides and the focus is kept.
+    if (pick.dataset.list !== list.join()) {
+      pick.dataset.list = list.join();
+      pick.querySelectorAll('button').forEach(b => b.remove());
+      pick.insertAdjacentHTML('beforeend', list.map(c => `<button type="button" data-cur="${c}" title="${CURRENCIES[c][1]}" aria-label="${CURRENCIES[c][1]}">${CURRENCIES[c][0]}</button>`).join(''));
+    }
+    pick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cur === curOf(sheet))));
+  }
   updateUndo();
   syncTitle();
   syncPhone();
@@ -1374,8 +1385,9 @@ document.addEventListener('click', e => {
   if (screenNow() === 'budgets/charts') budgetView.arrangeBoard();
   else arrangeScreen(screenNow(), { get: () => store.layouts, set: next => { store.layouts = next; persist(); redoLayouts(); if (areaNow() === 'budgets') budgetView.render(); } });
 });
-$('topCurrency').addEventListener('change', e => {
-  const sheet = sheetNow(), cur = e.target.value;
+$('topCurrency').addEventListener('click', e => {
+  const sheet = sheetNow(), cur = e.target.closest('[data-cur]')?.dataset.cur;
+  if (!cur || cur === curOf(sheet)) return;
   setSettings({ currency: { ...store.settings?.currency, [sheet]: cur } });
   route();
   settings.refresh();
@@ -1385,8 +1397,7 @@ $('topCurrency').addEventListener('change', e => {
 function openSettings(tab) { for (const [p, b] of PANELS) setPanel(p, b, p === menuPanel); settings.open(tab); }
 function go(hash) {
   if (location.hash === hash) { route(); return; }
-  // On a phone the back gesture returns to the screen before; elsewhere moving between screens leaves no trail.
-  history[onPhone() ? 'pushState' : 'replaceState'](null, '', hash);
+  trail.push(hash);
   pageTransition($('main'), route, { area });
 }
 // The area of the open screen: the list of the menu that its item is in.
@@ -1395,7 +1406,7 @@ document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click'
   e.preventDefault();
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
 }));
-window.addEventListener('hashchange', () => pageTransition($('main'), route, { area }));
+window.addEventListener('hashchange', () => { trail.arrived(); pageTransition($('main'), route, { area }); });
 // A shared link of the growth screen (?tool=growth&…) opens it with its numbers.
 if (growthView.fromLink(location.search)) history.replaceState(null, '', location.pathname + '#growth');
 // No address: the screen chosen in the settings, else the last one that was open (the old site kept only its area).
@@ -1408,6 +1419,12 @@ if (!location.hash) {
   else if (CALCS[shell.calc] || shell.calc === 'growth') history.replaceState(null, '', '#' + shell.calc);
   else history.replaceState(null, '', '#home');
 }
+// Back and forward, by the names the screens have in the menu.
+const trail = createTrail({ back: $('navBack'), forward: $('navForward'), name: hash => {
+  if (hash === '#home') return 'בית';
+  const [head, sub] = hash.slice(1).split('/'), part = { portfolio: PORT_PART, budgets: BUDGET_PART }[head]?.[sub] || (head === 'training' ? '' : sub), all = [...document.querySelectorAll('a.tree-item')];
+  return (all.find(a => a.getAttribute('href') === '#' + head + (part ? '/' + part : '')) || all.find(a => a.getAttribute('href').split('/')[0] === '#' + head))?.textContent.trim() || '';
+} });
 pageTransition($('main'), route, { first: true });
 // The page is drawn: the symbol that stood in its place (index.html) goes.
 {
@@ -1431,6 +1448,7 @@ function liveTick() {
   if (area === 'portfolio' || area === 'home') portfolioView.tick();
 }
 setInterval(liveTick, 5000);
+setTimeout(liveTick, 400);   // the first prices, once the page is drawn
 document.addEventListener('visibilitychange', liveTick);
 
 // ── Settings (settings-view.js): kept in the store, so a backup carries them ──
@@ -1485,12 +1503,14 @@ const palette = createPalette({
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
     ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
       ['פנקס', 'sticky-note', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
-      ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')],
+      ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')], ['קיצורי מקלדת', 'keyboard', showKeys],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],
   fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות וחיובים', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),
 });
 $('searchOpen').addEventListener('click', palette.open);
+initKeys({ search: palette.open, menu: document.querySelector('.tree'), back: $('navBack'), forward: $('navForward') });
+$('keysBtn').addEventListener('click', () => { setPanel(menuPanel, menuBtn, false); showKeys(); });
 $('backupState').addEventListener('click', () => openFiles($('backupState').classList.contains('is-due') ? 'backup' : ''));
 
 // ── Backup and restore (same file format as the old app) ──

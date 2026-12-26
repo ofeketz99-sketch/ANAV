@@ -98,8 +98,8 @@ test('money taken out does not move the line of the profit', () => {
 });
 test('each screen in the menu and each tool in the top bar has an icon of its own', async () => {
   const { readFile } = await import('node:fs/promises'), { icon } = await import('../js/icons.js'), page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const menu = [...page.matchAll(/class="tree-item" href=[^>]*><i class="ico" data-icon="([^"]+)"/g)].map(m => m[1]), bar = [...page.matchAll(/class="icon-btn" id="(?:searchOpen|undoBtn|pageExport|backupState|notesToggle|calcToggle|sidebarToggle)"[^>]*><i data-icon="([^"]+)"/g)].map(m => m[1]), all = [...menu, ...bar];
-  assert.equal(menu.length, 21); assert.equal(bar.length, 7);
+  const menu = [...page.matchAll(/class="tree-item" href=[^>]*><i class="ico" data-icon="([^"]+)"/g)].map(m => m[1]), bar = [...page.matchAll(/class="icon-btn" id="(?:navBack|navForward|searchOpen|undoBtn|pageExport|backupState|notesToggle|calcToggle|sidebarToggle)"[^>]*><i data-icon="([^"]+)"/g)].map(m => m[1]), all = [...menu, ...bar];
+  assert.equal(menu.length, 21); assert.equal(bar.length, 9);
   assert.deepEqual(all.filter((n, i) => all.indexOf(n) !== i), []);
   for (const n of all) assert.match(icon(n), /<(path|rect|circle)/, n);
 });

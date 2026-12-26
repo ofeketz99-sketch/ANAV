@@ -37,7 +37,7 @@ export const BudgetEngine=(()=>{
       const get=id=>{for(let k=id,i=0;k&&i<99;i++){if(by.has(k))return by.get(k);k=own(gone,k);}return null;};
       const sub=(c,id)=>{for(let k=id,i=0;c&&k&&i<99;i++){const s=c.subs.find(x=>x.id===k);if(s)return s;k=own(c.gone,k);}return null;};
       return {list,get,sub,
-        name:id=>get(id)?.name||'',subName:(c,id)=>sub(get(c),id)?.name||'',once:id=>!!get(id)?.once,
+        name:id=>get(id)?.name||'',subName:(c,id)=>(sub(get(c),id)?.name||'').replace('\\','/'),once:id=>!!get(id)?.once,
         // By what is written in a sheet: the present name first, then the original one.
         match:n=>list.find(c=>c.name===n)||get(n),matchSub:(c,n)=>c?.subs.find(s=>s.name===n)||sub(c,n),
         fit:v=>{const c=get(v.cat);if(!c)return null;const s=sub(c,v.sub)?.id||'';return c.id===v.cat&&s===v.sub?v:{...v,cat:c.id,sub:s};}};

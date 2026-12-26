@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--c${i})`);
 export const COLOR_NAMES = ['הצבע הראשי', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק'];
 const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 /** The colours names already have elsewhere (the sectors of the plan). Only when all have one and no two share it, and no other colour was chosen for the chart. */
-export const tonesFor = (tones, names, chosen) => { const t = tones && !chosen ? names.map(n => tones[n]) : []; return t.length && t.every(Boolean) && new Set(t).size === t.length ? t.map(i => COLORS[i - 1]) : null; };
+export const tonesFor = (tones, names, chosen) => { const t = tones && !chosen ? names.map(n => tones[n]) : []; return t.length && t.every(Number.isInteger) && new Set(t).size === t.length ? t.map(i => `var(--c${i})`) : null; };
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
 
 // ── Numbers ──
@@ -41,6 +41,8 @@ export function niceTicks(lo, hi, n = 4, whole = false) {
   for (let v = a; v < hi + step - 1e-9 * step; v += step) { ticks.push(+v.toPrecision(12)); if (v >= hi - 1e-9) break; }
   return { lo: ticks[0], hi: ticks[ticks.length - 1], step, ticks };
 }
+/** One way to write a date everywhere: 05/03/26. dateLabel takes a moment in time instead of 2026-03-05. */
+export const dateLabel = at => dayLabel(new Date(at).toLocaleDateString('sv'));
 export const dayLabel = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
 export function xLabel(x, grain) {
   if (!x) return '';
@@ -211,7 +213,7 @@ function scatter(r, W, H, cfg) {
 
 function heat(r) {
   const max = Math.max(1e-9, ...r.series.flatMap(s => s.points.map(p => Math.abs(p.y || 0))));
-  const cell = v => (Number.isFinite(v) ? `background:color-mix(in srgb, ${r.plain && v >= 0 ? 'var(--accent)' : v >= 0 ? UP : DOWN} ${(8 + 62 * Math.abs(v) / max).toFixed(0)}%, transparent)` : '');
+  const cell = v => (Number.isFinite(v) ? `background:color-mix(in srgb, ${r.plain && v >= 0 ? 'var(--accent)' : v >= 0 ? UP : DOWN} ${(8 + 44 * Math.abs(v) / max).toFixed(0)}%, transparent)` : '');
   return `<div class="table-wrap"><table class="table ch-heat"><thead><tr><th></th>${r.xs.map(x => `<th>${esc(xLabel(x, r.grain))}</th>`).join('')}</tr></thead><tbody>${r.series.map(s => `<tr><th>${esc(s.group || s.name)}</th>${s.points.map((p, i) => (Number.isFinite(p.y) ? `<td class="ch-hit" style="${cell(p.y)}"${ids(p)}${tip(s.group || s.name, [[xLabel(r.xs[i], r.grain), full(p.y, s.unit)]])}><bdi>${short(p.y, s.unit)}</bdi></td>` : '<td></td>')).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function tableOf(r) {

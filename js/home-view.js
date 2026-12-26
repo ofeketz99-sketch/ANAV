@@ -34,16 +34,16 @@ export function createHome(ctx) {
     const inv = has ? H.invest({ calc, daily: source === 'broker' ? { rows: [] } : portfolio.history.daily(), source, key, today }) : null;
     const start = p.all ? '' : H.dayBefore(p.from), before = has && start ? E.compute(PeriodFilter.upTo(pf, start), PeriodFilter.marketAt(pf, portfolio.history.bars, start, E), {}) : null;
     const state = budget.state(), market = portfolio.market();
-    return { today, key, inv, bud: H.budget(state, today), mov: has ? H.movers({ calc, before, state: pf, key, today, E }) : null,
-      todo: H.todo({ budget: state, calc: has ? calc : null, mk: { quotes: {}, ...market }, file: ctx.file(), today, now: Date.now() }) };
+    return { today, key, inv, coming: has && portfolio.pricesComing(), bud: H.budget(state, today), mov: has ? H.movers({ calc, before, state: pf, key, today, E }) : null,
+      todo: H.todo({ budget: state, calc: has ? calc : null, mk: { quotes: {}, ...market }, file: ctx.file(), today, now: Date.now(), coming: has && portfolio.pricesComing() }) };
   }
-  function investCard({ inv: i, key }) {
+  function investCard({ inv: i, key, coming }) {
     const chips = `<span class="inv-chips" role="group" aria-label="תקופת התשואה">${Object.entries(H.PERIODS).map(([k, l]) => `<button type="button" class="inv-chip" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</span>`;
     if (!i) return card('', 'תשואת ההשקעות', '#portfolio/log', '', none('עדיין אין פעולות או רישומי שווי.', '#portfolio/log', 'ליומן הפעולות'));
     const idx = i.twr === null || !i.from || i.from === i.asOf ? null : H.benchmark(spy?.bars, portfolio.history.bars.USDILS?.bars, i.from, i.asOf);
     return card('', 'תשואת ההשקעות', '#portfolio/performance', chips, `<p class="home-big">${i.twr === null ? '–' : `<b class="${colour(i.twr)}">${pct(i.twr)}</b>`}${i.profit === null || i.twr === null ? '' : `<span class="${colour(i.profit)}">${i.profit < 0 ? 'הפסד' : 'רווח'} ${ils(Math.abs(i.profit))}</span>`}</p>`
-      + facts([i.value !== null && `שווי <b>${ils(i.value)}</b>`, i.deposits !== null && `הופקד <b>${ils(i.deposits)}</b>`, idx && `<span title="שינוי במחיר SPY בין אותם תאריכים, בלי דיבידנד">S&amp;P 500 ${idx.cur === 'ILS' ? 'בשקלים' : 'בדולרים'} <b>${pct(idx.pct)}</b></span>`])
-      + `<p class="sub">${i.twr === null ? 'אין בתקופה הזו מספיק ערכים לחישוב.' : `${i.source === 'broker' ? 'לפי רישומי הברוקר' : 'מחושב ממחירי הסגירה'}, נכון ל־${dayLabel(i.asOf)}`}</p>`);
+      + facts([(i.value !== null || coming) && `שווי <b>${i.value === null ? '–' : ils(i.value)}</b>`, i.deposits !== null && `הופקד <b>${ils(i.deposits)}</b>`, idx && `<span title="שינוי במחיר SPY בין אותם תאריכים, בלי דיבידנד">S&amp;P 500 ${idx.cur === 'ILS' ? 'בשקלים' : 'בדולרים'} <b>${pct(idx.pct)}</b></span>`])
+      + `<p class="sub">${coming ? 'המחירים נטענים…' : i.twr === null ? 'אין בתקופה הזו מספיק ערכים לחישוב.' : `${i.source === 'broker' ? 'לפי רישומי הברוקר' : 'מחושב ממחירי הסגירה'}, נכון ל־${dayLabel(i.asOf)}`}</p>`);
   }
   function budgetCard({ bud: b }) {
     if (!b) return card('', 'חיובים', '#budgets/month', '', none('עדיין לא יובא דף חיוב.', 'import', 'ייבוא דפי חיוב'));
@@ -59,9 +59,9 @@ export function createHome(ctx) {
     const from = b.months[0]?.key || b.key;
     return card('', 'מה השתנה בחיובים', '#budgets/months', `<span class="sub">${b.whole ? 'מול הממוצע' : 'מול אותו יום בממוצע'}</span>`, `<div class="table-wrap"><table class="table"><thead><tr><th>קטגוריה</th><th>החודש</th><th>ממוצע</th><th>הפרש</th></tr></thead><tbody>${b.changes.toSorted((x, y) => Math.abs(y.diff) - Math.abs(x.diff)).map(c => `<tr class="is-link" tabindex="0" role="button" data-charges="${esc([c.id || 'ללא קטגוריה', from, b.key].join('|'))}"><td><b>${esc(c.name)}</b></td><td class="num">${ils(c.now)}</td><td class="num">${ils(c.was)}</td><td class="num ${colour(c.diff, -1)}">${c.diff > 0 ? '\u200e+' : ''}${ils(c.diff)}</td></tr>`).join('')}</tbody></table></div>`);
   }
-  function moversCard({ mov: m, key }) {
+  function moversCard({ mov: m, key, coming }) {
     const max = Math.max(1, ...(m?.list || []).map(x => Math.abs(x.ils)));
-    return card('', 'מה הזיז את התיק', '#portfolio/holdings', `<span class="sub">${H.PERIODS[key]}</span>`, !m?.list.length ? none(m?.unknown.length ? 'חסרים מחירים לחישוב.' : 'אין עדיין תנועה בתקופה.')
+    return card('', 'מה הזיז את התיק', '#portfolio/holdings', `<span class="sub">${H.PERIODS[key]}</span>`, !m?.list.length ? none(coming ? 'המחירים נטענים…' : m?.unknown.length ? 'חסרים מחירים לחישוב.' : 'אין עדיין תנועה בתקופה.')
       : `<ul class="home-movers">${m.list.map(x => `<li><b dir="ltr">${esc(x.symbol)}</b><i class="${x.ils < 0 ? 'is-down' : ''}" style="--w:${(Math.abs(x.ils) / max * 100).toFixed(1)}%"></i><span class="num ${colour(x.ils)}">${x.ils > 0 ? '\u200e+' : ''}${ils(x.ils)}</span></li>`).join('')}</ul>${m.unknown.length ? `<p class="sub">לא נכללו, כי חסר מחיר: ${m.unknown.slice(0, 4).map(esc).join(', ')}</p>` : ''}`);
   }
   const bars = (months, list) => ({ xs: months, grain: 'month', kind: 'date', units: ['ILS'], count: months.length, series: list.map(([name, ys]) => ({ name, group: list.length > 1 ? name : '', unit: 'ILS', axis: 0, points: ys.map(y => ({ y, ids: [] })) })) });
@@ -84,7 +84,7 @@ export function createHome(ctx) {
     // The short list of what waits shares the row of the two cards before it, where the window is wide enough (app.css).
     const at = list.findIndex(c => c.id === 'todo'), three = at > 1 && !list[at - 1].wide && !list[at - 2].wide ? [at - 2, at - 1, at] : [];
     root.innerHTML = list.map(({ id, wide }, i) => draws[id]().replace(/home-card( is-wide)? ?/, 'home-card ' + (wide ? 'is-wide ' : '') + (three.includes(i) ? 'is-third ' : ''))).join('')
-      || '<section class="card empty-card is-wide"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-arrange>סידור הדף</button></section>';
+      || '<section class="card empty-card is-wide"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-arrange>סידור המסך</button></section>';
     draw();
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
     loadIndex(i);

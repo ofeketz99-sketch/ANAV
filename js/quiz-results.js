@@ -1,4 +1,5 @@
 // What the questionnaire says at its end, as HTML. The numbers come from quiz-score.js; nothing is decided here.
+import { dateLabel } from './charts.js';
 import { ALL, optOf } from './quiz-data.js';
 import { icon } from './icons.js';
 import { look, say, points } from './quiz-score.js';
@@ -6,7 +7,7 @@ import { mirror } from './quiz-mirror.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const tone = s => (s === null || s === undefined ? '' : s >= 75 ? 'is-good' : s >= 55 ? 'is-mid' : 'is-low');
-export const dayOf = d => (d ? new Date(d).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
+export const dayOf = d => (d ? dateLabel(d) : '');
 const NOT_ADVICE = 'תמונת מצב להכוונה, לא ייעוץ פיננסי.';
 
 export function ring(score, label) {

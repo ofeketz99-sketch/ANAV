@@ -23,12 +23,14 @@ import { isLite } from './lite.js';
 import { PeriodFilter } from './period.js';
 import { ChartData } from './chart-data.js';
 import { openSheet } from './sheet.js';
+import { dayLabel } from './charts.js';
 import { openImport, fold, count, fileName } from './import-window.js';
 import { groupRows, rowView } from './import-rows.js';
 
 const $ = id => document.getElementById(id);
 const fmtNum = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
 const fmt2 = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 2 });
+const fmtFour = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 4 });
 const ils = minor => (minor === null || minor === undefined ? '–' : (minor < 0 ? '\u200e−' : '') + '₪' + fmtNum.format(Math.abs(Math.round(minor / 100))));
 const usd = minor => (minor === null || minor === undefined ? '–' : (minor < 0 ? '\u200e−' : '') + '$' + fmt2.format(Math.abs(minor / 100)));
 const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? '–' : fmt2.format(v) + '%');
@@ -39,9 +41,9 @@ export const PORT_VIEWS = ['log', 'holdings', 'plan', 'performance', 'cash', 'an
 export const PORT_PART = { cash: 'log', boards: 'performance' };
 const VIEW_TITLE = { log: 'יומן פעולות', holdings: 'תמונת מצב נוכחית', plan: 'תכנון תיק', performance: 'ביצועים וגרפים', analysis: 'ניתוח עסקאות' };
 const VIEW_SUB = {
-  log: 'תיעוד קניה ומכירה כעסקה | תיעוד אחזקות | תנועת מזומן',
-  holdings: 'אחזקות, סכומי קניה ופילוח תיק',
-  plan: 'כמה מהתיק הולך לכל סקטור, ואילו מניות יש בו',
+  log: 'כל קנייה ומכירה, העסקאות שנבנות מהן ותנועות הכסף.',
+  holdings: 'מה מוחזק עכשיו, כמה זה שווה ומה הסיכון הפתוח.',
+  plan: 'כמה מהתיק הולך לכל סקטור, ואילו מניות יש בו.',
   performance: 'איך התיק והעסקאות מתפתחים לאורך זמן.',
   analysis: 'מה קרה למחיר בזמן ההחזקה, ומה קרה אחרי המכירה.',
 };
@@ -136,14 +138,16 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   // only when its price is due (market-data.js). A failure keeps the old price, and that paper waits longer each time.
   const waits = new Map();   // symbol → { n, until }
   const heldNow = () => computeNow().holdings.map(h => h.symbol);
-  let refreshing = false;
+  let refreshing = false, asked = false;   // asked: the first round of this visit is over
+  /** Papers without a price whose first answer is still on its way: the screens say so, in the place the value will take. */
+  const pricesComing = () => (refreshing || !asked) && navigator.onLine !== false && computeNow().missingPrices.some(s => !waits.has(s));
   async function refreshPrices(force = true) {
     if (refreshing) return;
     const state = portfolio(), now = Date.now(), before = raw().market || { quotes: {}, fx: {}, status: {} };
     const marketOfPaper = s => state.instruments[s]?.market || (MarketData.CRYPTO.test(s) ? 'CRYPTO' : 'US');
     const symbols = heldNow().filter(s => force || (!(waits.get(s)?.until > now) && MarketData.needsRefresh(before.quotes?.[s], MarketData.kindOf(s, marketOfPaper(s)), now, marketOfPaper(s))));
     const fx = force || (!(waits.get('USDILS')?.until > now) && MarketData.needsRefresh(before.fx?.USDILS, 'fx', now));
-    if (!symbols.length && !fx) { if (view === 'holdings') renderLive(); return; }
+    if (!symbols.length && !fx) { asked = true; if (view === 'holdings') renderLive(); return; }
     refreshing = true;
     $('refreshPrices').disabled = force;
     try {
@@ -156,10 +160,10 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
       for (const s of got) if (market.quotes[s]) quotes[s] = market.quotes[s];
       if (got.length) save({ ...raw(), market: { ...cur, quotes, fx: { ...cur.fx, ...rate }, status: market.status, stockProvider: market.stockProvider ?? cur.stockProvider, lastRefresh: market.lastRefresh } }, 'prices');
       if (got.length && !typing()) { const was = shownPrices(before); render(); flash(was); } else if (view === 'holdings') renderLive();
-      onPrices();
     } catch (err) {
       $('priceStatus').textContent = 'הרענון נכשל: ' + err.message;
-    } finally { refreshing = false; $('refreshPrices').disabled = false; }
+    } finally { refreshing = false; asked = true; $('refreshPrices').disabled = false; }
+    onPrices();
   }
   const typing = () => !!document.activeElement?.closest?.('#portfolioView input');
   const shownPrices = m => Object.fromEntries(Object.entries(m.quotes || {}).map(([s, q]) => [s, q.price]));
@@ -261,7 +265,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
 
   function setPrice(symbol, value) {
     const prices = { ...(raw().prices || {}) };
-    const price = Number(value);
+    const price = Number(String(value).replace(/,/g, ''));
     if (Number.isFinite(price) && price > 0) prices[symbol] = { price, asOf: E.todayIso() };
     else delete prices[symbol];
     // The typed price shows until the market gives a newer one.
@@ -284,7 +288,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     const pctOf = v => (v === null || v === undefined ? '–' : pct(v));
     $('riskSummary').textContent = risk.count
       ? `סיכון פתוח בסטופים: ${total(Math.round(risk.totalIls * 100))}${risk.pct === null ? '' : ' (' + pctOf(risk.pct) + ' מהתיק)'} · ${risk.noStop.length} בלי סטופ`
-      : (risk.noStop.length ? 'לאף אחזקה אין סטופ. מלאו סטופ בקנייה כדי לראות סיכון.' : 'אין אחזקות פתוחות.');
+      : (risk.noStop.length ? 'לאף אחזקה אין סטופ. סטופ שנרשם בקנייה מראה את הסיכון.' : 'אין אחזקות פתוחות.');
     const rows = risk.rows.map(x => `<tr><td>${esc(x.symbol)}</td><td class="num">${x.stop}</td><td class="num">${x.ref}${x.basis === 'cost' ? ' (עלות)' : ''}</td><td class="num">${total(Math.round(x.lossIls * 100))}</td><td class="num">${pctOf(risk.accountIls ? (100 * x.lossIls) / risk.accountIls : null)}</td></tr>`);
     for (const x of risk.noStop) rows.push(`<tr><td>${esc(x.symbol)}</td><td colspan="4">בלי סטופ</td></tr>`);
     $('riskBody').innerHTML = rows.join('') || '<tr><td colspan="5">–</td></tr>';
@@ -309,12 +313,12 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     let known = true;
     for (const h of r.holdings) { if (h.unrealized === null) known = false; else unreal[h.currency] += h.unrealized; }
     const day = dayMove(r);
-    const valueNote = r.totalIls !== null ? (day ? `היום <b class="${day.ils >= 0 ? 'is-gain' : 'is-loss'}"><bdi>${day.ils >= 0 ? '+' : ''}${total(day.ils)}</bdi> (<bdi dir="ltr">${signed(day.pct)}</bdi>)</b>` : 'כולל מזומן') : (r.missingPrices.length ? 'חסר מחיר: ' + r.missingPrices.map(esc).join(', ') : 'חסר שער דולר');
+    const valueNote = r.totalIls !== null ? (day ? `היום <b class="${day.ils >= 0 ? 'is-gain' : 'is-loss'}"><bdi>${day.ils >= 0 ? '+' : ''}${total(day.ils)}</bdi> (<bdi dir="ltr">${signed(day.pct)}</bdi>)</b>` : 'כולל מזומן') : (pricesComing() ? 'המחירים נטענים…' : r.missingPrices.length ? 'חסר מחיר: ' + r.missingPrices.map(esc).join(', ') : 'חסר שער דולר');
     const rate = raw().fx?.USDILS?.rate ?? marketOf().fx?.USDILS?.rate ?? '';
     $('portKpis').innerHTML =
       kpi('שווי תיק', r.totalIls === null ? DASH : total(r.totalIls), valueNote) +
       kpi('מזומן', both(r.cash), r.cash.USD < 0 ? 'מזומן דולרי שלילי: חסרה המרת מט״ח?' : 'נגזר מכל הפעולות') +
-      kpi('שינוי שטרם מומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : 'חסרים מחירים') +
+      kpi('רווח לא ממומש', known ? both(unreal) : DASH, known ? 'לפי המחירים האחרונים' : pricesComing() ? 'המחירים נטענים…' : 'חסרים מחירים') +
       kpi('שער דולר (USDILS)', `<input class="kpi-input" id="usdIls" type="number" min="0" step="0.0001" inputmode="decimal" value="${rate}" placeholder="3.70" aria-label="שער דולר" />`, 'שקלים לדולר');
   }
   // יומן פעולות: the old log's five cards.
@@ -323,7 +327,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     $('logKpis').innerHTML =
       kpi('רווח נטו בעסקאות סגורות', both({ USD: u.net, ILS: i.net }), 'אחרי כל העמלות') +
       kpi('אחוז הצלחה', s.winRate === null ? DASH : fmtNum.format(s.winRate) + '%', s.closed ? `${(u.wins || 0) + (i.wins || 0)} מתוך ${s.closed} עסקאות סגורות ברווח` : 'אין עדיין עסקאות סגורות') +
-      kpi('הצלחה לפי חלקים', s.legWinRate === null ? DASH : fmtNum.format(s.legWinRate) + '%', s.legs ? `${s.legWins} מתוך ${s.legs} מכירות ברווח` : 'אין עדיין מכירות') +
+      kpi('אחוז מכירות ברווח', s.legWinRate === null ? DASH : fmtNum.format(s.legWinRate) + '%', s.legs ? `${s.legWins} מתוך ${s.legs} מכירות ברווח` : 'אין עדיין מכירות') +
       kpi('עמלות ששולמו', both({ USD: u.fees, ILS: i.fees }, false), `${s.trades} עסקאות · ${s.symbols} ניירות`) +
       kpi('ממוצע ימי החזקה', s.avgDaysClosed === null ? DASH : s.avgDaysClosed.toFixed(1), s.open ? s.open + ' עסקאות פתוחות לא נכללות' : 'עסקאות סגורות');
   }
@@ -355,10 +359,10 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     const today = h => { const d = dayChange(quotes[h.symbol]); return d === null ? DASH : `<span dir="ltr" class="${d > 0.005 ? 'is-gain' : d < -0.005 ? 'is-loss' : ''}">${signed(d)}</span>`; };
     const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}"${h.symbol === openRow ? ' class="is-open"' : ''}>
       <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${tags ? plan.tag(h.symbol) : ''}${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].some(Boolean) ? `<small class="cell-note">${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
-      <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="number" min="0" step="any" value="${h.price ?? ''}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
+      <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="text" inputmode="decimal" dir="ltr" value="${h.price === null || h.price === undefined ? '' : fmtFour.format(h.price)}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
-      <td class="num">${h.valueIls === null ? 'חסר מחיר' : total(h.valueIls)}</td>
-      <td class="num">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
+      <td class="num">${h.valueIls === null ? (pricesComing() ? '…' : 'חסר מחיר') : total(h.valueIls)}</td>
+      <td class="num ${h.unrealized > 0 ? 'is-gain' : h.unrealized < 0 ? 'is-loss' : ''}">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
       <td class="num">${pct(h.weight)}</td></tr>`).join('');
     $('holdingsBody').innerHTML = rows || '<tr><td colspan="8" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות ביומן.</td></tr>';
   }
@@ -367,22 +371,24 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     const money = (v, cur) => (v === null || v === undefined ? DASH : cur === 'USD' ? usd(v) : ils(v));
     const all = computeNow().trades;
     $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
-      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td><select class="style-pick" data-style="${esc(t.id)}" aria-label="סוג העסקה ב־${esc(t.symbol)}">${styleOptions(all, t.plan?.style, 'בחירה')}</select></td><td>${t.startDate}</td><td>${t.endDate || DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
+      <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td><select class="style-pick" data-style="${esc(t.id)}" aria-label="סוג העסקה ב־${esc(t.symbol)}">${styleOptions(all, t.plan?.style, 'בחירה')}</select></td><td class="num">${dayLabel(t.startDate)}</td><td class="num">${t.endDate ? dayLabel(t.endDate) : DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
       <td class="num">${t.days}</td><td class="num">${money(t.net, t.currency)}</td><td class="num">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
-      || '<tr><td colspan="9" class="note">עדיין אין עסקאות. כל קנייה ומכירה שתרשום כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
+      || '<tr><td colspan="9" class="note">עדיין אין עסקאות. כל קנייה ומכירה שנרשמת כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 
-  const fmt4 = v => Number(Number(v).toFixed(4));
+  const fmt4 = v => fmtFour.format(Number(v));
+  // A sum that moved, without its direction: the name of the action says it.
+  const cash = (amount, cur) => `<bdi dir="ltr">${signOf(cur)}${fmt2.format(Math.abs(amount))}</bdi>`;
   // A security in Tel Aviv may be kept by its number, which says nothing without its name.
   const named = symbol => { const n = /^\d+$/.test(symbol) && raw().instruments?.[symbol]?.name; return n ? ' ' + esc(n) : ''; };
   const isTrade = t => t.type === 'buy' || t.type === 'sell';
   function ledgerRows(list) {
     return list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map(t => {
       const detail = t.type === 'buy' || t.type === 'sell'
-        ? `${esc(t.symbol)}${named(t.symbol)} · ${t.qty} × ${fmt4(t.price)}`
-        : t.type === 'fx' ? `${t.from} ${t.amount} · שער ${fmt4(t.rate)}` : `${t.currency} ${Math.abs(t.amount)}${t.symbol ? ' · ' + esc(t.symbol) : ''}`;
-      return `<tr><td>${t.date}</td><td>${t.type === 'fee' && t.amount < 0 ? 'החזר' : TYPE_LABEL[t.type] || t.type}</td><td>${detail}${t.note ? ' · ' + esc(t.note) : ''}</td>
-        <td><button type="button" class="subtle" data-tx-delete="${t.id}">מחק</button></td></tr>`;
+        ? `${esc(t.symbol)}${named(t.symbol)} · <bdi dir="ltr">${fmt4(t.qty)} × ${fmt4(t.price)}</bdi>`
+        : t.type === 'fx' ? `${cash(t.amount, t.from)} · שער ${fmt4(t.rate)}` : `${cash(t.amount, t.currency)}${t.symbol ? ' · ' + esc(t.symbol) : ''}`;
+      return `<tr><td class="num">${dayLabel(t.date)}</td><td>${t.type === 'fee' && t.amount < 0 ? 'החזר' : TYPE_LABEL[t.type] || t.type}</td><td>${detail}${t.note ? ' · ' + esc(t.note) : ''}</td>
+        <td><button type="button" class="subtle" data-tx-delete="${t.id}">מחיקה</button></td></tr>`;
     }).join('');
   }
   // Dollar trades without the rate of their day: one press fills them (a shekel result needs it).
@@ -532,7 +538,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     renderImport();
   }
   const many = (n, one, more) => (n === 1 ? one : n.toLocaleString('he-IL') + ' ' + more);
-  const dmy = d => (d ? d.split('-').reverse().join('/') : '');
+  const dmy = d => (d ? dayLabel(d) : '');
   const field = s => `<input dir="ltr" size="9" data-security="${esc(s.key)}" value="${esc(s.symbol)}" placeholder="סימול" autocomplete="off" spellcheck="false" aria-label="סימול של ${esc(s.name)}" />`;
   const paper = s => `<div class="imp-paper"><span><bdi>${esc(s.name)}</bdi><small>${s.number ? `<bdi dir="ltr">${esc(s.number)}</bdi> · ` : ''}${many(s.count, 'פעולה אחת', 'פעולות')}${s.symbol ? ' · ' + HOW[s.how] : ''}</small></span>${field(s)}</div>`;
   // Only what the user has to answer is open: a security without a ticker. What was recognised is there to be checked, closed.
@@ -671,5 +677,5 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, sheets, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
+  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), pricesComing, market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, sheets, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
 }

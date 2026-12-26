@@ -1,12 +1,13 @@
 // The memory of the training: what is kept of the practice and the tests, and choosing what to delete of it. A test is one line,
 // because without a part of its decisions its score would say something else. A deletion can be taken back while the window is open.
+import { dateLabel } from './charts.js';
 import * as T from './training.js';
 import { openSheet } from './sheet.js';
 import { ask } from './ask.js';
 import { icon } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const day = at => new Date(at).toLocaleDateString('he-IL');
+const day = dateLabel;
 const OLD = 90 * 864e5;
 
 /** One line for each thing that can be deleted: { key, test, at, ids }. The newest first. */

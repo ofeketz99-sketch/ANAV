@@ -26,7 +26,7 @@ export function adoptGoalLocks(store) {
 
 export function yearLabel(years) {
   const n = Math.round(years * 12), y = Math.floor(n / 12), m = n % 12;
-  return [y && (y === 1 ? 'שנה אחת' : y + ' שנים'), m && (m === 1 ? 'חודש אחד' : m + ' חודשים')].filter(Boolean).join(' ו־') || '0 חודשים';
+  return [y && (y === 1 ? 'שנה אחת' : y + ' שנים'), m && (m === 1 ? 'חודש אחד' : m + ' חודשים')].filter(Boolean).join(m === 1 ? ' ו' : ' ו־') || '0 חודשים';
 }
 
 /**

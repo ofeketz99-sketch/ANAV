@@ -1,6 +1,7 @@
 // The training screen: practice, tests, statistics and a journal, kept apart from each other. The rules are in training.js and
 // the chart in trade-chart.js; here are the page, the prices' loading and the replay. The company and the dates are shown only once a
 // round is over, and in a test only once the whole test is.
+import { dayLabel } from './charts.js';
 import * as T from './training.js';
 import { PAPERS } from './training-papers.js';
 import * as M from './training-manage.js';
@@ -17,7 +18,7 @@ const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 const signed = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const R = v => ltr(signed(v, 2) + 'R'), tone = v => (v > 0 ? 'is-gain' : v < 0 ? 'is-loss' : '');
 const ltrText = t => '\u2066' + t + '\u2069';   // the same inside a drawing, where there are no tags
-const day = d => d.split('-').reverse().join('/'), today = () => new Date().toLocaleDateString('sv');
+const day = dayLabel, today = () => new Date().toLocaleDateString('sv');
 const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'זמן ההחזקה נגמר', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
 const STOPS = { target: 'המחיר הגיע ליעד', near: 'המחיר קרוב ליעד', drop: 'המחיר התרחק מהשיא ב־1R או יותר', average: 'המחיר חצה את ממוצע 50 נגד הפוזיציה', self: 'עצרת כדי להחליט' };
 const KINDS = [['', 'בחינה רגילה', 'קובעים כניסה, סטופ ויעד, והיעד הוא מכירה אוטומטית. בלי תשובות עד סוף הבחינה.'], ['1', 'בחינה עם ניהול פוזיציה', 'אחרי הכניסה הימים מתקדמים, ובנקודות חשובות מחליטים: להחזיק, למכור חלק או הכול, לקנות עוד, להזיז סטופ ויעד.']];
@@ -538,15 +539,17 @@ export function createTraining({ get, set, onTab }) {
     const long = c.plan.side > 0, b = bookOf(c), row = (what, name) => `<div class="seg tr-hold tr-trade is-${what}" role="group" aria-label="${name}, חלק ממה שמוחזק עכשיו"><span>${name}</span>${M.PARTS.map(p => `<button type="button" data-trade="${what}:${p}" aria-pressed="false"${what === 'buy' && !M.canBuy(b, p) ? ` disabled title="אפשר להחזיק עד פי ${M.MOST_HELD} מהגודל הראשון"` : ''}>${pctText(p)}</button>`).join('')}</div>`;
     return row('sell', long ? 'מכירה' : 'כיסוי') + row('buy', long ? 'קנייה' : 'הגדלה');
   }
+  // What was marked before the entry stays in sight while the position is open.
+  const whyLine = c => (c.act === 'enter' && c.tags.length ? `<p class="sub tr-whys">נכנסת בגלל: ${c.tags.map(t => `<b>${esc(t)}</b>`).join(', ')}</p>` : '');
   function manageSide(c) {
     const speed = `<div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>`;
     if (!c.asking) return `<h2>מה קורה עם הפוזיציה</h2><div class="tr-live" id="trainLive" aria-live="off"></div>
       <div class="tr-play"><button type="button" class="btn-primary" id="trainPlay" data-do="play"></button><button type="button" class="btn-ghost" data-do="step">יום אחד</button><button type="button" class="btn-ghost" data-do="skip">${icon('skip-forward')} להחלטה הבאה</button></div>${speed}
-      <p class="sub">הימים נעצרים לבד ליד היעד, בירידה מהשיא ובחציית ממוצע 50. אפשר לעצור גם באמצע.</p>`;
+      <p class="sub">הימים נעצרים לבד ליד היעד, בירידה מהשיא ובחציית ממוצע 50. אפשר לעצור גם באמצע.</p>${whyLine(c)}`;
     return `<h2 class="is-why">${c.asking.map(k => STOPS[k]).join('. ')}</h2><div class="tr-live" id="trainLive"></div>
       <div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="sub">${c.next ? 'היעד הקודם מאחור, והבא כבר מסומן. ' : ''}מוכרים וקונים בסגירה של היום, באחוזים ממה שמוחזק עכשיו.</p>${trades(c)}<p class="tr-ratio" id="trainAfter"></p>
       <p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div>`;
+      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div>${whyLine(c)}`;
   }
   function endedSide(c) {
     const o = c.round.out, out = none(c.round);

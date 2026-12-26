@@ -23,7 +23,7 @@ export const ChartData=(()=>{
     const {pf,calc,daily,E,plan}=ctx;
     const ins=s=>E.instrumentOf(pf,s);
     // The sector of the active plan, beside the one written on the paper. tones: the colour each has in the plan.
-    const NO_PLAN='אין תכנית',LOOSE='לא משויך',planOf=s=>plan?plan.of(s)||LOOSE:NO_PLAN,planField={label:'סקטור בתכנית',type:'cat',tones:plan?{[LOOSE]:7,...Object.fromEntries(plan.sectors.map(s=>[s.name,s.color]))}:null};
+    const NO_PLAN='אין תוכנית',LOOSE='לא משויך',planOf=s=>plan?plan.of(s)||LOOSE:NO_PLAN,planField={label:'סקטור בתוכנית',type:'cat',tones:plan?{[LOOSE]:0,...Object.fromEntries(plan.sectors.map(s=>[s.name,s.color]))}:null};
     const ds={};
     ds.trades={label:'עסקאות',key:'trades',fields:{
         endDate:{label:'תאריך סגירה',type:'date'},startDate:{label:'תאריך פתיחה',type:'date'},

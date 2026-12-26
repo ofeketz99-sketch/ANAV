@@ -1,15 +1,15 @@
 // The sign of a sector (its icon in its colour), the same wherever the sector is shown, and the small window where they are chosen.
-// The colour is one of the eight of the charts (--c1 to --c8), so it suits both looks; the name always stands beside it.
+// The colour is one of the eight of the charts (--c1 to --c8) or brown (--c9), so it suits both looks; the name always stands beside it.
 import { icon } from './icons.js';
 import { openSheet } from './sheet.js';
 import { SECTOR_ICONS, findIcons } from './sector-icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const COLOUR_NAMES = ['צבע ההדגשה', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק'];
+const COLOUR_NAMES = ['צבע ההדגשה', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק', 'חום'];
 export const signOf = s => `<span class="sec-sign" style="--sec: var(--c${s.color})" aria-hidden="true">${icon(s.icon)}</span>`;
 export const tagOf = s => `<span class="sec-tag">${signOf(s)}<bdi>${esc(s.name)}</bdi></span>`;
 /** For a paper that is in no sector. */
-export const NOWHERE = { name: 'לא משויך', icon: 'shapes', color: 7 };
+export const NOWHERE = { name: 'לא משויך', icon: 'shapes', color: 0 };
 
 /** get() → the sector now · set({ icon } or { color }): each choice applies at once, and the window stays open. */
 export function pickSign({ get, set, onClose }) {

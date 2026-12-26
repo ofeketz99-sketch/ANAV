@@ -18,7 +18,7 @@ export function createLabels(box, ctx) {
   function cells(C, v, name) {
     const subs = C.get(v.cat)?.subs || [], pick = (k, label, inner) => `<td><select data-l="${k}" aria-label="${label}: ${esc(name)}">${inner}</select></td>`;
     return pick('cat', 'קטגוריה', opts(C.list.map(c => [c.id, c.name]), v.cat)) + (subs.length ? pick('sub', 'תת קטגוריה', opts([['', '–'], ...subs.map(x => [x.id, x.name])], v.sub)) : '<td>–</td>')
-      + pick('type', 'שוטף או חד״פ', opts(B.TYPES.map(t => [t, t]), v.type)) + pick('need', 'צורך או מותרות', opts(B.NEEDS.map(t => [t, t]), v.need));
+      + pick('type', 'שוטף או חד״פ', opts(B.TYPES.map(t => [t, t === 'חדפ' ? 'חד״פ' : t]), v.type)) + pick('need', 'צורך או מותרות', opts(B.NEEDS.map(t => [t, t]), v.need));
   }
   const HEAD = '<th>קטגוריה</th><th>תת קטגוריה</th><th>שוטף או חד״פ</th><th>צורך</th>';
   const adder = (form, hint, extra = '') => `<form class="import-actions" data-form="${form}"><input type="text" name="name" maxlength="60" placeholder="${hint}" aria-label="${hint}" required autocomplete="off" />${extra}<button type="submit" class="btn-ghost">הוספה</button></form>`;

@@ -92,7 +92,7 @@ export function computePosition(s, cur) {
     ],
     cards: positionCards(p),
     series: null,
-    chart: positionPanel(p),
+    chart: positionPanel({ ...p, paper: !!s.symbol }),
     chartTitle: 'סטופ, כניסה ויעד',
     tableHead: ['נתון', 'ערך'],
     table: [
@@ -232,7 +232,7 @@ export function timeTicks(bars) {
   bars.forEach(([day], i) => {
     const [y, m, d] = String(day).split('-').map(Number), at = (i + 0.5) / n;
     if (!d || at < 0.05 || at > 0.95) return;
-    if (n < 50) { if ((i - (step >> 1)) % step === 0) out.push([at, `${d}.${m}`]); } else if (Number(String(bars[i - 1][0]).split('-')[1]) !== m) out.push([at, m === 1 ? String(y) : MONTHS[m - 1]]);
+    if (n < 50) { if ((i - (step >> 1)) % step === 0) out.push([at, `${d}/${m}`]); } else if (Number(String(bars[i - 1][0]).split('-')[1]) !== m) out.push([at, m === 1 ? String(y) : MONTHS[m - 1]]);
   });
   return out;
 }
@@ -244,7 +244,7 @@ function priceChart(p) {
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? `${pastCandles(bars, raw, p.averages)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
-      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
+      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}

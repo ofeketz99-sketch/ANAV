@@ -4,6 +4,7 @@ import { schedule, futureValue } from './finance.js';
 import { positionMarkets, positionModeFields } from './position.js';
 import { computePosition } from './position-view.js';
 import { signOf } from './money.js';
+import { yearLabel } from './goal-lock.js';
 
 export const loanTermYears = s => (Number.isFinite(s?.months) ? s.months / 12 : (Number.isFinite(s?.years) ? s.years : 5));
 
@@ -13,7 +14,7 @@ export const YEARLY_PART = 'הוצאות שנתיות';
 
 export const CALCS = {
   mortgage: {
-    title: 'מחשבון משכנתא', subtitle: 'החזר משכנתא, ריבית וטבלת סילוקין.',
+    title: 'מחשבון משכנתא', subtitle: 'החזר משכנתא, ריבית וטבלת סילוקין.', chart: 'יתרת המשכנתא לאורך השנים', example: '25 שנה',
     fields: [
       ['price', 'מחיר הדירה', 0, 50000000, 10000, 2400000, '₪'],
       ['equity', 'הון עצמי', 0, 50000000, 10000, 600000, '₪'],
@@ -34,7 +35,7 @@ export const CALCS = {
     },
   },
   savings: {
-    title: 'מחשבון חיסכון', subtitle: 'צבירה חודשית לאורך זמן, לפני מס.',
+    title: 'מחשבון חיסכון', subtitle: 'צבירה חודשית לאורך זמן, לפני מס.', chart: 'צמיחת החיסכון לאורך השנים', example: 'הפקדה גדולה יותר',
     fields: [
       ['initial', 'סכום התחלתי', 0, 500000, 5000, 20000, '₪'],
       ['monthly', 'הפקדה חודשית', 0, 15000, 250, 2000, '₪'],
@@ -47,7 +48,7 @@ export const CALCS = {
       const r = futureValue({ initial: s.initial, monthly: s.monthly, years: s.years }, s.rate, 0, events, s.goal);
       return {
         kpis: [['שווי בסוף התקופה', r.value], ['סך הפקדות', r.contributed], ['רווח', r.value - r.contributed],
-          ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
+          ['זמן עד היעד', r.reachedMonth === null ? 'לא מגיע' : yearLabel(r.reachedMonth / 12)]],
         series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
         deposits: r.contributionSeries, goal: s.goal,
         table: yearlyGains(r.monthlySeries, r.contributionSeries),
@@ -55,9 +56,9 @@ export const CALCS = {
     },
   },
   index: {
-    title: 'מחשבון השקעה ב־S&P 500', subtitle: 'סימולציה של השקעה לטווח ארוך.',
+    title: 'מחשבון השקעה ב־S&P 500', subtitle: 'סימולציה של השקעה לטווח ארוך.', chart: 'שווי ההשקעה לאורך השנים', example: 'תשואה נמוכה',
     fields: [
-      ['goal', 'יעד תיק השקעות', 1000, 1000000, 25000, 500000, '₪'],
+      ['goal', 'יעד התיק', 1000, 1000000, 25000, 500000, '₪'],
       ['initial', 'השקעה התחלתית', 0, 500000, 5000, 30000, '₪'],
       ['monthly', 'השקעה חודשית', 0, 15000, 250, 1500, '₪'],
       ['years', 'משך ההשקעה', 1, 80, 1, 20, 'שנים'],
@@ -72,7 +73,7 @@ export const CALCS = {
       const real = r.value / Math.pow(1 + s.inflation / 100, s.years);
       return {
         kpis: [['שווי תיק משוער', r.value], ['סך ההפקדות', r.contributed], ['רווח / הפסד נומינלי', gain],
-          ['שווי בכסף של היום', real], ['חודש הגעה ליעד', r.reachedMonth === null ? 'לא הושג' : 'חודש ' + r.reachedMonth]],
+          ['שווי בכסף של היום', real], ['זמן עד היעד', r.reachedMonth === null ? 'לא מגיע' : yearLabel(r.reachedMonth / 12)]],
         series: r.monthlySeries, seriesMax: Math.max(...r.monthlySeries, 1),
         deposits: r.contributionSeries, goal: s.goal,
         table: yearlyGains(r.monthlySeries, r.contributionSeries),
@@ -80,7 +81,7 @@ export const CALCS = {
     },
   },
   budget: {
-    title: 'תכנון תקציב', subtitle: 'מה באמת נשאר בסוף כל חודש?',
+    title: 'תכנון תקציב', subtitle: 'מה באמת נשאר בסוף כל חודש?', example: 'אחרי מעבר דירה',
     fields: [
       ['income', 'הכנסה נטו של משק הבית', 2000, 50000, 500, 18000, '₪'],
       ['housing', 'שכירות / משכנתא', 0, 20000, 100, 6100, '₪'],
@@ -106,7 +107,7 @@ export const CALCS = {
     },
   },
   loan: {
-    title: 'מחשבון הלוואה', subtitle: 'חישוב החזר וריבית לפי שפיצר.',
+    title: 'מחשבון הלוואה', subtitle: 'חישוב החזר וריבית לפי שפיצר.', chart: 'יתרת ההלוואה לאורך השנים', example: '48 חודשים',
     fields: [
       ['principal', 'סכום ההלוואה', 5000, 500000, 5000, 85000, '₪'],
       ['rate', 'ריבית שנתית', 0, 20, 0.25, 7.25, '%'],
@@ -118,7 +119,7 @@ export const CALCS = {
       const r = schedule(s.principal, s.rate, years, s.extra);
       const base = schedule(s.principal, s.rate, years, 0);
       return {
-        kpis: [['החזר חודשי', r.payment], ['ריבית כוללת', r.interest], ['משך ההחזר', r.months + ' חודשים'],
+        kpis: [['החזר חודשי', r.payment], ['ריבית כוללת', r.interest], ['משך ההחזר', yearLabel(r.months / 12)],
           ['חיסכון בריבית', Math.max(0, base.interest - r.interest)]],
         series: r.monthlySeries, seriesMax: s.principal,
         table: yearly(r.monthlySeries, (start, end) => ['קרן ששולמה בשנה', start - end]),

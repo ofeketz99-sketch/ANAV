@@ -1,5 +1,6 @@
 // The "files" window, the one place for them: import, export, what each file brought in, deleting it, and the backup. What a file
 // is, and what goes with it, comes from imports.js.
+import { dateLabel } from './charts.js';
 import { openSheet } from './sheet.js';
 import { fold, count, fileName, redraw } from './import-window.js';
 import { importList, groupFiles, removeFiles } from './imports.js';
@@ -10,7 +11,7 @@ import { PortfolioEngine as E } from './portfolio-engine.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const many = (n, one, more) => (n === 1 ? one : n.toLocaleString('he-IL') + ' ' + more);
-const day = at => new Date(at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const day = dateLabel;
 const charges = n => many(n, 'חיוב אחד', 'חיובים'), actions = n => many(n, 'פעולה אחת', 'פעולות');
 const TABS = [['charges', 'דפי חיוב'], ['trades', 'השקעות'], ['backup', 'גיבוי']];
 const FEW = 8;   // up to this many statements there is nothing to search or to divide in another way

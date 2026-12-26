@@ -1,16 +1,18 @@
-// What is behind the page: a choice of quiet scenes, kept in this browser. Five are rendered and move very slowly
-// (backdrop-gl.js); the others are drawn here once, as plain SVG or CSS. The small pictures in the settings are the same
+// What is behind the page: a choice of quiet scenes, kept in this browser. Five are rendered
+// (backdrop-gl.js); the others are drawn here once, as plain SVG or CSS, and drift as a whole (app.css). How much they move is a choice. The small pictures in the settings are the same
 // drawings. Nothing follows the pointer: movement behind the text made it go soft for a moment on every hover.
 import { GL_SCENES, colourNow, playScene, drawSmall } from './backdrop-gl.js';
 import { motionOff } from './motion.js';
 
 export const BACKDROPS = { silk: 'קפלי משי', glass: 'זכוכית נוזלית', paper: 'שכבות נייר', ink: 'דיו במים', caustic: 'אור במים', aurora: 'זוהר רך', waves: 'גלי שוק', contour: 'קווי גובה', dots: 'רשת נקודות', shapes: 'צורות תלת־ממד', plain: 'נקי' };
 const KEY = 'anav.backdrop', MOVE_KEY = 'anav.backdrop.motion';
-const MOVES = { calm: 'איטית מאוד', off: 'בלי תנועה' };
+// How fast time passes in a rendered scene. A name that was kept before (calm) is the first of these.
+export const MOVES = { live: ['מורגשת', 4], slow: ['עדינה', 1.4], off: ['בלי', 0] };
 export function getBackdrop() {
   try { const k = localStorage.getItem(KEY); return Object.hasOwn(BACKDROPS, k) ? k : 'silk'; } catch (_) { return 'silk'; }
 }
-const moves = () => { try { return localStorage.getItem(MOVE_KEY) !== 'off'; } catch (_) { return true; } };
+export const moveOf = kept => (Object.hasOwn(MOVES, kept) ? kept : 'live');
+const move = () => { try { return moveOf(localStorage.getItem(MOVE_KEY)); } catch (_) { return 'live'; } };
 
 const W = 1600, H = 900;
 const svg = inner => `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${inner}</svg>`;
@@ -68,8 +70,7 @@ export function initBackdrop(root, picker, movePick) {
     const gl = Object.hasOwn(GL_SCENES, kind);
     scene.innerHTML = gl ? '' : sceneOf(kind);
     // A browser that cannot render it gets the soft glow in its place; the choice itself is kept.
-    if (gl) live = playScene(scene, kind, { still: () => motionOff() || !moves(), onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
-    movePick.closest('.set-row').hidden = !gl;
+    if (gl) live = playScene(scene, kind, { still: () => motionOff() || move() === 'off', pace: () => MOVES[move()][1], onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
     picker.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.backdrop === kind)));
   };
   picker.innerHTML = Object.entries(BACKDROPS).map(([k, label]) =>
@@ -80,9 +81,15 @@ export function initBackdrop(root, picker, movePick) {
     try { localStorage.setItem(KEY, b.dataset.backdrop); } catch (_) { /* no storage */ }
     show(b.dataset.backdrop);
   });
-  movePick.innerHTML = Object.entries(MOVES).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
-  movePick.value = moves() ? 'calm' : 'off';
-  movePick.addEventListener('change', () => { try { localStorage.setItem(MOVE_KEY, movePick.value); } catch (_) { /* no storage */ } live?.wake(); });
+  const markMove = k => { root.dataset.move = k; movePick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === k))); };
+  movePick.insertAdjacentHTML('beforeend', Object.entries(MOVES).map(([k, [label]]) => `<button type="button" data-val="${k}">${label}</button>`).join(''));
+  markMove(move());
+  movePick.addEventListener('click', e => {
+    const k = e.target.closest('[data-val]')?.dataset.val;
+    if (!k) return;
+    try { localStorage.setItem(MOVE_KEY, k); } catch (_) { /* no storage */ }
+    markMove(k); live?.wake();
+  });
   document.addEventListener('visibilitychange', () => live?.wake());
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => live?.wake());
   // The small rendered pictures are made when the settings first show them, and again when the main colour has changed.

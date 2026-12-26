@@ -29,6 +29,6 @@ test('the hour follows both clocks, also in the weeks between their changes', ()
   assert.equal(israelTime('2027-11-05', '08:30'), '14:30');
 });
 test('saved choices are read safely', () => {
-  assert.deepEqual(readView('{bad'), { mode: 'weeks', only: false, off: [] });
+  assert.deepEqual(readView('{bad'), { mode: 'year', only: false, off: [] });
   assert.deepEqual(readView('{"mode":"year","off":["cpi","x"]}'), { mode: 'year', only: false, off: ['cpi'] });
 });

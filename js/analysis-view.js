@@ -94,7 +94,7 @@ export function createAnalysis(ctx) {
     // What is being typed in the plan is not redrawn; its numbers follow when it is saved.
     const form = sheet.body.querySelector('form'), typed = !first && form && [...form.elements].filter(x => x.name).map(x => [x.name, x.value]), focus = document.activeElement?.name, scroll = sheet.body.scrollTop;
     const a = analyses([t])[0], cur = t.currency, H = history.bars[t.symbol], byId = Object.fromEntries(ctx.portfolio().transactions.map(x => [x.id, x])), p = a.plan || {}, days = ui().customDays;
-    sheet.rename(`${t.symbol} · ${t.status === 'open' ? 'עסקה פתוחה' : 'עסקה סגורה'}`, `${dayLabel(t.startDate)} – ${t.endDate ? dayLabel(t.endDate) : 'היום'} · ${t.buys} קניות · ${t.sells} מכירות`);
+    sheet.rename(`${t.symbol} · ${t.status === 'open' ? 'עסקה פתוחה' : 'עסקה סגורה'}`, `${dayLabel(t.startDate)} – ${t.endDate ? dayLabel(t.endDate) : 'היום'} · ${t.buys === 1 ? 'קנייה אחת' : t.buys + ' קניות'} · ${t.sells === 1 ? 'מכירה אחת' : t.sells + ' מכירות'}`);
     const after = k => (a.after[k] ? change(a.after[k].pct) : DASH), chips = [];
     if (a.plan) {
       if (a.adherence.exit) chips.push(EXIT_LABEL[a.adherence.exit]);

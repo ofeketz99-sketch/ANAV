@@ -95,7 +95,7 @@ export function createBoards(ctx) {
     const tool = (act, name, ic) => `<button type="button" class="icon-btn" data-bd="${act}" title="${name}" aria-label="${name}">${icon(ic)}</button>`, shown = b.widgets.filter(w => !b.off.includes(w.id));
     root.innerHTML = `<div class="board-bar">${s.boards.length > 1 ? `<select data-bd-pick aria-label="לוח">${s.boards.map(x => `<option value="${esc(x.id)}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<h2>${esc(b.name)}</h2>`}
         ${ctx.ranges ? `<label class="period">תקופה<select data-bd-range>${ctx.ranges().map(([k, l]) => `<option value="${k}"${k === b.range ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}${ctx.span ? `<span class="span-text">${esc(ctx.span(b.range))}</span>` : ''}
-        <span class="board-tools"><button type="button" class="btn-ghost" data-bd="mode">${icon('grip-vertical')} סידור הלוח</button><button type="button" class="btn-primary" data-bd="add">${icon('plus')} גרף חדש</button></span></div>
+        <span class="board-tools"><button type="button" class="btn-ghost" data-bd="mode">${icon('grip-vertical')} סידור המסך</button><button type="button" class="btn-primary" data-bd="add">${icon('plus')} גרף חדש</button></span></div>
       ${shown.length ? `<div class="board">${shown.map(w => `<section class="card widget is-${w.size}" data-w="${esc(w.id)}"><header><h2>${esc(w.cfg.title || 'גרף')}</h2><span class="widget-tools">${tool('edit', 'עריכת הגרף', 'pencil')}${tool('save', 'הורדה כתמונה', 'download')}</span></header><div class="widget-body"></div></section>`).join('')}</div>` : '<section class="card empty-card"><h2>הלוח ריק</h2><p class="sub">אפשר להוסיף גרף ראשון בכפתור "גרף חדש".</p></section>'}`;
     draw(b);
   }
@@ -215,7 +215,7 @@ export function createBoards(ctx) {
     const at = id => now(all()).widgets.find(w => w.id === id), nameOf = w => w?.cfg.title || 'גרף';
     const mini = (act, id, name, ic) => `<button type="button" class="icon-btn mini" data-act="${act}" data-of="${esc(id)}" title="${name}" aria-label="${name}: ${esc(nameOf(at(id)))}">${icon(ic)}</button>`;
     win = arrangeWindow({
-      title: 'סידור הלוח', sub: 'גוררים גרף למקום אחר, משנים גודל או מסתירים. השינוי מיידי.', kind: 'is-board', onClose: () => { win = null; },
+      title: 'סידור המסך', sub: 'גוררים גרף למקום אחר, משנים גודל או מסתירים. השינוי מיידי.', kind: 'is-board', onClose: () => { win = null; },
       read: () => { const b = now(all()); return { order: b.widgets.map(w => w.id), off: b.off }; },
       place: s => s.order.filter(id => !s.off.includes(id)).map(id => ({ id, cls: SIZE[at(id).size][0] })),
       name: id => nameOf(at(id)), sketch: id => picture(SHAPE[at(id).cfg.type] || 'bars'),

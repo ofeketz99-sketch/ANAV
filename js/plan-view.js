@@ -1,6 +1,6 @@
 // The screen "תכנון תיק": the sectors of a plan with their targets on one side, the papers of the chosen sector on the other. Every
 // change is kept at once (store.portfolioPlans), and each is one step of an undo of this screen's own. The sums come from
-// portfolio-plan.js, and what is really held from the log. The card "תכנית מול ביצוע" of the holdings screen is drawn here too.
+// portfolio-plan.js, and what is really held from the log. The card "תוכנית מול ביצוע" of the holdings screen is drawn here too.
 import * as P from './portfolio-plan.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
@@ -24,7 +24,7 @@ export function missingText({ prices, rate, empty }) {
   return [prices?.length ? `חסר מחיר ל־${prices.map(s => `<bdi dir="ltr">${esc(s)}</bdi>`).join(', ')}` : '', rate ? 'חסר שער דולר' : '', empty ? 'אין עדיין שווי לתיק' : ''].filter(Boolean).join(' · ');
 }
 // "חסר" and "עודף" say where things stand; they are not an instruction to buy or to sell.
-const gapWord = (status, gap, show) => (status === 'none' ? 'בלי יעד' : status === 'unknown' ? 'לא ידוע' : status === 'ok' ? 'לפי התכנית' : `${status === 'short' ? 'חסר' : 'עודף'} ${show(Math.abs(gap))}`);
+const gapWord = (status, gap, show) => (status === 'none' ? 'בלי יעד' : status === 'unknown' ? 'לא ידוע' : status === 'ok' ? 'לפי התוכנית' : `${status === 'short' ? 'חסר' : 'עודף'} ${show(Math.abs(gap))}`);
 const meter = (weight, target, most, colour) => `<span class="plan-meter" style="--sec: var(--c${colour})" aria-hidden="true"><i style="width:${weight > 0 ? Math.min(100, weight / most * 100) : 0}%"></i><b style="inset-inline-start:${Math.min(100, (target ?? 0) / most * 100)}%"${target === null ? ' hidden' : ''}></b></span>`;
 const longest = r => Math.max(1, ...[...r.sectors, r.loose].flatMap(s => [s.weight || 0, s.targetPct || 0]));
 
@@ -81,7 +81,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     if ($('planPanel').hidden) return;
     const box = $('planBody'), s = state(), plan = planNow(s);
     drawTools(s, plan);
-    if (P.isNewer(raw())) { built = false; box.innerHTML = '<section class="card empty-card"><h2>התכנית נשמרה בגרסה חדשה יותר של האתר</h2><p class="sub">כדי לא לפגוע בה, היא לא מוצגת ולא משתנה כאן.</p></section>'; return; }
+    if (P.isNewer(raw())) { built = false; box.innerHTML = '<section class="card empty-card"><h2>התוכנית נשמרה בגרסה חדשה יותר של האתר</h2><p class="sub">כדי לא לפגוע בה, היא לא מוצגת ולא משתנה כאן.</p></section>'; return; }
     if (!plan || creating) { built = false; box.innerHTML = start(!!plan); return; }
     if (!built) build(box);
     const r = P.compare(plan, compute());
@@ -95,10 +95,10 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     put($('planNoteBox'), sector ? `<label>הערה על הסקטור<textarea data-k="note" data-f="note" data-s="${esc(chosen)}" rows="2" maxlength="600" placeholder="למה הוא בתיק, ומה ישנה את דעתי">${esc(sector.note)}</textarea></label>` : '<p class="sub">מניה בלי סקטור נספרת בתיק, אבל לא מול שום יעד.</p>');
     drawRules(plan, r);
   }
-  const start = again => `<section class="card empty-card plan-start"><h2>${again ? 'תכנית חדשה' : 'איך להתחיל?'}</h2><p class="sub">מחלקים את התיק לסקטורים, קובעים לכל אחד יעד, ורואים מול מה שיש בפועל. הכול ניתן לשינוי אחר כך.</p>
+  const start = again => `<section class="card empty-card plan-start"><h2>${again ? 'תוכנית חדשה' : 'איך להתחיל?'}</h2><p class="sub">מחלקים את התיק לסקטורים, קובעים לכל אחד יעד, ורואים מול מה שיש בפועל. הכול ניתן לשינוי אחר כך.</p>
     <div class="plan-ways"><button type="button" data-start="now">${icon('briefcase')}<b>מהאחזקות שלי היום</b><small>הסקטורים שכתובים בהגדרות הניירות, עם המשקל שלהם היום כיעד</small></button>
     <button type="button" data-start="template">${icon('layers')}<b>מתבנית סקטורים</b><small>תשעה סקטורים עם שם ואייקון, בלי יעדים</small></button>
-    <button type="button" data-start="empty">${icon('plus')}<b>מאפס</b><small>רק מזומן, ומוסיפים לבד</small></button></div>${again ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" data-start="back">חזרה לתכנית</button></div>' : ''}</section>`;
+    <button type="button" data-start="empty">${icon('plus')}<b>מאפס</b><small>רק מזומן, ומוסיפים לבד</small></button></div>${again ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" data-start="back">חזרה לתוכנית</button></div>' : ''}</section>`;
   // The parts that are drawn again one by one; the field that adds a paper is never drawn again, because it has a list of its own.
   function build(box) {
     built = true;
@@ -123,7 +123,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     const words = sum === null ? 'סך היעדים לא ידוע' : `הוקצה <b>${pct(sum, two)}</b>`, rest = sum === null ? 'יש יעד בשקלים' : left === 0 ? 'הכול הוקצה' : over ? `<b>${pct(-left, two)}</b> יותר מדי` : `נשאר <b>${pct(left, two)}</b>${r.total ? ` · ${ils(left * r.total / 100)}` : ''}`;
     return `<div class="plan-sums"><strong>${words}</strong><span class="${left ? 'is-warn' : ''}">${left ? icon('circle-alert') : icon('check')}<span>${rest}</span></span></div>
       <div class="plan-bar" aria-hidden="true">${r.sectors.map(x => `<i style="--sec: var(--c${x.color}); width:${sum === null ? 0 : (x.targetPct || 0) / most * 100}%" title="${esc(x.name)}"></i>`).join('')}<b style="inset-inline-start:${100 / most * 100}%"${over ? '' : ' hidden'}></b></div>
-      <span class="plan-state">${missing ? `<span class="is-warn">${missing}</span>` : plan.id === s.activeId ? `<span>שווי התיק ${ils(r.total)}</span>` : '<span>טיוטה. מסכים אחרים משתמשים בתכנית הפעילה</span>'}</span>
+      <span class="plan-state">${missing ? `<span class="is-warn">${missing}</span>` : plan.id === s.activeId ? `<span>שווי התיק ${ils(r.total)}</span>` : '<span>טיוטה. מסכים אחרים משתמשים בתוכנית הפעילה</span>'}</span>
       <button type="button" class="btn-ghost is-strong" data-do="share" title="מחלק את מה שנשאר בין הסקטורים שאינם נעולים, לפי היחס ביניהם"${can ? '' : ' disabled'}>חלק את היתרה</button>`;
   }
   const field = (v, attrs, hint = '') => `<input type="number" min="0" step="any" inputmode="decimal" value="${v ?? ''}" placeholder="${hint}" ${attrs} />`;
@@ -142,7 +142,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
         <button type="button" class="icon-btn mini" data-k="m:${id}" data-do="menu" data-s="${id}" aria-haspopup="true" aria-label="פעולות על ${n}" title="פעולות">${icon('ellipsis-vertical')}</button></div>`;
     };
     const l = r.loose, loose = `<div class="plan-row is-loose${chosen === LOOSE ? ' is-on' : ''}" data-row="${LOOSE}" role="listitem"${l.papers.length ? '' : ' hidden'}><i></i><span class="plan-sign">${signOf(NOWHERE)}</span><button type="button" class="link-btn" data-k="loose" data-do="loose">לא משויך (${l.papers.length})</button><i></i><i></i><span class="plan-now">${meter(l.weight, null, most, NOWHERE.color)}<b>${pct(l.weight)}</b></span><span class="plan-gap" data-status="${l.held ? 'over' : 'none'}">${l.held ? 'צריך שיוך' : ''}</span><i></i><i></i></div>`;
-    return `<div class="plan-row is-top" aria-hidden="true"><i></i><i></i><span>סקטור</span><span>יעד</span><span>שווה ל</span><span>בפועל, והקו הוא היעד</span><span>הפער</span><i></i><i></i></div>${r.sectors.map(line).join('')}${loose}`;
+    return `<div class="plan-row is-top" aria-hidden="true"><i></i><i></i><span>סקטור</span><span>יעד</span><span>${r.sectors.some(s => s.target && by(s) === 'ils') ? 'שווה ערך' : 'יעד בשקלים'}</span><span>בפועל, והקו הוא היעד</span><span>הפער</span><i></i><i></i></div>${r.sectors.map(line).join('')}${loose}`;
   }
   function detailHead(r) {
     const s = r.sectors.find(x => x.id === chosen), x = s || { ...NOWHERE, ...r.loose, targetPct: null };
@@ -154,7 +154,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     if (chosen === P.CASH) { const c = compute().cash; return `<dl class="plan-cash"><div><dt>בשקלים</dt><dd>${ils(c.ILS)}</dd></div><div><dt>בדולרים</dt><dd>${usd(c.USD)}</dd></div></dl><p class="sub">המזומן מחושב מכל הפעולות ביומן, ולכן אין בו מניות.</p>`; }
     const loose = chosen === LOOSE, list = loose ? r.loose.papers : r.sectors.find(s => s.id === chosen).papers;
     if (!list.length) return '<p class="plan-none">אין עדיין מניות בסקטור הזה. אפשר להוסיף גם מניה שעוד לא קנית.</p>';
-    const size = (p, k, label) => `<td data-col="${k}">${field(p.own[k], `data-k="${k}:${esc(p.symbol)}" data-f="${k}" data-p="${esc(p.symbol)}" max="100" aria-label="${label} של ${esc(p.symbol)}, באחוזים מהתיק"${p.own[k] === null && k !== 'target' && plan.defaults[k] !== null ? ' title="ברירת המחדל של התכנית"' : ''}${p.planned ? '' : ' disabled'}`, k === 'target' ? '–' : plan.defaults[k] ?? '–')}</td>`;
+    const size = (p, k, label) => `<td data-col="${k}">${field(p.own[k], `data-k="${k}:${esc(p.symbol)}" data-f="${k}" data-p="${esc(p.symbol)}" max="100" aria-label="${label} של ${esc(p.symbol)}, באחוזים מהתיק"${p.own[k] === null && k !== 'target' && plan.defaults[k] !== null ? ' title="ברירת המחדל של התוכנית"' : ''}${p.planned ? '' : ' disabled'}`, k === 'target' ? '–' : plan.defaults[k] ?? '–')}</td>`;
     const states = p => (p.held ? `<span class="plan-held">${icon('check')}${P.HELD}</span>` : `<select data-k="state:${esc(p.symbol)}" data-f="state" data-p="${esc(p.symbol)}" data-value="${p.state}" aria-label="מצב של ${esc(p.symbol)}">${Object.entries(P.STATES).map(([k, l]) => `<option value="${k}"${k === p.state ? ' selected' : ''}>${l}</option>`).join('')}</select>`);
     const row = p => { const s = esc(p.symbol); return `<tr data-paper="${s}"><td data-col="grip"><button type="button" class="plan-grip" data-k="pg:${s}" data-pgrip="${s}" aria-label="העברת ${s} לסקטור אחר" title="גרירה לסקטור אחר, או לחיצה לבחירה">${icon('grip-vertical')}</button></td><td data-col="symbol"><b dir="ltr">${s}</b><small class="cell-note">${esc(p.name)}</small></td><td data-col="state">${states(p)}</td>
       <td class="num${p.overCap ? ' is-warn' : ''}" data-col="now" title="${p.overCap ? 'מעל התקרה' : ''}">${p.held ? pct(p.weight) : DASH}</td>${size(p, 'entry', 'גודל כניסה')}${size(p, 'target', 'משקל יעד')}${size(p, 'cap', 'תקרה')}
@@ -166,7 +166,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
 
   // ── Rules: sizes for the whole plan, and caps shared by a few sectors ──
   function drawRules(plan, r) {
-    const d = plan.defaults, over = r.caps.filter(c => c.over || c.targetOver), says = [`כניסה ${pct(d.entry, two)}`, `תקרה למניה ${pct(d.cap, two)}`, d.count ? `${r.count} מניות, עד ${d.count}` : 'בלי מספר מרבי', `סטייה מותרת ${two.format(plan.tolerance)}`, plan.caps.length ? many(plan.caps.length, 'תקרה משותפת אחת', 'תקרות משותפות') : 'בלי תקרות משותפות'];
+    const d = plan.defaults, over = r.caps.filter(c => c.over || c.targetOver), set = v => (v === null ? 'לא הוגדרה' : pct(v, two)), says = [`כניסה: ${set(d.entry)}`, `תקרה למניה: ${set(d.cap)}`, d.count ? `${r.count} מניות, עד ${d.count}` : 'בלי מספר מרבי', `סטייה מותרת: ${two.format(plan.tolerance)}`, plan.caps.length ? many(plan.caps.length, 'תקרה משותפת אחת', 'תקרות משותפות') : 'בלי תקרות משותפות'];
     put($('planRulesSum'), `<b>כללים</b> <small>${says.join(' · ')}</small> <em class="is-warn"${over.length || r.countOver ? '' : ' hidden'}>${over.length ? `חריגה: ${over.map(c => esc(c.name)).join(', ')}` : 'יותר מניות מהמרבי'}</em>`);
     const rule = (k, label, v, hint) => `<label>${label}${field(v, `data-k="r:${k}" data-rule="${k}"`, hint)}</label>`;
     put($('planRulesPop'), `<div class="plan-rule-row">${rule('entry', 'גודל כניסה (%)', d.entry, '–')}${rule('cap', 'תקרה למניה (%)', d.cap, '–')}${rule('count', 'מספר מניות מרבי', d.count, '–')}${rule('tolerance', 'סטייה מותרת (נקודות אחוז)', plan.tolerance, '2')}</div>
@@ -177,11 +177,11 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     rulesPop.place();
   }
 
-  // ── תכנית מול ביצוע: the active plan beside what is held, in the holdings screen ──
+  // ── תוכנית מול ביצוע: the active plan beside what is held, in the holdings screen ──
   const opened = new Set();
   function renderCard(calc) {
     const box = $('planCardBody'), plan = P.activePlan(state());
-    if (!plan || P.isNewer(raw())) { box.innerHTML = '<p class="plan-none">אין עדיין תכנית. בתכנון קובעים כמה מהתיק הולך לכל סקטור, וכאן רואים כמה באמת נמצא בו.</p><div class="form-actions plan-go"><button type="button" class="btn-primary" data-plan-go>לתכנון תיק</button></div>'; return; }
+    if (!plan || P.isNewer(raw())) { box.innerHTML = '<p class="plan-none">אין עדיין תוכנית. בתכנון קובעים כמה מהתיק הולך לכל סקטור, וכאן רואים כמה באמת נמצא בו.</p><div class="form-actions plan-go"><button type="button" class="btn-primary" data-plan-go>לתכנון תיק</button></div>'; return; }
     const r = P.compare(plan, calc), most = longest(r), missing = missingText(r), warn = [missing, r.sectors.some(s => s.negative) ? 'המזומן שלילי' : '', ...r.caps.filter(c => c.over).map(c => `"${esc(c.name)}": ${pct(c.weight)}, מעל התקרה של ${pct(c.limit, two)}`), r.countOver ? `${r.count} מניות, והמרבי הוא ${plan.defaults.count}` : ''].filter(Boolean);
     const paper = (p, loose) => `<div class="pvs-paper"><b dir="ltr">${esc(p.symbol)}</b><span class="${p.overCap ? 'is-warn' : ''}">${p.held ? pct(p.weight) : P.STATES[p.state]}</span>${loose ? toSector(plan, p) : `<span>יעד ${pct(p.target, two)}</span><span class="${p.overCap ? 'is-warn' : ''}">תקרה ${pct(p.cap, two)}</span>`}</div>`;
     const line = (s, loose) => `<details class="pvs" data-pvs="${esc(s.id)}"${opened.has(s.id) ? ' open' : ''}${loose && !s.held ? ' hidden' : ''}><summary>${tagOf(s)}${meter(s.weight, s.targetPct, most, s.color)}<b>${s.weight === null && s.value !== null ? money(s.value) : pct(s.weight)}</b><span>${s.target && s.targetPct === null ? money(s.targetIls) : pct(s.targetPct)}</span><span class="plan-gap" data-status="${loose || s.negative ? 'over' : s.status}">${loose ? 'צריך שיוך' : `${gapWord(s.status, s.gapPct, pct)}${['short', 'over'].includes(s.status) ? `<small>${money(Math.abs(s.gapIls))}</small>` : ''}`}</span><i class="chev">${icon('chevron-down')}</i></summary>
@@ -232,7 +232,7 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
   }
   function paperMenu(button, symbol) {
     const plan = planNow(), p = plan.papers.find(x => x.symbol === symbol), here = p?.sectorId ?? null;
-    openMenu(button, `<small>העברה אל</small>${plan.sectors.filter(s => s.id !== P.CASH && s.id !== here).map(s => `<button type="button" data-pick="to:${esc(s.id)}">${signOf(s)} <bdi>${esc(s.name)}</bdi></button>`).join('')}${here ? item('to:', 'shapes', 'לא משויך') : ''}${p ? `<hr />${item('drop', 'trash-2', 'הסרה מהתכנית')}` : ''}`, k => (k === 'drop' ? change(x => P.removePaper(x, symbol)) : move(symbol, k.slice(3) || null)));
+    openMenu(button, `<small>העברה אל</small>${plan.sectors.filter(s => s.id !== P.CASH && s.id !== here).map(s => `<button type="button" data-pick="to:${esc(s.id)}">${signOf(s)} <bdi>${esc(s.name)}</bdi></button>`).join('')}${here ? item('to:', 'shapes', 'לא משויך') : ''}${p ? `<hr />${item('drop', 'trash-2', 'הסרה מהתוכנית')}` : ''}`, k => (k === 'drop' ? change(x => P.removePaper(x, symbol)) : move(symbol, k.slice(3) || null)));
   }
   const heldPaper = symbol => compute().holdings.find(h => h.symbol === symbol) || { symbol };
   const move = (symbol, to) => change(p => P.assign(p, heldPaper(symbol), to));
@@ -247,16 +247,16 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
     active: plan => { save({ ...state(), activeId: plan.id }); render(); },
     add: () => { creating = true; render(); },
     copy: plan => { const c = P.copyPlan(state(), plan.id); save(c.state); shown = c.id; render(); },
-    name: plan => rename(plan.name, 'שם התכנית', name => change(p => ({ ...p, name }))),
+    name: plan => rename(plan.name, 'שם התוכנית', name => change(p => ({ ...p, name }))),
     async drop(plan) {
-      if (!await ask(`למחוק את התכנית "${plan.name}"? האחזקות והיומן לא משתנים, ואפשר לבטל בכפתור הביטול.`, { yes: 'מחיקה', danger: true })) return;
+      if (!await ask(`למחוק את התוכנית "${plan.name}"? האחזקות והיומן לא משתנים, ואפשר לבטל בכפתור הביטול.`, { yes: 'מחיקה', danger: true })) return;
       save(P.removePlan(state(), plan.id)); shown = null; render();
     },
   };
   function begin(how) {
     creating = false;
     if (how !== 'back') {
-      const s = state(), name = s.plans.length ? `תכנית ${s.plans.length + 1}` : 'התכנית שלי', plan = how === 'now' ? P.planFromHoldings(compute(), name) : how === 'template' ? P.templatePlan(name) : P.emptyPlan(name);
+      const s = state(), name = s.plans.length ? `תוכנית ${s.plans.length + 1}` : 'התוכנית שלי', plan = how === 'now' ? P.planFromHoldings(compute(), name) : how === 'template' ? P.templatePlan(name) : P.emptyPlan(name);
       save(P.addPlan(s, plan)); shown = plan.id; chosen = null;
     }
     render();

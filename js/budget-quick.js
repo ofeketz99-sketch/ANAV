@@ -3,6 +3,7 @@
 // table, so other charges of that shop that still waited are classified too and are passed over. From the old site (98-budget.js).
 import { BudgetEngine as B } from './budget-engine.js';
 import { openSheet } from './sheet.js';
+import { dayLabel } from './charts.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const many = n => (n === 1 ? 'חיוב אחד' : n + ' חיובים');
@@ -44,7 +45,7 @@ export function openQuick(ids, ctx) {
     const { r, month } = find(s, ids[q.at]), C = B.catalog(s), c = C.get(r.cat), open = waits(r), left = ids.slice(q.at).filter(id => waits(find(s, id)?.r)).length;
     sheet.rename('סיווג מהיר', `${q.at + 1} מתוך ${ids.length}, נשארו ${left}`);
     const label = r.cat ? esc(C.name(r.cat)) + (r.sub ? ' / ' + esc(C.subName(r.cat, r.sub)) : '') : '';
-    const more = [r.date.split('-').reverse().join('/'), B.monthName(month), ctx.cardName(s, r.card), r.inst ? `תשלום ${r.inst.n} מתוך ${r.inst.of}` : '', r.origCur && r.origCur !== '₪' && r.orig !== null ? `${r.orig} ${r.origCur}` : '', r.standing ? 'הוראת קבע' : '', r.share === 0.5 ? 'חצי מהסכום' : ''].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
+    const more = [dayLabel(r.date), B.monthName(month), ctx.cardName(s, r.card), r.inst ? `תשלום ${r.inst.n} מתוך ${r.inst.of}` : '', r.origCur && r.origCur !== '₪' && r.orig !== null ? `${r.orig} ${r.origCur}` : '', r.standing ? 'הוראת קבע' : '', r.share === 0.5 ? 'חצי מהסכום' : ''].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
     const choice = (attr, id, name, i, on) => `<button type="button" class="quick-cat" ${attr}="${esc(id)}" aria-pressed="${on}">${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}${esc(name)}</button>`;
     const used = {};
     for (const m of Object.values(s.months)) for (const x of m.rows) if (x.cat) used[x.cat] = (used[x.cat] || 0) + 1;
@@ -52,7 +53,7 @@ export function openQuick(ids, ctx) {
       ? `<h3>תת קטגוריה ב${esc(c.name)}</h3><div class="quick-grid">${c.subs.map((x, i) => choice('data-q-sub', x.id, x.name, i, r.sub === x.id)).join('')}<button type="button" class="quick-cat" data-q="next">בלי תת קטגוריה</button></div>`
       : `${open && r.cat ? `<div class="quick-offer"><span>הצעה: <b>${label}</b></span><button type="button" class="btn-primary" data-q="ok">אישור</button></div>` : ''}
         <h3>${open && r.cat ? 'או קטגוריה אחרת' : 'קטגוריה'}</h3><div class="quick-grid">${C.list.slice().sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0)).map((x, i) => choice('data-q-cat', x.id, x.name, i, r.cat === x.id && !open)).join('')}</div>`;
-    box.innerHTML = `<div class="quick-charge"><p><b><bdi>${esc(r.name)}</bdi></b><strong class="num">${ctx.money(r.share === 0 ? r.cents : B.mine(r))}</strong></p><p class="sub">${more}</p>${open ? '' : `<p class="sub">${r.share === 0 ? 'לא נכלל בסיכום' : `מסווג: <b>${label}</b>`}</p>`}</div>${pick}
+    box.innerHTML = `<div class="quick-charge"><p><b><bdi dir="auto">${esc(r.name)}</bdi></b><strong class="num">${ctx.money(r.share === 0 ? r.cents : B.mine(r))}</strong></p><p class="sub">${more}</p>${open ? '' : `<p class="sub">${r.share === 0 ? 'לא נכלל בסיכום' : `מסווג: <b>${label}</b>`}</p>`}</div>${pick}
       <div class="form-actions"><button type="button" class="btn-ghost" data-q="back"${q.at ? '' : ' disabled'}>הקודם</button><button type="button" class="btn-ghost" data-q="half" aria-pressed="${r.share === 0.5}">רק חצי שלי</button><button type="button" class="btn-ghost" data-q="off" aria-pressed="${r.share === 0}">לא לכלול</button><button type="button" class="btn-ghost" data-q="next">דילוג</button></div>`;
     // Without a suggestion no button is focused, so another Enter does not choose a category by mistake.
     (box.querySelector('[data-q="ok"]') || box).focus({ preventScroll: true });

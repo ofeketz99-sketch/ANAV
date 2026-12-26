@@ -13,10 +13,13 @@ const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export const OLD_RANGE = { '1m': 'r30', '3m': 'r91', '6m': 'r182', '1y': 'r365' };
 
-// The value less all that was put in and taken out: money that goes in or out does not move this line, only gain and loss do.
-const PROFIT = { title: 'רווח והפסד לאורך זמן, בלי הפקדות ומשיכות', dataset: 'daily', x: 'date', grain: 'week', metrics: [{ field: 'profit', agg: 'last' }], type: 'line' };
+// What was put in less what was taken out, what was gained or lost on it, and how the money stands now, in cash and in papers.
+// The first two together are the last two together, so a withdrawal is seen as one and not as a loss.
+const MONEY = { title: 'הפקדות, תשואה, מזומן והשקעות', dataset: 'daily', x: 'date', grain: 'week', metrics: ['net', 'profit', 'cash', 'invested'].map(field => ({ field, agg: 'last' })), type: 'line' };
 /** The chart this one took the place of: the value beside the deposits, where every withdrawal looked like a loss. */
 const isValueChart = c => c.dataset === 'daily' && c.type === 'line' && c.metrics.some(m => m.field === 'value') && c.metrics.some(m => m.field === 'net' || m.field === 'flow');
+/** The chart of the profit alone, which stood here in version 2. */
+const isProfitChart = c => c.dataset === 'daily' && c.type === 'line' && c.metrics.length === 1 && c.metrics[0].field === 'profit';
 export function defaultBoard() {
   let n = 0; // fixed ids: until a change is saved, the ready board is built again on every read
   const w = (title, cfg, size = 'm') => ({ id: 'ready-' + (++n), size, cfg: { title, ...cfg } }), closed = [{ field: 'status', value: 'סגורה' }];
@@ -24,7 +27,7 @@ export function defaultBoard() {
     w('שווי האחזקות', { dataset: 'holdings', metrics: [{ field: 'valueIls', agg: 'sum' }], type: 'kpi' }, 's'),
     w('נטו בעסקאות סגורות', { dataset: 'trades', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'kpi' }, 's'),
     w('תשואה ממוצעת לעסקה', { dataset: 'trades', metrics: [{ field: 'returnPct', agg: 'avg' }], filters: closed, type: 'kpi' }, 's'),
-    w(PROFIT.title, PROFIT, 'l'),
+    w(MONEY.title, MONEY, 'l'),
     w('רווח נטו לפי חודש', { dataset: 'trades', x: 'endDate', grain: 'month', metrics: [{ field: 'netUSD', agg: 'sum' }], type: 'bar' }),
     w('חלוקת התיק לפי סקטור', { dataset: 'holdings', x: 'sector', metrics: [{ field: 'valueIls', agg: 'sum' }], type: 'donut' }),
     w('הפקדות ומשיכות לפי חודש', { dataset: 'actions', x: 'date', grain: 'month', metrics: [{ field: 'depositsILS', agg: 'sum' }], type: 'bar' }),
@@ -34,14 +37,14 @@ export function defaultBoard() {
   ] };
 }
 /** Saved boards as they can be used: what is not a board or a chart is left out. No usable board: the ready one.
- * Boards saved before version 2 get the chart of the profit in place of the chart of the value and the deposits, once. */
+ * Boards saved before version 3 get the chart of the money in place of the one of the value and the deposits, once. */
 export function readBoards(raw, ready = defaultBoard) {
   const boards = (Array.isArray(raw?.boards) ? raw.boards : []).filter(b => isObj(b) && typeof b.id === 'string' && Array.isArray(b.widgets))
     .map(b => ({ ...b, name: String(b.name || 'לוח').slice(0, 40), range: OLD_RANGE[b.range] || b.range || 'all', widgets: b.widgets.filter(w => isObj(w) && isObj(w.cfg) && Array.isArray(w.cfg.metrics)).map((w, i) => ({ ...w, id: String(w.id || 'w' + i), size: ['s', 'm', 'l'].includes(w.size) ? w.size : 'm' })) }));
-  if (!(raw?.version >= 2)) for (const b of boards) for (const w of b.widgets) if (isValueChart(w.cfg)) w.cfg = { ...PROFIT, grain: w.cfg.grain || PROFIT.grain };
+  if (!(raw?.version >= 3)) for (const b of boards) for (const w of b.widgets) if (raw?.version === 2 ? isProfitChart(w.cfg) : isValueChart(w.cfg)) w.cfg = { ...MONEY, grain: w.cfg.grain || MONEY.grain };
   if (!boards.length) boards.push(ready());
   for (const b of boards) b.off = (Array.isArray(b.off) ? b.off : []).filter(id => b.widgets.some(w => w.id === id));
-  return { version: 2, active: boards.some(b => b.id === raw?.active) ? raw.active : boards[0].id, boards };
+  return { version: 3, active: boards.some(b => b.id === raw?.active) ? raw.active : boards[0].id, boards };
 }
 /** How many of the board's six columns each chart takes, in the order it has, so that no row is left with a hole: the small and
  * the half charts between two full ones are shared out over as few rows as hold them, and each row is stretched to its end.

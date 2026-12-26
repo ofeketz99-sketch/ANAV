@@ -55,13 +55,15 @@ export const ChartData=(()=>{
         unrealizedUSD:h.currency==='USD'?h.unrealized:null,unrealizedPct:h.unrealizedPct};})};
     // The return since the first day, without the money that was put in or taken out: the changes of the days, chained.
     const chained=rows=>{let t=null;return rows.map(r=>{if(Number.isFinite(r.daily))t=((t===null?1:1+t/100)*(1+r.daily/100)-1)*100;return {...r,twr:t};});};
+    // A day whose value is not known is left out, but the money that went in or out on it is not: it moves to the next day that is.
+    const known=rows=>{let due=0;return rows.flatMap(r=>{due+=r.flow||0;if(r.value===null)return [];const flow=due;due=0;return [{...r,flow}];});};
     const TWR={label:'תשואה מצטברת מההתחלה',type:'num',unit:'pct',level:true};
     ds.daily={label:'שווי יומי מחושב',key:'daily',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי התיק (₪)',type:'num',unit:'ILS',level:true},
-        profit:{label:'רווח / הפסד מצטבר (₪)',type:'num',unit:'ILS',level:true},
+        profit:{label:'רווח או הפסד (₪)',type:'num',unit:'ILS',level:true},
         daily:{label:'שינוי יומי',type:'num',unit:'pct'},twr:TWR,flow:{label:'הפקדות ומשיכות (₪)',type:'num',unit:'ILS'},
         net:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},cash:{label:'מזומן (₪)',type:'num',unit:'ILS',level:true},invested:{label:'מושקע בניירות (₪)',type:'num',unit:'ILS',level:true}},
-      rows:chained(daily?.rows||[]).filter(r=>r.value!==null).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,twr:r.twr,flow:r.flow||null,net:r.net??null,profit:Number.isFinite(r.net)?r.value-r.net:null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
+      rows:known(chained(daily?.rows||[])).map(r=>({id:r.date,date:r.date,value:r.value,daily:r.daily,twr:r.twr,flow:r.flow||null,net:r.net??null,profit:Number.isFinite(r.net)?r.value-r.net:null,cash:r.cash??null,invested:Number.isFinite(r.cash)?r.value-r.cash:null}))};
     ds.broker={label:'שווי לפי הברוקר',key:'broker',fields:{
         date:{label:'תאריך',type:'date'},value:{label:'שווי החשבון (₪)',type:'num',unit:'ILS',level:true},
         netDeposits:{label:'הפקדות נטו מצטברות (₪)',type:'num',unit:'ILS',level:true},profit:{label:'רווח / הפסד (₪)',type:'num',unit:'ILS',level:true},
@@ -172,7 +174,7 @@ export const ChartData=(()=>{
       }
       // A running sum over the days of a month ends with its last record: the days after it have not come yet.
       if(m.agg==='cum'&&xf.order){let i=pts.length-1;while(i>=0&&!pts[i].ids.length)pts[i--].y=null;}
-      series.push({name:[g,ms.length>1||g===null?AGGS[m.agg]+' '+m.f.label:null].filter(t=>t!==null).join(' · '),group:g,metric:m.field,agg:m.agg,unit:m.f.unit,axis:units.indexOf(m.f.unit),points:pts});
+      series.push({name:[g,ms.length>1||g===null?(m.agg==='last'&&m.f.level?'':AGGS[m.agg]+' ')+m.f.label:null].filter(t=>t!==null).join(' · '),group:g,metric:m.field,agg:m.agg,unit:m.f.unit,axis:units.indexOf(m.f.unit),points:pts});
     }
     // Lines to compare with: the average of the places on the axis, and a limit the dataset has for this very sum.
     const refs=[];

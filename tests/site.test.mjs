@@ -75,13 +75,20 @@ test('a yearly expense counts a twelfth of it in each month of the budget', asyn
   assert.deepEqual(yearly.table[4].slice(2), ['הוצאות שנתיות', 700]);
 });
 
-test('the chart of the value and the deposits becomes the chart of the profit, once', () => {
+test('the chart of the value and the deposits becomes the chart of the money, once', () => {
   const old = { title: 'שווי התיק לאורך זמן', dataset: 'daily', x: 'date', grain: 'month', metrics: [{ field: 'value', agg: 'last' }, { field: 'flow', agg: 'cum' }, { field: 'invested', agg: 'last' }], type: 'line' };
   const read = version => readBoards({ version, boards: [{ id: 'a', widgets: [{ id: 'w', size: 'l', cfg: old }, { id: 'v', cfg: { ...old, metrics: [{ field: 'value', agg: 'last' }] } }] }] });
   const [w, v] = read(1).boards[0].widgets;
-  assert.deepEqual([w.id, w.size, w.cfg.grain, w.cfg.metrics], ['w', 'l', 'month', [{ field: 'profit', agg: 'last' }]]);
+  assert.deepEqual([w.id, w.size, w.cfg.grain, w.cfg.metrics], ['w', 'l', 'month', ['net', 'profit', 'cash', 'invested'].map(field => ({ field, agg: 'last' }))]);
+  assert.equal(readBoards({ version: 2, boards: [{ id: 'a', widgets: [{ id: 'w', cfg: { ...old, metrics: [{ field: 'profit', agg: 'last' }] } }] }] }).boards[0].widgets[0].cfg.metrics.length, 4, 'the chart of the version before');
   assert.equal(v.cfg.metrics[0].field, 'value', 'a chart of the value alone stays');
-  assert.equal(read(1).version, 2); assert.equal(read(2).boards[0].widgets[0].cfg.metrics.length, 3, 'one that is built later stays');
+  assert.equal(read(1).version, 3); assert.equal(read(3).boards[0].widgets[0].cfg.metrics.length, 3, 'one that is built later stays');
+});
+test('money taken out on a day without prices is still counted, and the four lines of the money add up', () => {
+  const pf = E.normalize({ transactions: [] }), row = (date, value, flow, net, cash) => ({ date, value, flow, net, cash, daily: null });
+  const D = C.build({ pf, calc: E.compute(pf, { quotes: {}, fx: {} }, {}), daily: { rows: [row('2026-01-05', 100000, 100000, 100000, 20000), row('2026-01-06', null, -30000, 70000, 5000), row('2026-01-07', 68000, 0, 70000, 5000)], missing: {} }, E }), R = D.daily.rows;
+  assert.deepEqual(R.map(r => r.flow), [100000, -30000]);
+  for (const r of R) assert.equal(r.net + r.profit, r.cash + r.invested);
 });
 test('money taken out does not move the line of the profit', () => {
   const pf = E.normalize({ transactions: [] }), row = (date, value, net) => ({ date, value, net, cash: value, flow: 0, daily: null });

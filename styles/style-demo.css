@@ -1,4 +1,4 @@
-/* The trial of ?style. The shapes themselves are written by js/style-demo.js; here are its bar, the leading result, and what the shapes need. */
+/* The trial of ?style. The outline of every paper is written by js/style-demo.js; here are its bar, the leading result, and how a paper looks. */
 #styleDemo { position: fixed; z-index: 60; inset-block-end: 16px; inset-inline: 0; width: max-content; max-width: calc(100vw - 20px); margin: 0 auto; padding: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; background: var(--surface); box-shadow: var(--shadow-hover); }
 #styleDemo .seg { align-items: center; } #styleDemo .seg span { padding-inline: 8px 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
 #styleDemo .seg button { display: inline-flex; align-items: center; gap: 6px; } #styleDemo .seg b { font: inherit; }
@@ -13,10 +13,22 @@
 :root[data-demo-lead] .main :is(#kpis > .kpi:first-child, #growthKpis > .kpi:first-child, .pos-cards:not(.is-none) > .is-size):has(.is-loss) { background: oklch(from var(--loss) min(l, .48) c h); border-color: transparent; }
 :root[data-demo-lead] .main :is(#kpis > .kpi:first-child, #growthKpis > .kpi:first-child, .pos-cards:not(.is-none) > .is-size) :is(.kpi-label, .kpi-value, .kpi-note, .kpi-words, .kpi-value *, .kpi-note *, .kpi-words *) { color: #fff; }
 
-/* ── What the shapes need ── */
-:root[data-demo-shape] {
-  .btn-primary { --edge: var(--accent); --fill: var(--accent); } .btn-ghost { --edge: var(--line); --fill: var(--surface); }
-  .btn-ghost.is-strong { --edge: var(--accent); --w: 1.75px; } .kpi { --edge: var(--line); } .main .pos-cards .is-size { --edge: var(--ink-3); }
-  .card, .kpi, .sidebar, .inv-chip { --fill: var(--surface); }
-  .main .pos-pair, .main .pos-pair > .kpi, .tree-item, .tree-item .ico, .slide-mark, :is(.seg, .area-tabs, .notes-mode, .top-currency) button { border-radius: 3px; }
+/* ── Paper ──
+   The box keeps its own background and border, but does not paint them: ::before is the paper, in the background of the box, and
+   ::after is its edge and its shadow. So every state (pressed, hovered, a loss) keeps its colour, and only the paper tilts and floats. */
+[data-paper] { isolation: isolate; border-radius: 0 !important; box-shadow: none !important; border-image: linear-gradient(transparent, transparent) 1 !important; background-clip: text !important; -webkit-background-clip: text !important; }
+[data-paper-at] { position: relative !important; }
+[data-paper-cut] { clip-path: var(--p); background-clip: border-box !important; -webkit-background-clip: border-box !important; } [data-paper-cut]::before, [data-paper-cut]::after { display: none; }
+:root[data-demo-shape], :root[data-demo-shape] body { overflow-x: clip; } /* the shadows go out of a narrow screen */
+[data-paper]::before, [data-paper]::after { content: ''; position: absolute; z-index: -1; pointer-events: none; rotate: var(--turn); }
+[data-paper]::before { inset: calc(-12px - var(--bw)); background: inherit; background-clip: border-box; -webkit-background-clip: border-box; clip-path: var(--p); }
+[data-paper]::after { inset: calc(-30px - var(--bw)); z-index: -2; box-sizing: border-box; background: #1b1640; -webkit-mask: var(--m) 0 0 / 100% 100% no-repeat; mask: var(--m) 0 0 / 100% 100% no-repeat; }
+/* An edge with a meaning, and every edge in the dark, is in the colour of the border of the box. */
+[data-paper]:is(.btn-primary, .is-strong, [aria-pressed="true"], [aria-checked="true"], .pos-cards .kpi)::after, [data-theme="dark"] [data-paper]::after { background: none; border: 0 solid; border-color: inherit; border-top-width: var(--ph); -webkit-mask-image: var(--ms); mask-image: var(--ms); }
+[data-paper]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+[data-scrap] { border-radius: var(--scrap) !important; }
+[data-demo-shape] :is(.slide-mark, .seg button) { border-radius: 9px 5px 11px 4px / 5px 10px 4px 9px; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-demo-float] [data-paper]::before, [data-demo-float] [data-paper]::after { animation: paper-float var(--time) ease-in-out var(--late) infinite alternate; }
 }
+@keyframes paper-float { from { translate: 0 0; rotate: var(--turn); } to { translate: var(--dx) var(--dy); rotate: calc(var(--turn) * -.35); } }

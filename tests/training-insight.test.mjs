@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
 import { PAPERS } from '../js/training-papers.js';
-import { insight, strategies, sectorOf, marketOn, better } from '../js/training-insight.js';
+import { insight, strategies, sectorOf, marketOn, better, stopStudy, indicators, sure, helper } from '../js/training-insight.js';
 import { memoryOf, without } from '../js/training-memory.js';
 
 let n = 0;
@@ -38,4 +38,36 @@ test('memory: a test is one line, the open test is not listed, and a deletion ta
   const all = memoryOf(s);
   assert.deepEqual(all.map(l => l.ids).sort(), [['a1', 'a2'], ['p1']]);
   assert.deepEqual(without(s.rounds, all.filter(l => l.test)).map(r => r.id), ['p1', 'o1']);
+});
+
+test('the first stop: by its distance from the entry, for both sides, with the best band among those with enough entries', () => {
+  const l = [...[2, 2, -1].map(r => round(r, { stop: 96 })), ...[-1, -1, 2].map(r => round(r, { stop: 107, side: -1, target: 86 })), round(9, { stop: 80 })], x = stopStudy(l);
+  assert.deepEqual(x.bands.map(b => b.n), [0, 3, 3, 0, 1]);
+  assert.equal(x.best, x.bands[1]); assert.equal(x.best.avg, 1); assert.equal(x.sure, false);   // the single 9R is not enough to be the best
+  assert.equal(x.bands[2].hit, 2 / 3); assert.equal(x.usual, 7);
+  assert.equal(stopStudy([round(1, { stop: 97 }), round(1, { stop: 95 })]).bands[0].n, 1);   // 3% exactly belongs to "up to 3%"
+});
+test('the room that gaining entries needed is in % of the price, and entries that lost do not count', () => {
+  const at = (r, worst, stop) => round(r, { stop, out: { kind: 'target', r, at: 3, worst } });
+  assert.equal(stopStudy([at(2, -0.5, 90), at(2, -0.2, 90), at(2, -0.1, 90), at(2, -0.3, 90), at(2, -0.9, 90), at(-1, -1, 90)]).room.toFixed(1), '5.0');
+  assert.equal(stopStudy([at(2, -0.5, 90)]).room, null);
+});
+test('an indicator is measured by the gap between the entries it supported and those it was against', () => {
+  const f = { bars: Array.from({ length: 400 }, (_, i) => { const p = 60 + i / 10; return ['d' + i, p, p + 1, p - 1, p]; }), at: 399 }, all = T.signs(f, 1);
+  const why = ok => ({ signs: all.map(([t]) => [t, t.includes('MACD') ? ok : 1]) });
+  const x = indicators([...[2, 2, 2].map(r => round(r, { why: why(1), tags: ['MACD בעד'] })), ...[-1, -1, 2].map(r => round(r, { why: why(0) }))]);
+  assert.equal(x.length, all.length); assert.deepEqual(x.map(q => q.yes.n + q.no.n), all.map(() => 6));   // every sign of the chart is found
+  assert.deepEqual([x[0].name, x[0].gap, x[0].marked.n], ['MACD', 2, 3]);
+  assert.equal(x[1].gap, null);
+});
+test('a gap is sure only with enough entries and when it is far over chance', () => {
+  const l = (n, a, b) => Array.from({ length: n }, (_, i) => (i % 2 ? a : b));
+  assert.equal(sure(l(8, 2, 1), l(20, -1, 0)), false); assert.equal(sure(l(20, 2, -1), l(20, 2, -1.2)), false); assert.equal(sure(l(20, 2, 1), l(20, -1, 0)), true); assert.equal(sure(l(20, -1, 0), l(20, 2, 1)), false);
+});
+test('a gain on ten entries is named before a higher average on a few, and a loss on ten is not', () => {
+  const l = (n, r, stop) => Array.from({ length: n }, () => round(r, { stop })), names = x => x.best.name;
+  assert.equal(names(stopStudy([...l(3, 3, 98), ...l(10, 1, 94)])), stopStudy([]).bands[2].name);
+  assert.equal(names(stopStudy([...l(3, 3, 98), ...l(10, -1, 94)])), stopStudy([]).bands[0].name);
+  const q = (gap, n) => ({ gap, yes: { n }, no: { n } });
+  assert.equal(helper([q(2, 3), q(1, 10)]).gap, 1); assert.equal(helper([q(2, 3), q(-1, 10)]).gap, 2); assert.equal(helper([q(-1, 10), q(null, 0)]), null);
 });

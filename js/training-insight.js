@@ -1,6 +1,6 @@
 // A deeper look at the decisions of the training: which strategies worked, in which sectors, and whether going with the market
 // did better than going against it. Pure. A strategy is a side with one or two of the reasons that were chosen for it.
-import { whysOf } from './training.js';
+import { whysOf, SIGNALS, signalTag } from './training.js';
 import { sma, closes } from './indicators.js';
 
 export const LEAST = 3, FEW = 10;   // fewer entries than LEAST are not shown, and fewer than FEW are only a direction to look in
@@ -41,13 +41,56 @@ export function strategies(list) {
   for (const [name, l] of by) if (l.length >= LEAST) { const key = l.map(r => r.id).join(), was = same.get(key); if (!was || name.length > was.length) same.set(key, name); }
   return [...same.values()].map(name => measure(name, by.get(name))).sort((a, b) => b.avg - a.avg || b.n - a.n);
 }
+// ── The first stop ──
+const range = t => `\u2066${t}%\u2069`;   // a range of numbers reads from left to right also inside Hebrew
+export const BANDS = [[3, 'עד 3%'], [5, range('3–5')], [8, range('5–8')], [12, range('8–12')], [Infinity, 'מעל 12%']];
+/** How far the first stop stood from the entry, in %. A stop that was moved later does not change it. */
+export const stopOf = r => 100 * Math.abs(r.entry - r.stop) / r.entry;
+const bandOf = r => { const v = Number(stopOf(r).toFixed(2)); return BANDS.find(([to]) => v <= to)[1]; };
+const at = (list, q) => { const v = list.toSorted((a, b) => a - b); return v.length ? v[Math.max(0, Math.ceil(q * v.length) - 1)] : null; };
+/** Whether one group did better than the other by more than chance usually gives: enough entries in both, and a gap of
+ *  over 2.5 standard errors (more than the usual 2, because the best of several groups is the one that is checked). */
+export function sure(a, b) {
+  if (a.length < FEW || b.length < FEW) return false;
+  const m = l => l.reduce((s, x) => s + x, 0) / l.length, v = l => { const k = m(l); return l.reduce((s, x) => s + (x - k) ** 2, 0) / (l.length - 1) / l.length; };
+  return m(a) - m(b) > 2.5 * Math.sqrt(v(a) + v(b));
+}
+const rs = l => l.map(r => r.out.r);
+/** The entries by the distance of the first stop. R is measured against the risk, so a near stop and a far one are compared fairly.
+ *  room: the distance that four of five gaining entries never went past on their way. */
+export function stopStudy(list) {
+  const by = group(list, bandOf), lost = r => r.out.kind === 'stop' && r.out.r <= 0;
+  const bands = BANDS.map(([, name]) => { const l = by.get(name) || []; return { ...measure(name, l), hit: l.length ? l.filter(lost).length / l.length : null }; });
+  // A band with a gain on enough entries comes before a higher average that rests on a few.
+  const top = least => bands.filter(b => b.n >= least).sort((a, b) => b.avg - a.avg)[0] || null, solid = top(FEW), best = solid?.avg > 0 ? solid : top(LEAST), won = list.filter(r => r.out.r > 0 && Number.isFinite(r.out.worst));
+  return {
+    bands, best, sure: !!best && sure(rs(by.get(best.name)), rs(list.filter(r => bandOf(r) !== best.name))), usual: at(list.map(stopOf), 0.5),
+    hit: list.length ? list.filter(lost).length / list.length : null, won: won.length, room: won.length >= LEAST ? at(won.map(r => Math.abs(r.out.worst) * stopOf(r)), 0.8) : null,
+  };
+}
+
+// ── The indicators ──
+// The signs of the day of the decision, as judge() words them; and the reason that says that the user leaned on it.
+const SIGNS = [['ממוצע 50', /^המחיר.*ממוצע 50$/], ['ממוצע 20 מול 50', /^ממוצע 20 /], ['ממוצע 200', /ממוצע 200$/], ['RSI', /^RSI/], ['MACD', /MACD/], ['Stoch RSI', /^Stoch RSI/]];
+/** For each indicator: the entries it supported (yes), those it was against (no), the gap between their averages, and those where
+ *  the user chose it as a reason (marked, null when it is not one of the reasons). The most helpful first. */
+export function indicators(list) {
+  return SIGNS.map(([name, re]) => {
+    const said = r => r.why?.signs?.find(([t]) => re.test(t))?.[1], yes = list.filter(r => said(r) === 1 || said(r) === true), no = list.filter(r => said(r) === 0 || said(r) === false);
+    const a = measure('בעד', yes), b = measure('נגד', no), ok = a.n >= LEAST && b.n >= LEAST;
+    return { name, yes: a, no: b, gap: ok ? a.avg - b.avg : null, sure: ok && sure(rs(yes), rs(no)), marked: SIGNALS.includes(name) ? measure('סומן', list.filter(r => (r.tags || []).includes(signalTag(name, 'enter')))) : null };
+  }).sort((a, b) => (b.gap ?? -Infinity) - (a.gap ?? -Infinity) || b.yes.n - a.yes.n);
+}
+/** The indicator to name as the most helpful: with enough entries on both sides if there is one. */
+export const helper = list => list.find(q => q.gap > 0 && Math.min(q.yes.n, q.no.n) >= FEW) || list.find(q => q.gap > 0) || null;
 /** on(date): marketOn, or null while the prices of the index are not here. */
 export function insight(rounds, on = null) {
   const list = rounds.filter(entered), all = strategies(list), rows = (names, nameOf) => { const by = group(list, nameOf); return names.map(n => measure(n, by.get(n) || [])); };
   const trend = r => r.why?.signs?.find(([t]) => t.endsWith('ממוצע 200'))?.[1];   // is the paper itself on the side of the plan
   const side = r => { const m = on?.(r.date); return m && ((m === 'up') === (r.side > 0) ? 'עם השוק' : 'נגד השוק'); };
   return {
-    n: list.length, worked: all.filter(x => x.avg > 0), failed: all.filter(x => x.avg <= 0).reverse(),
+    n: list.length, all: measure('הכול', list), stops: stopStudy(list), signs: indicators(list),
+    worked: all.filter(x => x.avg > 0), failed: all.filter(x => x.avg <= 0).reverse(),
     sectors: [...group(list, r => sectorOf(r.symbol))].map(([n, l]) => measure(n, l)).sort((a, b) => (b.n >= LEAST) - (a.n >= LEAST) || b.avg - a.avg),
     market: on ? rows(['שוק עולה', 'שוק יורד'], r => { const m = on(r.date); return m && (m === 'up' ? 'שוק עולה' : 'שוק יורד'); }) : null,
     against: on ? rows(['עם השוק', 'נגד השוק'], side) : null,

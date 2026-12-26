@@ -12,7 +12,7 @@ import { morph } from './morph.js';
 import { ask } from './ask.js';
 import { openMenu } from './more-menu.js';
 import { openMemory } from './training-memory.js';
-import { insight, better, marketOn, LEAST, FEW } from './training-insight.js';
+import { insight, better, helper, marketOn, LEAST, FEW } from './training-insight.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -763,18 +763,48 @@ export function createTraining({ get, set, onTab }) {
     const v = [0, ...list], lo = Math.min(...v), hi = Math.max(...v), y = x => 6 + 128 * (1 - (x - lo) / (hi - lo || 1)), pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(2)} ${y(x).toFixed(1)}`);
     return `<section class="card"><div class="card-head"><h2>R מצטבר, עסקה אחרי עסקה</h2><b class="${tone(list.at(-1))}">${R(list.at(-1))}</b></div><svg class="tr-curve" viewBox="0 0 100 140" preserveAspectRatio="none" role="img" aria-label="R מצטבר לאורך ${list.length} עסקאות"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${pts.join(' ')}"/></svg><div class="tr-scale" dir="ltr" aria-hidden="true"><span>0</span>${list.length > 3 ? `<span>${Math.round(list.length / 2)}</span>` : ''}<span dir="rtl">${list.length} עסקאות</span></div></section>`;
   }
+  const pct = v => ltr(`${v.toFixed(1)}%`), entries = n => (n === 1 ? 'כניסה אחת' : `${n} כניסות`), early = ok => (ok ? '' : ' עדיין יכול להיות מקרה.');
+  // The answers first: each box says one thing, with what it rests on.
+  function deepTiles(x) {
+    const stop = x.stops.best, sign = helper(x.signs), plan = x.worked.find(q => q.n >= FEW) || x.worked[0];
+    return `<section class="kpis">${kpi('ממוצע לכניסה', R(x.all.avg), `${entries(x.n)}, ${Math.round(x.all.win * 100)}% ברווח`, tone(x.all.avg))}
+      ${kpi('הסטופ הראשוני הטוב ביותר', stop ? esc(stop.name) : '–', stop ? `${R(stop.avg)} בממוצע, ${entries(stop.n)}.${early(x.stops.sure)}` : `צריך ${LEAST} כניסות באותו טווח`)}
+      ${kpi('האינדיקטור שעזר הכי הרבה', sign ? ltr(sign.name) : '–', sign ? `${R(sign.gap)} יותר כשתמך בכניסה.${early(sign.sure)}` : 'אף אחד עוד לא הראה יתרון')}
+      ${kpi('האסטרטגיה החזקה', plan ? R(plan.avg) : '–', plan ? `${esc(plan.name)}, ${entries(plan.n)}` : 'אין עדיין אסטרטגיה ברווח', plan ? tone(plan.avg) : '')}</section>`;
+  }
+  function stopCard(q, avgCell, most) {
+    const v = q.bands.map(b => b.avg ?? 0), hi = Math.max(0, ...v), lo = Math.min(0, ...v), all = hi - lo || 1;
+    const say = b => (b.n ? `${b.name}: ${signed(b.avg, 2)}R בממוצע, ${entries(b.n)}` : `${b.name}: אין כניסות`);
+    return `<p class="sub">${q.best ? `${q.best.avg > 0 ? 'התוצאה הטובה ביותר הייתה' : 'ההפסד הקטן ביותר היה'} בסטופ של ${esc(q.best.name)} מהכניסה${q.bands.some(b => b.n >= LEAST && b.avg > q.best.avg) ? `, מבין הטווחים עם ${FEW} כניסות לפחות` : ''}.${q.sure ? '' : ' ההפרש מהשאר עדיין יכול להיות מקרה.'}` : `צריך לפחות ${LEAST} כניסות באותו טווח כדי להשוות.`}</p>
+      <div class="tr-bars is-still" dir="ltr" role="img" aria-label="${esc('תוצאה ממוצעת לפי מרחק הסטופ. ' + q.bands.map(say).join('. '))}" style="--up:${(100 * hi / all).toFixed(2)}%">${q.bands.map((b, i) => `<div class="${b.n < FEW ? 'is-few' : ''}" title="${esc(say(b))}"><span class="tr-bar ${v[i] < 0 ? 'is-down' : 'is-up'}${v[i] ? '' : ' is-nil'}" style="--h:${(100 * Math.abs(v[i]) / all).toFixed(2)}%"><i></i><small>${b.n ? signed(v[i], 2) : '–'}</small></span><em dir="rtl">${esc(b.name)}</em></div>`).join('')}</div>
+      <dl class="tr-facts is-wide">${fact('הסטופ הרגיל שלך', pct(q.usual), 'חצי מהכניסות קרובות יותר וחצי רחוקות יותר')}${fact('נעצרו בהפסד', Math.round(q.hit * 100) + '%', 'מכל הכניסות')}${fact('המרווח שהמנצחות צריכות', q.room === null ? '–' : pct(q.room), q.room === null ? `צריך ${LEAST} כניסות ברווח` : `4 מכל 5 כניסות ברווח לא הלכו נגדך יותר מזה (${q.won})`)}</dl>
+      <div class="table-wrap"><table class="table"><thead><tr><th>מרחק הסטופ</th><th>כניסות</th><th>ברווח</th><th>נעצרו בהפסד</th><th>ממוצע</th></tr></thead><tbody>${q.bands.filter(b => b.n).map(b => `<tr${b.n < FEW ? ' class="is-few"' : ''}><td>${esc(b.name)}</td><td>${b.n}</td><td>${Math.round(b.win * 100)}%</td><td>${Math.round(b.hit * 100)}%</td>${avgCell(b.avg, most(v))}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // Two dots for an indicator: the average when it supported the entry, and when it was against it. The line between them is what it gave.
+  function signCard(list, avgCell, most) {
+    const seen = list.filter(q => q.yes.n + q.no.n), avgs = seen.flatMap(q => [q.yes.avg, q.no.avg]).filter(v => v !== null), best = helper(seen);
+    if (!seen.length) return '<p class="sub">הגרפים עוד נבדקים. האינדיקטורים יופיעו כשהבדיקה תסתיים.</p>';
+    const lo = Math.min(0, ...avgs), hi = Math.max(0, ...avgs), x = v => (3 + 94 * (v - lo) / (hi - lo || 1)).toFixed(1), few = q => Math.min(q.yes.n, q.no.n) < FEW;
+    const say = q => `${q.name}: ${[q.yes, q.no].map(m => `${m.name} ${m.n ? signed(m.avg, 2) + 'R' : 'אין'} (${m.n})`).join(', ')}`;
+    return `<p class="sub">${best ? `${ltr(best.name)} עזר הכי הרבה${seen.some(q => q.gap > best.gap) ? `, מבין אלה עם ${FEW} כניסות לפחות בכל צד` : ''}: כשתמך בכניסה התוצאה הממוצעת הייתה גבוהה ב־${ltr(best.gap.toFixed(2) + 'R')}.${best.sure ? '' : ' ההפרש עדיין יכול להיות מקרה.'}` : 'עוד אין אינדיקטור שהתוצאה טובה יותר כשהוא תומך בכניסה.'}</p>
+      <ul class="tr-pairs">${seen.map(q => `<li class="${few(q) ? 'is-few' : ''}" title="${esc(say(q))}"><span>${ltr(q.name)}</span><span class="tr-pair" dir="ltr" role="img" aria-label="${esc(say(q))}" style="--zero:${x(0)}%">${q.yes.n && q.no.n ? `<i class="is-line" style="left:${Math.min(x(q.yes.avg), x(q.no.avg))}%;width:${Math.abs(x(q.yes.avg) - x(q.no.avg)).toFixed(1)}%"></i>` : ''}${q.no.n ? `<i class="is-no" style="left:${x(q.no.avg)}%"></i>` : ''}${q.yes.n ? `<i class="is-yes" style="left:${x(q.yes.avg)}%"></i>` : ''}</span><b>${q.gap === null ? '–' : R(q.gap)}</b></li>`).join('')}</ul>
+      <ul class="tr-legend"><li><i class="is-yes"></i>תמך בכניסה</li><li><i class="is-no"></i>היה נגד הכניסה</li><li>הקו האנכי: אפס. המספר: ההפרש</li></ul>
+      <div class="table-wrap"><table class="table"><thead><tr><th>אינדיקטור</th><th>כשתמך</th><th>כשהיה נגד</th><th>כשסימנת אותו כסיבה</th></tr></thead><tbody>${seen.map(q => `<tr${few(q) ? ' class="is-few"' : ''}><td>${ltr(q.name)}</td>${[q.yes, q.no, q.marked].map(m => (m?.n ? avgCell(m.avg, most([...avgs, ...seen.map(z => z.marked?.avg)])).replace('</td>', `<small class="sub">${entries(m.n)}</small></td>`) : `<td>${m ? '–' : '<small class="sub">לא ברשימת הסיבות</small>'}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
   // The deeper analysis takes everything that is kept, practice and finished tests together: it needs as many entries as there are.
   function deepPage() {
     const list = [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)];
     if (!spyOn && !spyFailed) market().then(() => { spyFailed = !spyOn; if (view === 'stats' && statsOf === 'deep' && !cur.review) render(); });
     const x = insight(list, spyOn);
     if (!x.n) return '<section class="card empty-card"><h2>עוד אין כניסות לנתח</h2><p class="sub">הניתוח נבנה מהאימונים ומהבחינות הגמורות.</p><button type="button" class="btn-primary" data-tab="practice">לאימון</button></section>';
-    const table = (head, rows) => `<div class="table-wrap"><table class="table"><thead><tr><th>${head}</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th><th>סך הכול</th></tr></thead><tbody>${rows.map(r => `<tr${r.n < FEW ? ' class="is-few"' : ''}><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.win === null ? '–' : Math.round(r.win * 100) + '%'}</td><td class="${tone(r.avg)}">${r.avg === null ? '–' : R(r.avg)}</td><td class="${tone(r.total)}">${r.n ? R(r.total) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
+    const avgCell = (v, max) => `<td class="tr-avg ${tone(v)}">${v === null ? '–' : `${R(v)}<span class="tr-track is-two" dir="ltr" aria-hidden="true"><i class="${v < 0 ? 'is-low' : 'is-good'}" style="--w:${(50 * Math.abs(v) / max).toFixed(1)}%"></i></span>`}</td>`;
+    const most = l => Math.max(0.01, ...l.map(v => Math.abs(v ?? 0)));
+    const table = (head, rows) => `<div class="table-wrap"><table class="table"><thead><tr><th>${head}</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th><th>סך הכול</th></tr></thead><tbody>${rows.map(r => `<tr${r.n < FEW ? ' class="is-few"' : ''}><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.win === null ? '–' : Math.round(r.win * 100) + '%'}</td>${avgCell(r.avg, most(rows.map(q => q.avg)))}<td class="${tone(r.total)}">${r.n ? R(r.total) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
     const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`, none = t => `<p class="sub">${t}</p>`, wait = none(spyFailed ? 'מחירי S&P 500 לא נטענו, ולכן אי אפשר לדעת מה היה מצב השוק.' : 'טוען את מחירי S&P 500…');
-    return `<div class="q-cols tr-deep">${card('אסטרטגיות שעבדו', x.worked.length ? table('כיוון וסיבות', x.worked.slice(0, 10)) : none(`אין עדיין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע חיובי.`))}${card('אסטרטגיות שנכשלו', x.failed.length ? table('כיוון וסיבות', x.failed.slice(0, 10)) : none(`אין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע שלילי.`))}
+    return `${deepTiles(x)}<div class="q-cols tr-deep">${card('הסטופ הראשוני', stopCard(x.stops, avgCell, most))}${card('האינדיקטורים', signCard(x.signs, avgCell, most))}${card('אסטרטגיות שעבדו', x.worked.length ? table('כיוון וסיבות', x.worked.slice(0, 10)) : none(`אין עדיין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע חיובי.`))}${card('אסטרטגיות שנכשלו', x.failed.length ? table('כיוון וסיבות', x.failed.slice(0, 10)) : none(`אין אסטרטגיה עם ${LEAST} כניסות לפחות וממוצע שלילי.`))}
       ${card('מצב השוק', x.market ? none(better(x.market.map(r => ({ ...r, name: r.name.replace('שוק ', 'בשוק ') })))) + table('S&P 500 ביום ההחלטה', x.market) : wait)}${card('עם השוק או נגדו (Contrarian)', x.against ? none(better(x.against.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('הכיוון של הכניסה', x.against) : wait)}
       ${card('עם מגמת המניה או נגדה', none(better(x.trend.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('המניה עצמה', x.trend))}${card('לפי סקטור', table('סקטור', x.sectors))}</div>
-      <section class="card"><p class="sub">אסטרטגיה היא כיוון עם סיבה אחת או שתיים שסימנת, ולכן כניסה אחת יכולה להופיע בכמה שורות. שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה מבוססת על פחות מ־${FEW} כניסות, והיא כיוון לבדיקה ולא מסקנה.</p></section>`;
+      <section class="card"><p class="sub">אסטרטגיה היא כיוון עם סיבה אחת או שתיים שסימנת, ולכן כניסה אחת יכולה להופיע בכמה שורות. שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. פס ליד ממוצע: ימינה מהקו רווח, שמאלה הפסד. שורה דהויה מבוססת על פחות מ־${FEW} כניסות, והיא כיוון לבדיקה ולא מסקנה.</p></section>`;
   }
   const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
   function statsPage() {

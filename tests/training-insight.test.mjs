@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
 import { PAPERS } from '../js/training-papers.js';
-import { insight, strategies, sectorOf, marketOn, better, stopStudy, indicators, sure, helper } from '../js/training-insight.js';
+import { insight, strategies, sectorOf, marketOn, better, stopStudy, indicators, sure, helper, past } from '../js/training-insight.js';
 import { memoryOf, without } from '../js/training-memory.js';
 
 let n = 0;
@@ -70,4 +70,17 @@ test('a gain on ten entries is named before a higher average on a few, and a los
   assert.equal(names(stopStudy([...l(3, 3, 98), ...l(10, -1, 94)])), stopStudy([]).bands[0].name);
   const q = (gap, n) => ({ gap, yes: { n }, no: { n } });
   assert.equal(helper([q(2, 3), q(1, 10)]).gap, 1); assert.equal(helper([q(2, 3), q(-1, 10)]).gap, 2); assert.equal(helper([q(-1, 10), q(null, 0)]), null);
+});
+test('what an entry brought in R, percent and dollars; a pass and an entry that never happened brought nothing', () => {
+  const y = T.yieldOf(round(2)); assert.deepEqual([y.r, y.pct, y.usd], [2, 10, 1000]);   // a risk of 5 out of 100, twice
+  assert.equal(T.yieldOf(round(-1, { side: -1, entry: 100, stop: 110, out: { kind: 'stop', r: -1, at: 1, fill: 80 } })).pct, -12.5);
+  assert.equal(T.yieldOf(round(0, { act: 'pass' })), null); assert.equal(T.yieldOf(round(0, { out: { kind: 'void', r: 0, at: 0 } })), null);
+  assert.equal(T.readTraining(null).prefs.tally, true); assert.equal(T.readTraining({ prefs: { tally: false } }).prefs.tally, false);
+});
+test('how the same choice went before: by the choice and by each reason, without what was not settled', () => {
+  const list = [round(2, { tags: ['א'] }), round(-1, { tags: ['א', 'ב'] }), round(3, { side: -1, tags: ['א'] }), round(0, { out: { kind: 'unfilled', r: 0, at: 0 } }),
+    round(0, { act: 'pass', tags: ['א'], mine: 'right' }), round(0, { act: 'pass', mine: 'missed' }), round(0, { act: 'pass' })];
+  assert.deepEqual(past(list, 1, ['א', 'ג']).map(x => [x.name, x.n, x.good, x.avg]), [['א', 2, 1, 0.5], ['ג', 0, 0, null], ['כל הלונגים', 2, 1, 0.5]]);
+  assert.deepEqual(past(list, 0, ['א']).map(x => [x.name, x.n, x.good, x.avg]), [['א', 1, 1, null], ['כל הוויתורים', 2, 1, null]]);
+  assert.deepEqual(past(list, undefined).map(x => x.n), [2, 1, 2]);
 });

@@ -314,9 +314,17 @@ export function readTraining(v) {
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true },
+    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
     open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
+}
+export const STAKE = 10000;   // dollars put into each entry, only to say a result in money
+/** What a decision brought: { r, pct, usd } of the sum that was put in, or null when nothing was bought. R is of the planned risk, so
+ *  the percent is R times the distance of the first stop from the price really paid. */
+export function yieldOf(r) {
+  if (r.act !== 'enter' || ['unfilled', 'void'].includes(r.out.kind)) return null;
+  const pct = 100 * r.out.r * Math.abs(r.entry - r.stop) / (r.out.fill || r.entry);
+  return { r: r.out.r, pct, usd: STAKE * pct / 100 };
 }
 /** The rounds of practice; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
 export const practiceOf = s => s.rounds.filter(r => !r.test);

@@ -1,6 +1,6 @@
 // A deeper look at the decisions of the training: which strategies worked, in which sectors, and whether going with the market
 // did better than going against it. Pure. A strategy is a side with one or two of the reasons that were chosen for it.
-import { whysOf, SIGNALS, signalTag } from './training.js';
+import { whysOf, SIGNALS, signalTag, pointsOf } from './training.js';
 import { sma, closes } from './indicators.js';
 
 export const LEAST = 3, FEW = 10;   // fewer entries than LEAST are not shown, and fewer than FEW are only a direction to look in
@@ -96,6 +96,16 @@ export function insight(rounds, on = null) {
     against: on ? rows(['עם השוק', 'נגד השוק'], side) : null,
     trend: rows(['עם מגמת המניה', 'נגד מגמת המניה'], r => { const t = trend(r); return t === undefined ? null : t ? 'עם מגמת המניה' : 'נגד מגמת המניה'; }),
   };
+}
+/** How the user did before with what is chosen now: a line for the choice itself, and one for each of its reasons.
+ *  pick: 1 long, -1 short, 0 pass; undefined: a line for each of the three. good: entries that gained, or passes that were right. */
+export function past(rounds, pick, tags = []) {
+  const line = (name, k, tag) => {
+    const list = rounds.filter(r => (k ? entered(r) && r.side === k : r.act === 'pass' && pointsOf(r) !== null) && (!tag || (r.tags || []).includes(tag)));
+    return { name, pass: !k, n: list.length, good: list.filter(r => (k ? r.out.r > 0 : pointsOf(r) === 100)).length, avg: k && list.length ? list.reduce((s, r) => s + r.out.r, 0) / list.length : null };
+  };
+  const all = [['כל הלונגים', 1], ['כל השורטים', -1], ['כל הוויתורים', 0]];
+  return pick === undefined ? all.map(([name, k]) => line(name, k)) : [...tags.map(t => line(t, pick, t)), line(all.find(x => x[1] === pick)[0], pick)];
 }
 /** Which of two did better, in words. The words depend on the average result, and on enough entries on both sides. */
 export function better([a, b]) {

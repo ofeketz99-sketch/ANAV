@@ -3,7 +3,7 @@
 // round is over, and in a test only once the whole test is.
 import * as T from './training.js';
 import { PAPERS } from './training-papers.js';
-import { INDICATORS, tradeChart } from './trade-chart.js';
+import { INDICATORS, tradeChart, computeAll, dragTo, edgeOf, stretch, priceAt } from './trade-chart.js';
 import { MarketData } from './market-data.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
@@ -238,6 +238,12 @@ export function createTraining({ get, set, onTab }) {
     return beside(grid);
   }
   const toBoard = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid)) grid.scrollIntoView({ block: 'start' }); else scrollTo({ top: 0 }); };
+  let sums = {};   // the indicators change with the days shown, not with the plan, so a drag does not compute them again
+  function sumsOf(c, seen) {
+    const show = s.prefs.show.join();
+    if (sums.f !== c.f || sums.n !== seen.length || sums.show !== show) sums = { f: c.f, n: seen.length, show, data: computeAll(seen, s.prefs.show) };
+    return sums.data;
+  }
   function draw() {
     const c = now(), box = $('trainChart');
     if (!c?.f || !box || !box.clientWidth) return;
@@ -250,16 +256,16 @@ export function createTraining({ get, set, onTab }) {
     const first = Math.max(0, f.at - n + 1 + Math.max(0, c.shown + 3 - future)), seen = f.bars.slice(0, f.at + 1 + c.shown), out = c.round?.out, filled = out && out.start >= 0 && c.shown > out.start;
     const closed = filled && c.shown > out.at, count = s.prefs.show.filter(k => ['rsi', 'stoch', 'macd'].includes(k)).length;
     // One above the other, as on a phone, the chart takes one screen; while it plays, the buttons under it are on that screen too.
-    const height = fit() ? Math.max(200, box.clientHeight) : Math.max((c.phase === 'replay' ? 200 : 230) + count * 44, Math.min(480 + count * 60, innerHeight - (c.phase === 'replay' ? 430 : 230)));
+    const still = (grab || settling) && chart, height = still ? chart.L.height : fit() ? Math.max(200, box.clientHeight) : Math.max((c.phase === 'replay' ? 200 : 230) + count * 44, Math.min(480 + count * 60, innerHeight - (c.phase === 'replay' ? 430 : 230)));
     chart = tradeChart({
-      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan, show: s.prefs.show, edit: planning, hold, cut: f.at, dates: over,
+      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan, show: s.prefs.show, data: sumsOf(c, seen), edit: planning, hold, cut: f.at, dates: over,
       from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + limit(c),
       exit: closed && out.exit !== null ? { start: f.at + 1 + out.start, fill: out.fill, at: f.at + 1 + out.at, price: out.exit, good: out.r > 0 } : null,
       mark: over && c.round.why?.jump ? [{ i: f.at + 1 + c.round.why.jump.i }] : [],
       label: `גרף נרות יומי, המחיר האחרון ${seen.at(-1)[4].toFixed(1)}`,
     });
     box.innerHTML = chart.svg;
-    box.style.height = beside(root.querySelector('.tr-grid')) ? '' : height + 'px';
+    if (!still) box.style.height = beside(root.querySelector('.tr-grid')) ? '' : height + 'px';
     read(null);
   }
   function read(i) {
@@ -268,37 +274,79 @@ export function createTraining({ get, set, onTab }) {
     el.innerHTML = `<b>${c.phase === 'done' ? day(d) : k === c.f.at ? 'יום ההחלטה' : k > c.f.at ? `יום ${k - c.f.at} אחרי` : `${c.f.at - k} ימים לפני`}</b><span dir="ltr">O ${o.toFixed(2)} H ${h.toFixed(2)} L ${l.toFixed(2)} C ${x.toFixed(2)} <b class="${tone(ch)}">${signed(ch)}%</b></span>${names}`;
   }
   const at = e => { const r = $('trainChart').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  let grab = null;
+  // A drag is one movement, however far: the line stays under the pointer, and near the edge of the chart the scale opens by itself for
+  // as long as it is held there. On release the scale settles gently around the plan. All of it is drawn once a frame.
+  let grab = null, settling = 0;
   root.addEventListener('pointerdown', e => {
-    const line = e.target.closest?.('[data-line]')?.dataset.line, c = now();
-    if (!line || c?.phase !== 'plan') return;
+    const c = now();
+    if (grab || !e.target.closest?.('[data-line]') || c?.phase !== 'plan') return;
     e.preventDefault();
     if (T.planError(c.plan) && good?.of === c) c.plan = { ...good.plan };
-    grab = { line, from: at(e)[1], price: c.plan[line], pointer: e.pointerId };
-    hold = chart.L.range;
+    cancelAnimationFrame(settling);
+    settling = 0;
+    // Where the lines are close to each other, the nearest one is taken.
+    const y = at(e)[1], L = chart.L, line = ['target', 'stop', 'entry'].sort((a, b) => Math.abs(L.y(c.plan[a]) - y) - Math.abs(L.y(c.plan[b]) - y))[0];
+    grab = { of: c, line, y, off: L.y(c.plan[line]) - y, pointer: e.pointerId, moved: false, last: 0 };
+    hold = L.range;
     $('trainChart').setPointerCapture(e.pointerId);
     $('trainChart').classList.add('is-pulling');
+    grab.frame = requestAnimationFrame(pull);
   });
+  function pull(t) {
+    const g = grab, c = now();
+    if (!g) return;
+    if (c !== g.of || c.phase !== 'plan' || !$('trainChart')) { grab = null; hold = null; return; }
+    const seconds = g.last ? Math.min(0.05, (t - g.last) / 1000) : 0, y = g.y + g.off, was = c.plan[g.line], range = hold;
+    g.last = t;
+    if (g.moved) {
+      const edge = edgeOf(y, chart.L);
+      // The scale opens only for a line that is free to go on that way.
+      if (edge && dragTo(c.plan, g.line, priceAt(y, chart.L), hold)[1]) hold = stretch(hold, edge, seconds);
+      c.plan[g.line] = dragTo(c.plan, g.line, priceAt(y, { ...chart.L, price: v => priceIn(hold, v) }), hold)[0];
+      if (c.plan[g.line] !== was || hold !== range) { draw(); numbers(); }
+    }
+    g.frame = requestAnimationFrame(pull);
+  }
+  const priceIn = ([lo, hi], y) => { const [a, b] = chart.L.range; return lo + (hi - lo) * (chart.L.price(y) - a) / (b - a); };
+  function ease(c, from) {
+    hold = null;
+    draw();
+    const to = chart.L.range;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || from.every((v, i) => Math.abs(v - to[i]) < 0.01)) return;
+    let start = 0;
+    const go = t => {
+      start ||= t;
+      const k = Math.min(1, (t - start) / 260), e = 1 - (1 - k) ** 3, over = k === 1 || now() !== c || c.phase !== 'plan';
+      hold = over ? null : from.map((v, i) => v + (to[i] - v) * e);
+      settling = over ? 0 : requestAnimationFrame(go);
+      draw();
+    };
+    hold = from;
+    settling = requestAnimationFrame(go);
+    draw();
+  }
   root.addEventListener('pointermove', e => {
     const box = $('trainChart'), c = now();
     if (!box || !c?.f || !box.contains(e.target)) return;
     const [x, y] = at(e);
-    if (grab) {
-      const L = chart.L, price = grab.price + L.price(y) - L.price(grab.from), p = c.plan, gap = (hold[1] - hold[0]) / 200, keep = (v, a, b) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), v));
-      const v = grab.line === 'entry' ? keep(price, p.stop + p.side * gap, p.target - p.side * gap) : grab.line === 'stop' ? keep(price, p.side > 0 ? Math.max(0.5, hold[0]) : hold[1], p.entry - p.side * gap) : keep(price, p.entry + p.side * gap, p.side > 0 ? hold[1] : Math.max(0.5, hold[0]));
-      // Close to the last price, the entry holds on to it.
-      p[grab.line] = grab.line === 'entry' && Math.abs(v - 100) < (hold[1] - hold[0]) / 80 ? 100 : Number(v.toFixed(2));
-      draw();
-      numbers();
-      return;
-    }
+    if (grab) { if (e.pointerId === grab.pointer) { grab.moved ||= Math.abs(y - grab.y) > 1; if (grab.moved) grab.y = y; } return; }
     const cross = box.querySelector('.tc-cross'), L = chart.L, i = Math.round(x / L.step - 0.5) + L.first, inside = x < L.plotW && i <= c.f.at + c.shown;
     cross.toggleAttribute('hidden', x >= L.plotW);
     const [v, h] = cross.children;
     v.setAttribute('x1', L.x(i)); v.setAttribute('x2', L.x(i)); h.setAttribute('y1', y); h.setAttribute('y2', y);
     read(inside ? i : null);
   });
-  const drop = () => { if (!grab) return; grab = null; hold = null; $('trainChart')?.classList.remove('is-pulling'); draw(); };
+  const drop = e => {
+    if (!grab || e.pointerId !== grab.pointer) return;
+    cancelAnimationFrame(grab.frame);
+    pull(performance.now());   // the last place of the pointer, also when it was let go between two frames
+    if (!grab) return;
+    cancelAnimationFrame(grab.frame);
+    const c = grab.of;
+    grab = null;
+    $('trainChart')?.classList.remove('is-pulling');
+    ease(c, hold);
+  };
   root.addEventListener('pointerup', drop);
   root.addEventListener('pointercancel', drop);
   root.addEventListener('pointerout', e => { if (!grab && e.target.closest?.('#trainChart') && !$('trainChart').contains(e.relatedTarget)) { $('trainChart').querySelector('.tc-cross')?.setAttribute('hidden', ''); if (now()?.f) read(null); } });

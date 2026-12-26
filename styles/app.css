@@ -1453,6 +1453,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tc-zone { fill: var(--f); fill-opacity: .16; }
 .tc-r { stroke: var(--gain); stroke-opacity: .3; stroke-dasharray: 2 4; }
 .tc-line { stroke: var(--c); stroke-width: 1.6; } .tc-guide { stroke: var(--c); stroke-opacity: .5; stroke-dasharray: 3 3; }
+.tc-back { stroke: var(--c); stroke-opacity: .65; stroke-dasharray: 4 4; pointer-events: none; } [data-theme="dark"] .tc-back { stroke-opacity: .8; }
 .tc-label rect { fill: var(--surface); stroke: var(--c); stroke-opacity: .55; } .tc-label text { fill: var(--c); font-size: 11.5px; font-weight: 700; text-anchor: middle; direction: rtl; unicode-bidi: plaintext; }
 .tc-label { pointer-events: none; }
 .tc-grab { fill: transparent; cursor: ns-resize; touch-action: none; } .tc-knob { fill: var(--surface); stroke: var(--c); stroke-width: 2; pointer-events: none; }

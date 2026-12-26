@@ -32,13 +32,13 @@ const apart = t => '\u2066' + t + '\u2069';
 const pct = v => apart((v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%');
 
 /** Where everything stands. first: index of the first bar shown · slots: places for bars, the empty future included. */
-export function layout({ bars, first, slots, width, height, plan, show, hold }) {
+export function layout({ bars, first, slots, width, height, plan, show, hold, edit }) {
   const panes = ['rsi', 'stoch', 'macd'].filter(k => show.includes(k)), sub = panes.length ? Math.max(44, Math.min(74, height * 0.14)) : 0;
   const plotW = width - AXIS, priceH = height - 22 - panes.length * (sub + GAP), step = plotW / slots, seen = bars.slice(first);
   let range = hold;
   if (!range) {
     const all = [...seen.map(b => b[3]), ...seen.map(b => b[2]), ...(plan ? [plan.stop, plan.target, plan.entry] : [])];
-    const lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || 1) * 0.06;
+    const lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || 1) * (edit ? 0.14 : 0.06);   // room to pull a line into
     range = [Math.max(0, lo - pad), hi + pad];
   }
   const [lo, hi] = range;
@@ -47,6 +47,27 @@ export function layout({ bars, first, slots, width, height, plan, show, hold }) 
     price: y => lo + (hi - lo) * (1 - (y - TOP) / (priceH - TOP)), paneTop: k => priceH + GAP + panes.indexOf(k) * (sub + GAP),
   };
 }
+// ── Dragging a line ──
+const LEAST = 0.5, MOST = 1000;   // the prices a line can be dragged to
+/** Where a dragged line lands: [price, free]. Free is false when another line, or the end of the prices, stopped it. */
+export function dragTo(plan, line, price, [lo, hi]) {
+  const { side, entry, stop, target } = plan, gap = Math.min((hi - lo) / 200, Math.abs(target - stop) / 4), above = (line === 'target') === side > 0;
+  const [a, b] = line === 'entry' ? [Math.min(stop, target) + gap, Math.max(stop, target) - gap] : above ? [entry + gap, MOST] : [LEAST, entry - gap], v = Math.max(a, Math.min(b, price));
+  // Close to the last price, the entry holds on to it.
+  return [line === 'entry' && Math.abs(v - 100) < (hi - lo) / 80 && a <= 100 && b >= 100 ? 100 : Number(v.toFixed(2)), v === price];
+}
+/** How deep a height on the chart is inside its edge: 0 to 1 at the top, 0 to -1 at the bottom. */
+export const edgeOf = (y, L) => {
+  const near = Math.min(40, L.priceH * 0.09);   // less than the room left there, so that a line at rest is never inside it
+  return y < TOP + near ? Math.min(1, (TOP + near - y) / near) : y > L.priceH - near ? -Math.min(1, (y - L.priceH + near) / near) : 0;
+};
+/** The scale after a line was held at the edge for a while: it opens that way, faster the deeper it is, and the other end stays. */
+export function stretch([lo, hi], edge, seconds) {
+  const more = (hi - lo) * (Math.exp((0.1 + 0.6 * edge * edge) * seconds) - 1);
+  return edge > 0 ? [lo, Math.max(hi, Math.min(MOST * 1.05, hi + more))] : edge < 0 ? [Math.max(0, lo - more), hi] : [lo, hi];
+}
+/** The price at a height, kept inside the chart. */
+export const priceAt = (y, L) => L.price(Math.max(TOP + 4, Math.min(L.priceH - 6, y)));
 const path = (list, L, y) => {
   let d = '', pen = false;
   for (let i = Math.max(0, L.first); i < list.length; i++) {
@@ -97,10 +118,10 @@ function position(plan, L, { from, to, edit, exit }) {
   // A narrow area, as on a phone, has room for short labels only.
   const narrow = w < 150, half = narrow ? 30 : 64, short = { target: apart(total.toFixed(1) + 'R'), entry: 'כניסה', stop: pct(plan.side * (plan.stop / plan.entry - 1) * 100) };
   const at = spread(kinds.map(k => y[k]), 24, 14, L.priceH - 12), mid = Math.min(L.plotW - half - 2, Math.max(half + 2, x0 + w / 2 + (narrow ? 4 : 0)));
-  return `<g class="tc-pos">${kinds.map(k => `<line class="tc-line is-${k}" x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/><line class="tc-guide is-${k}" x1="${x1.toFixed(1)}" x2="${L.plotW}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/>`).join('')}
+  return `<g class="tc-pos">${x0 > 0 ? ['target', 'stop'].map(k => `<line class="tc-back is-${k}" x1="0" x2="${x0.toFixed(1)}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/>`).join('') : ''}${kinds.map(k => `<line class="tc-line is-${k}" x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/><line class="tc-guide is-${k}" x1="${x1.toFixed(1)}" x2="${L.plotW}" y1="${y[k].toFixed(1)}" y2="${y[k].toFixed(1)}"/>`).join('')}
     ${exit ? `<line class="tc-path ${exit.good ? 'is-target' : 'is-stop'}" x1="${L.x(exit.start)}" y1="${L.y(exit.fill)}" x2="${L.x(exit.at)}" y2="${L.y(exit.price)}"/><circle class="tc-dot ${exit.good ? 'is-target' : 'is-stop'}" cx="${L.x(exit.at)}" cy="${L.y(exit.price)}" r="5"/>` : ''}
     ${!edit && w < (L.plotW < 400 ? 60 : 170) ? '' : kinds.map((k, i) => `<g class="tc-label is-${k}" transform="translate(${mid.toFixed(1)} ${at[i].toFixed(1)})"><rect x="${-half}" y="-11" width="${2 * half}" height="22" rx="11"/><text y="4">${(narrow ? short : text)[k]}</text></g>`).join('')}
-    ${edit ? kinds.map(k => `<rect class="tc-grab" data-line="${k}" x="${x0.toFixed(1)}" y="${(y[k] - 11).toFixed(1)}" width="${(L.width - x0).toFixed(1)}" height="22"/><circle class="tc-knob is-${k}" cx="${x0.toFixed(1)}" cy="${y[k].toFixed(1)}" r="5"/>`).join('') : ''}</g>`;
+    ${edit ? kinds.map(k => `<rect class="tc-grab" data-line="${k}" x="${x0.toFixed(1)}" y="${(y[k] - 15).toFixed(1)}" width="${(L.width - x0).toFixed(1)}" height="30"/><circle class="tc-knob is-${k}" cx="${x0.toFixed(1)}" cy="${y[k].toFixed(1)}" r="5"/>`).join('') : ''}</g>`;
 }
 function pane(k, L, data) {
   const top = L.paneTop(k), h = L.sub, name = { rsi: 'RSI 14', stoch: 'Stoch RSI 14, 3, 3', macd: 'MACD 12, 26, 9' }[k];

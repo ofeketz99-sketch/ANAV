@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
 import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
 import { PAPERS } from '../js/training-papers.js';
-import { niceTicks, spread, tradeChart, INDICATORS } from '../js/trade-chart.js';
+import { niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout } from '../js/trade-chart.js';
 import { closedGroups } from '../js/menu-groups.js';
 import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
 
@@ -150,6 +150,22 @@ test('the chart draws every indicator, and hides the dates until the end', () =>
   assert.match(tradeChart({ ...o, dates: true, edit: false }).svg, /\d\d\/\d\d\/\d\d/);
   assert.deepEqual(niceTicks(0, 10, 5), [0, 2, 4, 6, 8, 10]);
   const y = spread([10, 12, 100], 20, 0, 200); assert.ok(y[1] - y[0] >= 19.9 && y[2] === 100);
+});
+test('a line is dragged as far as wanted, and never past another line', () => {
+  const range = [80, 120], short = { side: -1, entry: 100, stop: 105, target: 90 };
+  assert.deepEqual(dragTo(long, 'target', 300, range), [300, true]); assert.deepEqual(dragTo(long, 'target', 90, range), [100.2, false]);
+  assert.deepEqual(dragTo(long, 'stop', 40, range), [40, true]); assert.deepEqual(dragTo(long, 'stop', -5, range), [0.5, false]); assert.equal(dragTo(long, 'stop', 104, range)[0], 99.8);
+  assert.deepEqual(dragTo(short, 'target', 50, range), [50, true]); assert.deepEqual(dragTo(short, 'stop', 200, range), [200, true]); assert.equal(dragTo(short, 'stop', 90, range)[0], 100.2);
+  assert.equal(dragTo(long, 'entry', 100.3, range)[0], 100); assert.equal(dragTo(long, 'entry', 130, range)[0], 109.8);
+  for (const p of [long, short]) for (const k of ['entry', 'stop', 'target']) for (const v of [-50, 1, 100, 5000]) assert.equal(T.planError({ ...p, [k]: dragTo(p, k, v, range)[0] }), '');
+});
+test('the scale opens at the edge the line is held at, and only there', () => {
+  const L = layout({ bars: made(100), first: 0, slots: 160, width: 800, height: 500, plan: long, show: [], edit: true });
+  assert.ok(L.range[1] > 110 + 2, 'there is room above the target'); assert.equal(edgeOf(L.y(110), L), 0); assert.equal(edgeOf(-30, L), 1); assert.equal(edgeOf(900, L), -1); assert.equal(edgeOf(200, L), 0);
+  const low = layout({ bars: made(100), first: 0, slots: 160, width: 340, height: 220, plan: long, show: [], edit: true }); assert.equal(edgeOf(low.y(110), low), 0); assert.equal(edgeOf(low.y(95), low), 0);
+  assert.deepEqual(stretch([80, 120], 0, 1), [80, 120]);
+  const up = stretch([80, 120], 1, 1); assert.equal(up[0], 80); assert.ok(up[1] > 160); assert.ok(stretch([80, 120], 0.2, 1)[1] < up[1]);
+  assert.deepEqual(stretch([5, 120], -1, 5), [0, 120]); assert.equal(stretch([80, 900], 1, 9)[1], 1050);
 });
 test('the menu remembers which groups were closed', () => {
   assert.deepEqual(closedGroups('{"closed":["השקעות",4]}'), ['השקעות']); assert.deepEqual(closedGroups('nope'), []); assert.deepEqual(closedGroups(null), []);

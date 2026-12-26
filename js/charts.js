@@ -56,7 +56,7 @@ export function xLabel(x, grain) {
 const tip = (head, rows) => ` data-tip="${esc(JSON.stringify([String(head), rows.filter(Boolean).map(r => r.map(String))]))}" tabindex="0"`;
 const ids = p => (p.ids?.length ? ` data-ids="${esc(p.ids.join(','))}"` : '');
 const svg = (w, h, inner, label = '') => `<svg class="ch-svg" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="Heebo, Arial, sans-serif" role="group"${label ? ` aria-label="${esc(label)}"` : ''} direction="ltr">${inner}</svg>`;
-const text = (x, y, s, o = {}) => `<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" text-anchor="${o.anchor || 'middle'}" font-size="${o.size || 11}" fill="var(${o.ink || '--ink-3'})"${o.extra || ''}>${esc(s)}</text>`;
+const text = (x, y, s, o = {}) => `<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" text-anchor="${o.anchor || 'middle'}" font-size="${o.size || 12}" fill="var(${o.ink || '--ink-3'})"${o.extra || ''}>${esc(s)}</text>`;
 const hline = (x1, x2, y, zero) => `<line x1="${x1}" x2="${x2}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(${zero ? '--line-strong' : '--line'})" stroke-opacity="${zero ? 1 : .55}"/>`;
 const none = t => `<p class="ch-none">${t}</p>`;
 const hebrew = s => /^[^A-Za-z\u0590-\u05FF]*[\u0590-\u05FF]/.test(s);
@@ -207,7 +207,7 @@ function scatter(r, W, H, cfg) {
   const iso = v => new Date(v).toISOString().slice(0, 10), ink = p => (r.yMetric.f.plain ? colorAt(cfg.color || 0) : p.y >= 0 ? UP : DOWN);
   let g = (sq || ty).ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 3.5, short(v, uy), { anchor: 'end' })).join('') + tx.ticks.map(v => text(Math.min(W - 25, X(v)), H - B + 16, r.time ? dayLabel(iso(v)) : short(v, ux))).join('');
   for (const p of P) { const c = `cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}"`; g += `<g class="ch-hit"${ids(p)}${tip(p.label || '', [[r.xMetric.f.label, r.time ? dayLabel(iso(p.x)) : full(p.x, ux)], [r.yMetric.f.label, full(p.y, uy)]])}><circle ${c} r="11" fill="transparent"/><circle class="ch-mark" ${c} r="4.5" fill="${ink(p)}"${P.length > 150 ? ' fill-opacity=".7"' : ''} stroke="var(--surface)" stroke-width="1.5"/></g>`; }
-  g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="var(--ink-2)">${esc(r.yMetric.f.label + (sq ? ' (סולם לוגריתמי)' : ''))}</text>`;
+  g += text((L + W - R) / 2, H - 5, r.xMetric.f.label, { ink: '--ink-2' }) + `<text transform="translate(12 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="12" fill="var(--ink-2)">${esc(r.yMetric.f.label + (sq ? ' (סולם לוגריתמי)' : ''))}</text>`;
   return svg(W, H, g, `${r.xMetric.f.label}, ${r.yMetric.f.label}`);
 }
 
@@ -324,12 +324,12 @@ function pictureOf(els, title, stamp) {
     for (const [color, name] of names) {
       const wide = name.length * 6.4 + 34;
       if (x - wide < 0 && x < w - 10) { x = w - 10; h += 18; }
-      parts.push(`${color ? `<rect x="${x - 10}" y="${h - 9}" width="10" height="10" rx="2" fill="${esc(color)}"/>` : ''}<text x="${x - (color ? 15 : 0)}" y="${h}" text-anchor="start" direction="rtl" font-size="11" fill="#475569">${esc(name)}</text>`);
+      parts.push(`${color ? `<rect x="${x - 10}" y="${h - 9}" width="10" height="10" rx="2" fill="${esc(color)}"/>` : ''}<text x="${x - (color ? 15 : 0)}" y="${h}" text-anchor="start" direction="rtl" font-size="12" fill="#475569">${esc(name)}</text>`);
       x -= wide;
     }
     if (names.length) h += 12;
   }
-  const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h + 36}" viewBox="0 -36 ${w} ${h + 36}" font-family="Heebo, Arial, sans-serif"><rect x="0" y="-36" width="${w}" height="${h + 36}" fill="#ffffff"/><text x="${w - 8}" y="-15" text-anchor="start" direction="rtl" font-size="14" font-weight="700" fill="#0B1220">${esc(title)}</text><text x="8" y="-15" font-size="10" fill="#475569">A.NAV · ${esc(stamp)}</text>${parts.join('')}</svg>`;
+  const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h + 36}" viewBox="0 -36 ${w} ${h + 36}" font-family="Heebo, Arial, sans-serif"><rect x="0" y="-36" width="${w}" height="${h + 36}" fill="#ffffff"/><text x="${w - 8}" y="-15" text-anchor="start" direction="rtl" font-size="14" font-weight="700" fill="#0B1220">${esc(title)}</text><text x="8" y="-15" font-size="12" fill="#475569">A.NAV · ${esc(stamp)}</text>${parts.join('')}</svg>`;
   const out = doc.replace(/var\((--[\w-]+)\)/g, (_, n) => real(n));
   probe.remove();
   return { text: out, width: w, height: h + 36 };

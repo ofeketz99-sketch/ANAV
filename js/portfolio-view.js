@@ -33,6 +33,7 @@ const fmt2 = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 2 });
 const fmtFour = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 4 });
 const ils = minor => (minor === null || minor === undefined ? '–' : (minor < 0 ? '\u200e−' : '') + '₪' + fmtNum.format(Math.abs(Math.round(minor / 100))));
 const usd = minor => (minor === null || minor === undefined ? '–' : (minor < 0 ? '\u200e−' : '') + '$' + fmt2.format(Math.abs(minor / 100)));
+const toneOf = v => (v > 0 ? 'is-gain' : v < 0 ? 'is-loss' : '');
 const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? '–' : fmt2.format(v) + '%');
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const TYPE_LABEL = { buy: 'קנייה', sell: 'מכירה', deposit: 'הפקדה', withdrawal: 'משיכה', fx: 'המרת מט״ח', dividend: 'דיבידנד', fee: 'עמלה' };
@@ -362,7 +363,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="text" inputmode="decimal" dir="ltr" value="${h.price === null || h.price === undefined ? '' : fmtFour.format(h.price)}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
       <td class="num">${h.valueIls === null ? (pricesComing() ? '…' : 'חסר מחיר') : total(h.valueIls)}</td>
-      <td class="num ${h.unrealized > 0 ? 'is-gain' : h.unrealized < 0 ? 'is-loss' : ''}">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
+      <td class="num ${toneOf(h.unrealized)}">${h.unrealized === null ? '–' : (h.currency === 'USD' ? usd(h.unrealized) : ils(h.unrealized))}</td>
       <td class="num">${pct(h.weight)}</td></tr>`).join('');
     $('holdingsBody').innerHTML = rows || '<tr><td colspan="8" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות ביומן.</td></tr>';
   }
@@ -372,7 +373,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     const all = computeNow().trades;
     $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
       <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td><select class="style-pick" data-style="${esc(t.id)}" aria-label="סוג העסקה ב־${esc(t.symbol)}">${styleOptions(all, t.plan?.style, 'בחירה')}</select></td><td class="num">${dayLabel(t.startDate)}</td><td class="num">${t.endDate ? dayLabel(t.endDate) : DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
-      <td class="num">${t.days}</td><td class="num">${money(t.net, t.currency)}</td><td class="num">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
+      <td class="num">${t.days}</td><td class="num ${toneOf(t.net)}">${money(t.net, t.currency)}</td><td class="num ${toneOf(t.returnPct)}">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
       || '<tr><td colspan="9" class="note">עדיין אין עסקאות. כל קנייה ומכירה שנרשמת כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 

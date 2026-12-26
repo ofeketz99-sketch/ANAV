@@ -123,8 +123,9 @@ export function createTraining({ get, set, onTab }) {
   };
   function decide(act) {
     const c = now(), bad = T.planError(c.plan), msg = $('trainMsg');
+    if (!canDo(c, act)) return;
     if (bad) { msg.textContent = bad; return; }
-    if (c.mode === 'test' && !c.tags.length && !c.note.trim()) { msg.textContent = 'בבחינה צריך לבחור סיבה אחת לפחות, או לכתוב אותה.'; return; }
+    if (c.mode === 'test' && !c.tags.length && !c.note.trim()) { msg.textContent = 'צריך לבחור סיבה אחת לפחות, או לכתוב אותה.'; return; }
     c.act = act;
     if (act === 'enter' && (c.mode === 'test' ? s.test.managed : s.prefs.handle)) {
       resume(c, { ...c.plan, tags: c.tags, note: c.note, acts: [], shown: 0 });
@@ -362,7 +363,7 @@ export function createTraining({ get, set, onTab }) {
     const heldNow = run1 && filled ? { open: !closed, now: closed ? f.at + 1 + out.at : seen.length - 1, path: M.path(c.plan, f, past, out, (c.moves || []).filter(m => m.i < c.shown)),
       ...(book ? { text: { target: `יעד · ${at1(plan.target)}`, stop: `סטופ · ${at1(plan.stop)}`, entry: past.some(a => a.do === 'buy') || c.trade?.do === 'buy' ? 'כניסה ממוצעת' : `כניסה, ${c.plan.side > 0 ? 'לונג' : 'שורט'}` }, short: { target: at1(plan.target), stop: at1(plan.stop) } } : {}) } : null;
     chart = tradeChart({
-      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan: book ? { ...plan, entry: book.avg } : plan, held: heldNow, show: s.prefs.show, data: sumsOf(c, seen), edit: c.asking ? ['target', 'stop'] : planning, risk: Math.abs(c.plan.entry - c.plan.stop), acts: past.filter(told).map(a => ({ i: f.at + 1 + a.i, kind: a.do === 'buy' ? 'buy' : a.do === 'hold' ? 'move' : 'sell' })), hold, cut: f.at, dates: over,
+      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan: book ? { ...plan, entry: book.avg } : plan, held: heldNow, show: s.prefs.show, data: sumsOf(c, seen), edit: c.asking ? ['target', 'stop'] : planning && !!c.sided, risk: Math.abs(c.plan.entry - c.plan.stop), acts: past.filter(told).map(a => ({ i: f.at + 1 + a.i, kind: a.do === 'buy' ? 'buy' : a.do === 'hold' ? 'move' : 'sell' })), hold, cut: f.at, dates: over,
       from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + Math.max(limit(c), c.phase === 'manage' ? c.shown + 15 : 0),
       exit: closed && out.exit !== null ? { start: f.at + 1 + out.start, fill: out.fill, at: f.at + 1 + out.at, price: out.exit, good: out.r > 0 } : null,
       mark: over && c.round.why?.jump ? [{ i: f.at + 1 + c.round.why.jump.i }] : [],
@@ -377,7 +378,7 @@ export function createTraining({ get, set, onTab }) {
     const names = INDICATORS.filter(q => q[3] && s.prefs.show.includes(q[0])).map(([key, name, col, , cls = '']) => { const v = chart.data[key][k]; return `<span style="--c:${col}"><i class="${cls}"></i>${ltr(name)} ${v === null ? '–' : v.toFixed(1)}</span>`; }).join('');
     el.innerHTML = `<b>${c.phase === 'done' ? day(d) : k === c.f.at ? 'יום ההחלטה' : k > c.f.at ? `יום ${k - c.f.at} אחרי` : `${c.f.at - k} ימים לפני`}</b><span dir="ltr">O ${o.toFixed(2)} H ${h.toFixed(2)} L ${l.toFixed(2)} C ${x.toFixed(2)} <b class="${tone(ch)}">${signed(ch)}%</b></span>${names}`;
   }
-  const lines = c => (c.phase === 'manage' ? c.live : c.plan), free = c => c?.phase === 'plan' || c?.phase === 'manage' && !!c.asking;   // the lines on the chart, and whether they can be moved now
+  const lines = c => (c.phase === 'manage' ? c.live : c.plan), free = c => c?.phase === 'plan' && !!c.sided || c?.phase === 'manage' && !!c.asking;   // the lines on the chart, and whether they can be moved now
   const problem = c => (c.phase === 'manage' ? c.asking ? M.moveError(c.live, c.was, last(c), c.loose) : '' : c.phase === 'ended' ? '' : T.planError(c.plan));
   const slide = (c, line, price) => (c.asking ? holdTo(c.live, c.was, line, price, last(c), hold, c.loose) : dragTo(c.plan, line, price, hold));
   const at = e => { const r = $('trainChart').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -495,6 +496,7 @@ export function createTraining({ get, set, onTab }) {
       row.setAttribute('aria-checked', String(on(x)));
       button.setAttribute('aria-pressed', String(T.SIGNALS.some(on)));
       button.querySelector('span').innerHTML = signText(c.tags, act);
+      steps();
       split();
     }, { stay: true });
   }
@@ -515,17 +517,33 @@ export function createTraining({ get, set, onTab }) {
   }
   function planSide(c) {
     const why = T.whysOf(c.plan.side), to = c.plan.side > 0 ? 'לונג' : 'שורט';
-    return `<div class="tr-scroll"><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${c.plan.side > 0}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.plan.side < 0}">${icon('arrow-down-right')} שורט</button></div>
-      <div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
+    return `<div class="tr-scroll"><div class="tr-step"><h3><i>1</i>לונג או שורט?</h3><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${!!c.sided && c.plan.side > 0}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${!!c.sided && c.plan.side < 0}">${icon('arrow-down-right')} שורט</button></div></div>
+      <div class="tr-step" data-step="2"><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
-      ${c.mode === 'practice' ? `<div class="seg tr-hold" role="group" aria-label="מה קורה אחרי הכניסה"><span>אחרי הכניסה</span>${[['', 'יעד וסטופ קבועים'], ['1', 'ניהול שלי']].map(([k, t]) => `<button type="button" data-handle="${k}" aria-pressed="${!!k === s.prefs.handle}">${t}</button>`).join('')}</div>` : ''}
+      ${c.mode === 'practice' ? `<div class="seg tr-hold" role="group" aria-label="מה קורה אחרי הכניסה"><span>אחרי הכניסה</span>${[['', 'יעד קבוע'], ['1', 'ניהול שלי']].map(([k, t]) => `<button type="button" data-handle="${k}" aria-pressed="${!!k === s.prefs.handle}">${t}</button>`).join('')}</div>` : ''}
       <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p>
-      <h3>סיבות${c.mode === 'test' ? ' (צריך לפחות אחת)' : ' (לא חובה, אבל שווה)'}</h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
+      <h3><i>2</i>למה? <span class="sub">סיבות להיכנס, או סיבות לוותר</span></h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
       <div data-in="0"><p class="sub">להיכנס ל${to}</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${reasons(why.enter, c.tags, 'enter')}</div></div>
       <div data-in="1"><p class="sub">לוותר על ה${to}</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${reasons(why.pass, c.tags, 'pass')}</div></div>
       <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>
-      </div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost is-strong" data-do="pass">ויתור על העסקה</button></div>`;
+      </div></div><p class="note" id="trainMsg" role="alert"></p>
+      <div class="form-actions tr-go"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost is-strong" data-do="pass">ויתור על העסקה</button></div>`;
+  }
+  // First the side, then a reason, and only then the button that goes with that reason: a reason to pass cannot end in an entry.
+  // Taking the reason off opens the other ones again. Words alone, without a reason from the list, leave both buttons open.
+  const leaning = c => { const w = T.whysOf(c.plan.side); return c.tags.some(t => w.enter.includes(t)) ? 'enter' : c.tags.some(t => w.pass.includes(t)) ? 'pass' : c.note.trim() ? 'both' : ''; };
+  const canDo = (c, act) => !!c.sided && [act, 'both'].includes(leaning(c));
+  function steps() {
+    const c = now(), box = $('trainSide'), go = box?.querySelector('.tr-go');
+    if (!go) return;
+    const to = c.sided ? leaning(c) : '', shut = (el, on) => { if (el) el.inert = on; }, was = go.inert;
+    shut(box.querySelector('[data-step="2"]'), !c.sided);
+    shut(box.querySelector('[data-in="0"]'), to === 'pass');
+    shut(box.querySelector('[data-in="1"]'), to === 'enter');
+    shut(go, !to);
+    for (const k of ['enter', 'pass']) shut(go.querySelector(`[data-do="${k}"]`), !canDo(c, k));
+    $('trainChart')?.classList.toggle('is-idle', !c.sided);
+    if (was && to && !beside(root.querySelector('.tr-grid')) && document.activeElement?.id !== 'trainNote') go.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function live(c) {
     const el = $('trainLive');
@@ -647,7 +665,8 @@ export function createTraining({ get, set, onTab }) {
     const old = $('trainLesson'), typing = old && document.activeElement === old && c.phase === 'done' ? [old.selectionStart, old.selectionEnd] : null;   // the reasons may arrive while the lesson is being written
     box.innerHTML = c.phase === 'plan' ? planSide(c) : c.phase === 'replay' ? replaySide(c) : c.phase === 'manage' ? manageSide(c) : c.phase === 'ended' ? endedSide(c) : doneSide(c);
     $('trainHint').hidden = c.phase !== 'plan';
-    if (free(c)) numbers();
+    if (free(c) || c.phase === 'plan') numbers();
+    if (c.phase === 'plan') steps(); else $('trainChart')?.classList.remove('is-idle');
     split();
     if (typing) { $('trainLesson').focus({ preventScroll: true }); $('trainLesson').setSelectionRange(...typing); }
     if (c.phase === 'replay' || c.phase === 'manage') live(c);
@@ -826,9 +845,9 @@ export function createTraining({ get, set, onTab }) {
     else if (d.trade) { const [what, part] = d.trade.split(':'), same = c.trade?.do === what && c.trade.part === Number(part); c.trade = same ? null : { do: what, part: Number(part) }; numbers(); draw(); }
     else if (d.kind !== undefined) { s.prefs.managed = !!d.kind; for (const x of root.querySelectorAll('[data-kind]')) x.setAttribute('aria-pressed', String(x === b)); save(); }
     else if (d.part) { c.part = d.part; split(); }
-    else if (d.tag) { c.tags = c.tags.includes(d.tag) ? c.tags.filter(t => t !== d.tag) : [...c.tags, d.tag]; b.setAttribute('aria-pressed', String(c.tags.includes(d.tag))); split(); }
+    else if (d.tag) { c.tags = c.tags.includes(d.tag) ? c.tags.filter(t => t !== d.tag) : [...c.tags, d.tag]; b.setAttribute('aria-pressed', String(c.tags.includes(d.tag))); steps(); split(); }
     else if (d.signs) pickSigns(b);
-    else if (d.side) { if (Number(d.side) !== c.plan.side) { c.tags = T.turnTags(c.tags, c.plan.side, Number(d.side)); const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
+    else if (d.side) { const first = !c.sided; c.sided = true; if (Number(d.side) === c.plan.side) { if (first) { side(); draw(); root.querySelector(`[data-side="${d.side}"]`).focus({ preventScroll: true }); } } else { c.tags = T.turnTags(c.tags, c.plan.side, Number(d.side)); const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
     else if (d.hold) { c.plan.hold = s.prefs.hold = Number(d.hold); for (const x of root.querySelectorAll('[data-hold]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.show) { s.prefs.show = s.prefs.show.includes(d.show) ? s.prefs.show.filter(k => k !== d.show) : [...s.prefs.show, d.show]; b.setAttribute('aria-pressed', String(s.prefs.show.includes(d.show))); save(); draw(); }
     else if (d.days) { s.prefs.days = Number(d.days); for (const x of root.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
@@ -845,7 +864,7 @@ export function createTraining({ get, set, onTab }) {
   root.addEventListener('input', e => {
     const c = now(), t = e.target;
     if (t.dataset.num) { lines(c)[t.dataset.num] = t.value === '' ? NaN : Number(t.value); numbers(); if (!problem(c)) draw(); }
-    else if (t.id === 'trainNote') c.note = t.value;
+    else if (t.id === 'trainNote') { c.note = t.value; steps(); }
     else if (t.id === 'trainLesson') c.round.lesson = t.value.slice(0, 1000);
   });
   // The left arrow goes on and the right one goes back, as the buttons stand on the page.

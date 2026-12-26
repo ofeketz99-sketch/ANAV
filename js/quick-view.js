@@ -26,10 +26,12 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   function opened() {
     S = state(); learned = B.learnedOf(S);
     f = { amount: '', date: today(), cat: '', sub: '', note: '', pay: 'card', of: 1, all: false, own: false, often: Q.frequent(S) };
+    // On a phone the keyboard leaves half a screen, so the categories are folded into one list there.
+    const phone = document.documentElement.classList.contains('phone');
     $('quickBody').innerHTML = `<form id="quickForm" autocomplete="off">
       <label class="quick-sum"><span>₪</span><input id="quickAmount" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="סכום בשקלים" /></label>
-      <div class="inv-chips" id="quickCats" role="group" aria-label="קטגוריה"></div>
-      <div class="quick-line"><button type="button" class="inv-chip" data-day="0">היום</button><button type="button" class="inv-chip" data-day="1">אתמול</button><input id="quickDate" type="date" max="${today()}" required aria-label="תאריך" /></div>
+      ${phone ? `<select id="quickCat" aria-label="קטגוריה">${catOptions()}</select>` : '<div class="inv-chips" id="quickCats" role="group" aria-label="קטגוריה"></div>'}
+      <div class="quick-line"><button type="button" class="inv-chip" data-day="0">היום</button><button type="button" class="inv-chip" data-day="1">אתמול</button><label class="quick-date"><span id="quickDay" aria-hidden="true"></span><input id="quickDate" type="date" max="${today()}" required aria-label="תאריך" /></label></div>
       <div class="quick-line"><input id="quickNote" type="text" maxlength="60" list="quickPlaces" placeholder="איפה? לא חובה" aria-label="איפה" /><select id="quickPay" aria-label="איך שולם"><option value="1">אשראי</option><option value="cash">מזומן או ביט</option>${PAYS.map(n => `<option value="${n}">אשראי, ${n} תשלומים</option>`).join('')}</select></div>
       <datalist id="quickPlaces">${Q.places(S).map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>
       <p class="quick-say" id="quickSay" role="status"></p>
@@ -38,18 +40,27 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
     draw();
     $('quickAmount').focus({ preventScroll: true });
   }
+  function catOptions() {
+    const C = B.catalog(S), opt = c => `<option value="${esc(c)}">${esc(C.name(c))}</option>`, rest = C.list.map(c => c.id).filter(c => !f.often.includes(c));
+    return `<option value="">בחירת קטגוריה</option>${f.often.length ? `<optgroup label="הנפוצות שלך">${f.often.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="${f.often.length ? 'כל השאר' : 'קטגוריות'}">${rest.map(opt).join('')}</optgroup>` : ''}`;
+  }
   // What follows the fields; the fields themselves are never drawn again, so nothing typed is lost.
   function draw() {
-    const C = B.catalog(S), short = !f.all && (!f.cat || f.often.includes(f.cat)), list = short ? f.often : C.list.map(c => c.id), cats = $('quickCats');
-    const key = list.join('|');
-    if (cats.dataset.key !== key) { cats.dataset.key = key; cats.innerHTML = list.map(c => `<button type="button" class="inv-chip" data-cat="${esc(c)}">${esc(C.name(c))}</button>`).join('') + (short && C.list.length > list.length ? '<button type="button" class="inv-chip" data-all>עוד…</button>' : ''); }
-    for (const b of cats.querySelectorAll('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === f.cat));
+    if ($('quickCat')) $('quickCat').value = f.cat; else drawChips();
     for (const b of panel().querySelectorAll('[data-day]')) b.setAttribute('aria-pressed', String(f.date === (b.dataset.day === '1' ? dayBefore(today()) : today())));
     if ($('quickDate').value !== f.date) $('quickDate').value = f.date;
+    $('quickDay').textContent = dayLabel(f.date);
     const cents = Q.centsOf(f.amount), ready = cents > 0 && !!f.cat && B.isDate(f.date);
     $('quickSave').disabled = !ready;
     $('quickSay').innerHTML = !cents ? 'סכום, קטגוריה ושמירה. התאריך הוא היום אם לא משנים.' : !f.cat ? 'נשאר לבחור קטגוריה.' : after(cents);
   }
+  function drawChips() {
+    const C = B.catalog(S), short = !f.all && (!f.cat || f.often.includes(f.cat)), list = short ? f.often : C.list.map(c => c.id), cats = $('quickCats');
+    const key = list.join('|');
+    if (cats.dataset.key !== key) { cats.dataset.key = key; cats.innerHTML = list.map(c => `<button type="button" class="inv-chip" data-cat="${esc(c)}">${esc(C.name(c))}</button>`).join('') + (short && C.list.length > list.length ? '<button type="button" class="inv-chip" data-all>עוד…</button>' : ''); }
+    for (const b of cats.querySelectorAll('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === f.cat));
+  }
+  function choose(cat) { const g = Q.guess(S, f.note, 0, learned); f.cat = cat; f.sub = g?.cat === cat ? g.sub : ''; f.own = !!cat; draw(); }
   function after(cents) {
     const part = Q.partOf(S, f.cat), k = f.date.slice(0, 7), more = f.of > 1 ? ` החודש נספר תשלום אחד, ${money2(Math.round(cents / f.of))}.` : '';
     if (part === Q.OUT) return `${esc(nameOf(f.cat))} לא נספרת מול התקציב.${more}`;
@@ -61,7 +72,7 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   function onClick(e) {
     const b = e.target.closest('button');
     if (!b || !f) return;
-    if (b.dataset.cat) { const g = Q.guess(S, f.note, 0, learned); f.cat = b.dataset.cat; f.sub = g?.cat === f.cat ? g.sub : ''; f.own = true; draw(); }
+    if (b.dataset.cat) choose(b.dataset.cat);
     else if (b.hasAttribute('data-all')) { f.all = true; draw(); $('quickCats').querySelectorAll('button')[f.often.length]?.focus(); }
     else if (b.dataset.day) { f.date = b.dataset.day === '1' ? dayBefore(today()) : today(); draw(); }
     else if (b.id === 'quickShow') { close(); show(today().slice(0, 7)); }
@@ -69,6 +80,7 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   function onInput(e) {
     if (!f) return;
     const { id, value } = e.target;
+    if (id === 'quickCat') { choose(value); return; }
     if (id === 'quickAmount') f.amount = value;
     if (id === 'quickDate' && B.isDate(value)) f.date = value;
     if (id === 'quickPay') { f.pay = value === 'cash' ? 'cash' : 'card'; f.of = Number(value) || 1; }
@@ -113,7 +125,6 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   function sync() {
     const b = $('quickToggle'), t = Q.monthOf(state(), today().slice(0, 7), plan(), today()), used = t.budget ? (t.spent + t.due) / t.budget : 0;
     b.style.setProperty('--part', Math.min(100, used * 100).toFixed(1) + '%');
-    b.dataset.tone = t.left < 0 ? 'over' : t.fast ? 'fast' : '';
     const says = `הוצאה חדשה. ${t.left < 0 ? money(-t.left) + ' מעל תקציב החודש' : 'נשארו החודש ' + money(t.left)}`;
     b.title = says; b.setAttribute('aria-label', says);
   }

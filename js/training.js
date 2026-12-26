@@ -217,16 +217,25 @@ export const PASSES = ['אין מגמה', 'אין פריצה', 'אין היפו�
 export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
 
 // ── Statistics ──
-export const isRight = r => {
+// Half of the points of a decision are for care and half for how it ended, so that neither a lucky risk nor a careful loss is all or
+// nothing. A pass is always careful: one that saved a loss is worth 100, and one on a good move 50, because no money was lost.
+/** What made an entry risky, by what was known when it was made: ['signs' | 'ratio' | 'wide']. */
+export function risksOf(r) {
+  if (r.act !== 'enter') return [];
+  const signs = r.why?.signs || [];
+  return [signs.length && signs.filter(x => x[1]).length < signs.length / 2 && 'signs', ratioOf(r) < 0.995 && 'ratio', r.out.wide && 'wide'].filter(Boolean);
+}
+/** The points of a decision: 100, 50 or 0, or null when it says nothing (no entry, a small move, bad luck, a move the chart did not show). */
+export function pointsOf(r) {
+  if (r.act === 'pass') return { right: 100, missed: 50 }[verdictOf(r)] ?? null;
   // A managed position is sold by the user's own decisions, so its entry is judged by itself: did it go the right way first.
-  if (r.act === 'enter') return ['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0;
-  const v = verdictOf(r);
-  return v === 'right' ? true : v === 'missed' ? false : null;   // a small move, bad luck, or a move the chart did not show says nothing about the decision
-};
+  const won = ['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0;
+  return won === null ? null : (risksOf(r).length ? 0 : 50) + (won && !r.why?.luck ? 50 : 0);
+}
 const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 export function stats(rounds) {
   const inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), out = rounds.filter(r => r.act === 'pass'), rs = inn.map(r => r.out.r), wins = rs.filter(x => x > 0), losses = rs.filter(x => x <= 0);
-  const decided = rounds.map(isRight).filter(x => x !== null), count = k => out.filter(r => verdictOf(r) === k).length;
+  const decided = rounds.map(pointsOf).filter(x => x !== null), count = k => out.filter(r => verdictOf(r) === k).length;
   let run = 0;
   const curve = inn.map(r => round(run += r.out.r, 2));
   const by = new Map();
@@ -234,7 +243,7 @@ export function stats(rounds) {
   return {
     n: rounds.length, entered: inn.length, passed: out.length, idle: rounds.length - inn.length - out.length,
     total: round(rs.reduce((a, b) => a + b, 0), 2), avg: mean(rs), winRate: inn.length ? wins.length / inn.length : null, avgWin: mean(wins), avgLoss: mean(losses),
-    score: decided.length ? Math.round(100 * decided.filter(Boolean).length / decided.length) : null, decided: decided.length,
+    score: decided.length ? Math.round(mean(decided)) : null, decided: decided.length,
     pass: { right: count('right'), small: count('small'), luck: count('luck'), missed: count('missed'), unclear: count('unclear') },
     badLuck: inn.filter(r => r.why?.luck && r.out.r < 0).length, goodLuck: inn.filter(r => r.why?.luck && r.out.r > 0).length, curve,
     sides: [1, -1].map(s => { const l = inn.filter(r => r.side === s).map(r => r.out.r); return { side: s, n: l.length, avg: mean(l) }; }),
@@ -245,15 +254,17 @@ export function stats(rounds) {
 // ── Conclusions ──
 const LEAST = 2;   // each side of a comparison needs this many decisions, or nothing is said about it
 const sided = r => (r.why?.signs?.length ? r.why.signs.filter(x => x[1]).length >= 4 : null);   // most signs were for the plan
-/** What a set of decisions shows: [{ key, tone: 'good' | 'bad' | 'info', title, text, unit: '%' | 'R' | 'n', bars: [[name, value, count]] }]. */
+/** What a set of decisions shows: [{ key, tone: 'good' | 'bad' | 'info', title, text, unit: '%' | 'R' | 'n' | 'p' (points of 100), bars: [[name, value, count]] }]. */
 export function conclusions(rounds) {
   const s = stats(rounds), out = [], inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), rs = l => l.map(r => r.out.r);
-  const rate = act => { const l = rounds.filter(r => r.act === act).map(isRight).filter(x => x !== null); return { n: l.length, v: l.length ? 100 * l.filter(Boolean).length / l.length : null }; };
+  const rate = act => { const l = rounds.filter(r => r.act === act).map(pointsOf).filter(x => x !== null); return { n: l.length, v: mean(l) }; };
   const e = rate('enter'), p = rate('pass');
-  if (e.n >= LEAST && p.n >= LEAST) {
+  if (e.n > LEAST && p.n > LEAST) {
     const d = e.v - p.v;
-    out.push({ key: 'act', tone: 'info', unit: '%', title: Math.abs(d) < 10 ? 'הכניסות והוויתורים מדויקים באותה מידה' : d > 0 ? 'הכניסות מדויקות יותר מהוויתורים' : 'הוויתורים מדויקים יותר מהכניסות', text: 'כמה מההחלטות מכל סוג היו נכונות.', bars: [['כניסות', e.v, e.n], ['ויתורים', p.v, p.n]] });
+    out.push({ key: 'act', tone: 'info', unit: 'p', title: Math.abs(d) < 10 ? 'הכניסות והוויתורים טובים באותה מידה' : d > 0 ? 'הכניסות קיבלו ציון גבוה יותר מהוויתורים' : 'הוויתורים קיבלו ציון גבוה יותר מהכניסות', text: 'ציון ממוצע מתוך 100 לכל סוג של החלטה.', bars: [['כניסות', e.v, e.n], ['ויתורים', p.v, p.n]] });
   }
+  const risky = inn.filter(r => risksOf(r).length), why = k => risky.filter(r => risksOf(r).includes(k)).length;
+  if (risky.length) out.push({ key: 'risk', tone: 'bad', unit: 'n', title: risky.length === 1 ? 'כניסה אחת הייתה מסוכנת' : `${risky.length} כניסות היו מסוכנות`, text: 'כניסה כזו מקבלת לכל היותר חצי ניקוד, גם כשהצליחה.', bars: [['רוב הסימנים נגד', why('signs'), null], ['סיכוי קטן מהסיכון', why('ratio'), null], ['סטופ שהורחק', why('wide'), null]].filter(b => b[1]) });
   if (s.avgWin !== null && s.avgLoss < 0) {
     const need = 100 * -s.avgLoss / (s.avgWin - s.avgLoss), got = 100 * s.winRate, ok = got > need;
     out.push({ key: 'edge', tone: ok ? 'good' : 'bad', unit: '%', title: ok ? 'הרווחים כיסו את ההפסדים' : 'הרווחים לא כיסו את ההפסדים', text: 'נדרש: חלק הכניסות שצריך להסתיים ברווח כדי לא להפסיד, לפי הרווח וההפסד הממוצעים.', bars: [['בפועל', got, inn.length], ['נדרש', need, null]] });
@@ -265,7 +276,7 @@ export function conclusions(rounds) {
   const tags = s.tags.filter(t => t.n >= LEAST).sort((a, b) => b.avg - a.avg), best = tags[0], last = tags.at(-1);
   if (tags.length > 1 && best.avg - last.avg >= 0.1) out.push({ key: 'tags', tone: 'info', unit: 'R', title: `הסיבה החזקה: ${best.tag}. החלשה: ${last.tag}`, text: 'תוצאה ממוצעת לכניסה לפי הסיבה שנבחרה.', bars: [best, last].map(t => [t.tag, t.avg, t.n]) });
   const lost = s.pass.missed + s.pass.unclear;
-  if (lost) out.push({ key: 'missed', tone: s.pass.missed ? 'bad' : 'info', unit: 'n', title: lost === 1 ? 'ויתור אחד היה על מהלך טוב' : `${lost} ויתורים היו על מהלך טוב`, text: 'בכמה מהם רוב הסימנים בגרף כבר תמכו במהלך, ובכמה לא.', bars: [['היו סימנים', s.pass.missed, null], ['לא היו סימנים', s.pass.unclear, null]] });
+  if (lost) out.push({ key: 'missed', tone: 'info', unit: 'n', title: lost === 1 ? 'ויתור אחד היה על מהלך טוב' : `${lost} ויתורים היו על מהלך טוב`, text: 'לא הפסדת בהם כסף. בכמה מהם רוב הסימנים בגרף כבר תמכו במהלך, ובכמה לא.', bars: [['היו סימנים', s.pass.missed, null], ['לא היו סימנים', s.pass.unclear, null]] });
   if (s.badLuck + s.goodLuck) out.push({ key: 'luck', tone: 'info', unit: 'n', title: 'חלק מהתוצאות נקבעו ביום חריג', text: 'כניסות שהתוצאה שלהן הייתה מתהפכת בלי הימים החריגים.', bars: [['מזל טוב', s.goodLuck, null], ['מזל רע', s.badLuck, null]] });
   return out;
 }

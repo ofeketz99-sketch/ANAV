@@ -125,7 +125,7 @@ test('statistics count each kind of decision, and luck stays out of the score', 
   const s = T.stats(list);
   assert.equal(s.entered, 2); assert.equal(s.idle, 1); assert.equal(s.passed, 6); assert.equal(s.total, 1); assert.equal(s.winRate, 0.5); assert.equal(s.badLuck, 1);
   assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
-  assert.equal(s.decided, 4); assert.equal(s.score, 50); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
+  assert.equal(s.decided, 4); assert.equal(s.score, 75); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
   assert.equal(T.stats([]).score, null);
 });
 test('a position is held for as long as was chosen, and 60 days when nothing was', () => {
@@ -196,9 +196,20 @@ test('conclusions compare only what has enough decisions, and say which way it w
   assert.deepEqual(T.conclusions([]), []); assert.deepEqual(T.conclusions([one(2)]), []);
   const against = { why: { signs: signs(1) }, side: -1, tags: ['היפוך'] }, list = [one(2), one(2), one(-1, against), one(-1, against), ...['right', 'missed'].map(v => saved({ act: 'pass', why: { verdict: v, signs: [] } }))];
   const by = Object.fromEntries(T.conclusions(list).map(c => [c.key, c]));
-  assert.deepEqual(Object.keys(by), ['act', 'edge', 'signs', 'sides', 'tags', 'missed']);
+  assert.deepEqual(Object.keys(by), ['risk', 'edge', 'signs', 'sides', 'tags', 'missed']);
+  assert.deepEqual(by.risk.bars, [['רוב הסימנים נגד', 2, null]]);
   assert.equal(by.edge.tone, 'good'); near(by.edge.bars[1][1], 100 / 3); assert.deepEqual(by.signs.bars.map(b => b[1]), [2, -1]); assert.equal(by.signs.tone, 'good');
   assert.match(by.tags.title, /מגמה.*היפוך/); assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
+});
+test('the score rewards care: a pass on a good move is not a mistake, and a risky entry never gets all the points', () => {
+  const why = (n, o = {}) => ({ why: { signs: Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]), ...o } }), lost = { out: { kind: 'stop', r: -1, at: 1 } }, pass = verdict => saved({ act: 'pass', why: { verdict } });
+  assert.deepEqual([saved(why(3)), saved({ ...why(3), ...lost }), saved(why(2)), saved({ ...why(2), ...lost })].map(T.pointsOf), [100, 50, 50, 0]);
+  assert.deepEqual(T.risksOf(saved({ target: 104 })), ['ratio']); assert.deepEqual(T.risksOf(saved({ out: { kind: 'target', r: 2, at: 3, wide: { n: 1, r: -1 } } })), ['wide']);
+  assert.equal(T.pointsOf(saved(why(5, { luck: true }))), 50); assert.equal(T.pointsOf(saved(why(1, { luck: true }))), 0);
+  assert.deepEqual(['right', 'missed', 'luck', 'small', 'unclear'].map(v => T.pointsOf(pass(v))), [100, 50, null, null, null]);
+  const by = l => T.stats(l).score, luck = Array(4).fill(saved(why(1)));
+  assert.ok(by(Array(4).fill(pass('missed'))) >= by(luck), 'passing on every good move is not worse than risky wins');
+  assert.equal(by([saved(why(5)), saved(why(5)), ...['right', 'right', 'right', 'missed', 'missed', 'missed', 'small', 'unclear'].map(pass)]), 81);
 });
 const managed = { side: 1, entry: 100, stop: 95, target: 110, hold: 60 };
 // A quiet past, and then days that close at the given prices; what is left of the time stays at the last of them.
@@ -225,7 +236,7 @@ test('a held stop only comes closer, by hand and by dragging', () => {
 });
 test('the entry and the management are counted apart, and an open position is kept', () => {
   const r = (o, x = {}) => saved({ managed: true, acts: [], out: { kind: 'left', at: 5, start: 0, best: 2, worst: 0, held: 0, fixed: 2, clean: true, ...o }, ...x }), list = [r({ r: 1 }), r({ r: -0.5, best: 0.5, clean: false }), r({ r: -0.2, clean: true })];
-  assert.deepEqual(list.map(T.isRight), [true, false, true]);
+  assert.deepEqual(list.map(T.pointsOf), [100, 50, 100]);
   const m = M.manageStats([...list, saved()]); assert.equal(m.n, 3); assert.equal(m.good, 2); assert.equal(m.kept, 0.25); near(m.held, 0.1);
   const pos = { ...managed, shown: 4, tags: ['RSI'], note: '', acts: [{ i: 1, do: 'hold' }, { i: 2, do: '<b>' }] }, open = { symbol: 'AAPL', date: '2015-05-05', pos }, t = { id: 't', size: 5, at: 'x', open };
   assert.equal(T.readTraining({ test: { ...t, managed: true } }).test.open.pos.acts.length, 1); assert.equal(T.readTraining({ test: t }).test.open.pos, undefined); assert.equal(T.readTraining({ test: { ...t, managed: true, open: { ...open, pos: { side: 1 } } } }).test.open.pos, undefined);

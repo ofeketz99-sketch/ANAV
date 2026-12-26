@@ -30,9 +30,12 @@ export function splitOf(goals, whole, most = Infinity, { tone, words = wordsOf(S
 }
 
 // From this width a split part has a second stage of its own. In less than that it fans out in the one column there is.
-const WIDE = 560, HEAD = 20, LINE = 34;
+const WIDE = 560, HEAD = 20, LINE = 34, TAP = 44;
 const rowsOf = wide => (wide ? { ROW: 22, AIR: 8, GAP: 24 } : { ROW: 19, AIR: 0, GAP: 14 });
 const least = (n, wide) => { const { ROW, AIR } = rowsOf(wide); return !n ? LINE : wide ? Math.max(LINE, n * ROW + (n - 1) * AIR) : HEAD + n * ROW; };
+
+// On a phone the parts only, each as tall as a finger needs.
+export const shortHeight = items => Math.max(260, (items.filter(([, v]) => v > 0).length + 1) * (TAP + 8) + 16);
 
 // The height the chart asks for, so that each row of each split has a line of its own (up to ten in a part).
 export function flowHeight(items, splits = {}, w = 620) {
@@ -41,16 +44,17 @@ export function flowHeight(items, splits = {}, w = 620) {
   return Math.max(260, Math.round(rows.reduce((sum, n) => sum + least(n, wide) + rowsOf(wide).GAP, LINE) + (wide ? 90 : 40)));
 }
 
-/** items: [[name, sum]] · w, h: of its box · tone: of what is left ('gain' or '') · splits: { name: [{ name, amount }] } of the items */
-export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone = 'gain', splits = {} } = {}) {
+/** items: [[name, sum]] · w, h: of its box · tone: of what is left ('gain' or '') · splits: { name: [{ name, amount }] } of the items
+ *  short: the parts alone, for a phone. A part that is split is then a button (data-flow-part) with an arrow, and its items open by a press */
+export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone = 'gain', splits = {}, short = false } = {}) {
   const parts = items.map(([name, v], i) => ({ name: String(name), v: Math.max(0, Number(v) || 0), fill: toneOf(name, i) })).filter(p => p.v > 0);
   const spent = parts.reduce((sum, p) => sum + p.v, 0), left = income - spent, all = Math.max(1, spent, income);
   const cut = (p, most) => splitOf(splits[p.name] || [], p.v, most, { tone: p.fill, words: wordsOf(p.name) });
-  for (const p of parts) p.goals = cut(p);
+  for (const p of parts) { p.goals = cut(p); if (short) { p.more = !!p.goals; p.goals = null; } }
   if (left > 0) parts.push({ name: 'יתרה פנויה', v: left, fill: tone === 'gain' ? 'var(--gain-fill)' : 'var(--ink-3)' });
   // In two stages the words of a part stand over its bar, so there is room for them over the first one and between any two.
   const narrow = w < 520, wide = w >= WIDE, open = wide && parts.some(p => p.goals), T = open ? 24 : 8, room = h - 2 * T, { ROW, AIR, GAP } = rowsOf(wide);
-  const gap = open ? GAP : Math.min(GAP, h * 0.035), gaps = gap * (parts.length - 1), line1 = Math.min(LINE, (room - gaps) / Math.max(1, parts.length));
+  const gap = open ? GAP : Math.min(GAP, h * 0.035), gaps = gap * (parts.length - 1), line1 = Math.min(short ? TAP : LINE, (room - gaps) / Math.max(1, parts.length));
   // Every part keeps the height of its words, however thin it is, and so does every row of a split.
   const rowOf = (g, k) => Math.max(ROW, g.v * k);
   const tallOf = (p, k) => (p.goals ? Math.max(line1, p.goals.reduce((sum, g) => sum + rowOf(g, k), wide ? AIR * (p.goals.length - 1) : HEAD)) : Math.max(line1, p.v * k));
@@ -60,9 +64,9 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
     const p = parts.reduce((a, b) => ((b.goals?.length || 0) > (a.goals?.length || 0) ? b : a));
     p.goals = cut(p, p.goals.length - 1);
   }
-  const split = parts.some(p => p.goals), two = wide && split, end = narrow ? 70 : 104, bar = 12;
+  const split = parts.some(p => p.goals), two = wide && split, end = narrow ? (short ? 80 : 70) : 104, bar = 12;
   // x0: the bars of the parts. xs: the bars of what they are split into, in the second stage.
-  const side = narrow ? (split ? 146 : 104) : 150, xs = two ? Math.max(side, Math.min(230, w * 0.2)) : side, x0 = two ? xs + Math.max(150, Math.min(230, w * 0.2)) : split && !narrow ? 200 : side;
+  const side = narrow ? (split || short ? 146 : 104) : 150, xs = two ? Math.max(side, Math.min(230, w * 0.2)) : side, x0 = two ? xs + Math.max(150, Math.min(230, w * 0.2)) : split && !narrow ? 200 : side;
   const xg = two ? xs : x0, x1 = w - end, n = v => v.toFixed(1);
   // Pixels for one unit of money: the most that fits.
   let k = 0;
@@ -89,7 +93,12 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
   const bands = parts.map(p => {
     const place = tallOf(p, k), t = thick(p.v), b = to + (place - t) / 2, sum = iso(money(p.v)), said = `${sum} · ${share(p.v)}`;
     let html;
-    if (!p.goals) html = `<g class="flow-part">${ribbon(x1, from, x0, b, t, p.fill, flat)}${label(x0 - 12, to + place / 2, p.name, said)}</g>`;
+    if (!p.goals) {
+      const mid = to + place / 2, press = p.more ? ` is-more" data-flow-part="${esc(p.name)}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${esc(`${p.name} ${money(p.v)}, פירוט`)}` : '';
+      // What opens is a box around the words, with an arrow at its end.
+      const box = p.more ? `<rect class="flow-tap" x="1" y="${n(mid - 21)}" width="${n(x0 - 6)}" height="42" rx="10"/><path class="flow-arrow" d="M${n(17)} ${n(mid - 5)}l-5 5 5 5"/>` : '';
+      html = `<g class="flow-part${press}">${ribbon(x1, from, x0, b, t, p.fill, flat)}${box}${label(x0 - (short ? 15 : 12), mid, p.name, said)}</g>`;
+    }
     else {
       // Two stages: the part is one ribbon, and opens from its bar. One: its rows leave the income themselves.
       // Its words stand over its bar, and never on a ribbon.
@@ -110,6 +119,6 @@ export function budgetFlowChart(items, income, money, { w = 620, h = 300, tone =
   }).join('');
   const got = Math.min(1, income / all) * tall, over = tall - got;
   const said = p => `${p.name} ${money(p.v)}${p.goals ? ` (${p.goals.map(g => `${g.name} ${money(g.v)}`).join(', ')})` : ''}`;
-  return `<svg class="flow" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(`הכנסה ${money(income)}. ${parts.map(said).join(', ')}`)}">${bands}
+  return `<svg class="flow" viewBox="0 0 ${w} ${h}" role="${short ? 'group' : 'img'}" aria-label="${esc(`הכנסה ${money(income)}. ${parts.map(said).join(', ')}`)}">${bands}
     <rect x="${n(x1)}" y="${n(top)}" width="${bar}" height="${n(got)}" rx="3" fill="var(--accent)"/>${label(w - 2, top + got / 2, 'הכנסה', iso(money(income)))}${over > 0.5 && left < 0 ? `<rect x="${n(x1)}" y="${n(top + got)}" width="${bar}" height="${n(over)}" rx="3" fill="var(--loss-fill)"/>${label(w - 2, Math.min(h - 17, Math.max(top + got + over / 2, top + got / 2 + 34)), 'חריגה', iso(money(-left)), ' is-over')}` : ''}</svg>`;
 }

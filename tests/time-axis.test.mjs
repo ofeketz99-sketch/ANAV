@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeMarks, periodEnds, calm, curve } from '../js/time-axis.js';
 import { balanceChart, niceScale } from '../js/balance-chart.js';
-import { budgetFlowChart, flowHeight, splitOf } from '../js/budget-flow.js';
+import { budgetFlowChart, flowHeight, shortHeight, splitOf } from '../js/budget-flow.js';
 
 test('the words of a part that is split never lie on a ribbon', () => {
   const g = (...v) => v.map((amount, i) => ({ name: 'פריט ' + i, amount })), money = v => '₪' + v.toLocaleString('en');
@@ -25,6 +25,14 @@ test('the words of a part that is split never lie on a ribbon', () => {
   }
 });
 
+test('on a phone the flow has the parts alone, and only one that is split opens', () => {
+  const items = [['דיור', 3050], ['חשבונות', 1400], ['מחיה', 20], ['ריק', 0]], splits = { 'חשבונות': [{ name: 'חשמל', amount: 600 }], 'מחיה': [{ name: 'יותר מדי', amount: 900 }] }, h = shortHeight(items);
+  const html = budgetFlowChart(items, 8000, v => '₪' + v, { w: 310, h, splits, short: true });
+  assert.deepEqual([...html.matchAll(/data-flow-part="([^"]+)"/g)].map(m => m[1]), ['חשבונות']);
+  assert.ok(!html.includes('חשמל') && html.includes('₪1400') && html.includes('יתרה פנויה') && !/NaN|undefined/.test(html));
+  const ys = [...html.matchAll(/y="([\d.]+)" class="flow-name"/g)].map(m => Number(m[1])).slice(0, -1);
+  assert.ok(ys.length === 4 && ys.every((y, i) => y > 10 && y < h - 14 && (!i || y - ys[i - 1] >= 44)), String(ys));
+});
 test('time marks: years for a long span, months for a short one, never too many', () => {
   assert.deepEqual(timeMarks(60, 8).map(m => m[1]), ['היום', 'שנה 1', 'שנה 2', 'שנה 3', 'שנה 4', 'שנה 5']);
   assert.deepEqual(timeMarks(240, 8).at(-1), [240, 'שנה 20']);

@@ -23,7 +23,7 @@ import { initPress, setPress, celebrate } from './press.js';
 import { createPortfolioView, PORT_VIEWS, PORT_PART } from './portfolio-view.js';
 import { createBudgetView, BUDGET_VIEWS, BUDGET_PART } from './budget-view.js';
 import { balanceChart, balancePlot, monthsOf } from './balance-chart.js';
-import { budgetFlowChart, flowHeight, splitTone, partTone, wordsOf } from './budget-flow.js';
+import { budgetFlowChart, flowHeight, shortHeight, splitOf, splitTone, partTone, wordsOf } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
 import { positionModes, positionModeValue } from './position.js';
@@ -1093,10 +1093,20 @@ $('positionLog').addEventListener('click', () => {
 let lastFlow = null;
 function drawFlow(parts) {
   lastFlow = parts;
-  const box = $('chart'), splits = budgetSplits();
-  box.style.setProperty('--flow-h', flowHeight(parts, splits, box.clientWidth || 620) + 'px');
-  morph(box, budgetFlowChart(parts, values.budget.income, money, { w: box.clientWidth || 620, h: box.clientHeight || 300, tone: leftTone(parts), splits }));
+  const box = $('chart'), splits = budgetSplits(), short = onPhone();
+  box.style.setProperty('--flow-h', (short ? shortHeight(parts) : flowHeight(parts, splits, box.clientWidth || 620)) + 'px');
+  morph(box, budgetFlowChart(parts, values.budget.income, money, { w: box.clientWidth || 620, h: box.clientHeight || 300, tone: leftTone(parts), splits, short }));
 }
+// On a phone the chart has the parts alone. What a part is split into opens from the bottom, by a press on its words.
+function openFlowPart(name) {
+  const whole = lastFlow?.find(([part]) => part === name)?.[1], rows = whole > 0 && splitOf(budgetSplits()[name] || [], whole, Infinity, { tone: partTone(lastFlow, name), words: wordsOf(name) });
+  if (!rows) return;
+  const share = v => Math.round(100 * v / whole) + '%';
+  const sheet = openSheet({ title: name, sub: money(whole) + ' בחודש', html: `<ul class="flow-detail">${rows.map(g => `<li style="--tone:${g.fill};--part:${(100 * g.v / whole).toFixed(2)}%"><span>${escapeHtml(g.name)}</span><b class="num">${money(g.v)}</b><small class="num">${share(g.v)}</small><i></i></li>`).join('')}</ul>` });
+  addEventListener('hashchange', sheet.close, { once: true });
+}
+$('chart').addEventListener('click', e => { const part = e.target.closest('[data-flow-part]'); if (part) openFlowPart(part.dataset.flowPart); });
+$('chart').addEventListener('keydown', e => { const part = (e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-flow-part]'); if (part) { e.preventDefault(); openFlowPart(part.dataset.flowPart); } });
 // What is left of the month: from 500 shekels it is green, below zero red, and between them as any other number.
 const ENOUGH = 500;
 function leftTone(parts) {

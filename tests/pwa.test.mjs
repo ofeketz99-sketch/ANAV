@@ -65,6 +65,8 @@ test('a server that fails opens the copy, whole; a copy that cannot be finished 
 
 test('the manifest is one a browser installs', () => {
   const m = JSON.parse(readFileSync(at('manifest.webmanifest'), 'utf8'));
-  assert.equal(m.display, 'standalone'); assert.ok(m.icons.some(i => i.sizes === '192x192') && m.icons.some(i => i.sizes === '512x512') && m.icons.some(i => i.purpose === 'maskable'));
+  assert.equal(m.display, 'standalone'); assert.ok(m.icons.some(i => i.sizes === '192x192') && m.icons.some(i => i.sizes === '512x512'));
+  // With a maskable icon beside them, Android drew the symbol cut, inside a white ring. Tali has none, and is drawn whole.
+  assert.ok(m.icons.every(i => i.purpose === 'any'));
   for (const i of m.icons) assert.ok(existsSync(at(i.src.split('?')[0])), i.src);
 });

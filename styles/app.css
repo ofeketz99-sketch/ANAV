@@ -234,6 +234,12 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 .budget-flow { display: grid; gap: 10px; padding: 8px 0; }
 .flow-part > path { opacity: .3; transition: opacity .15s ease; } .flow-part:hover > path { opacity: .5; }
 .flow-name { fill: var(--ink-2); font-size: 13px; } .flow-sum { fill: var(--ink); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; } .flow-line { fill: var(--ink-2); font-size: 12px; } .flow-line .flow-sum { font-size: 12.5px; } .flow-line.is-head { font-size: 13px; } .flow-line.is-head .flow-sum { font-size: 13.5px; } .flow-sum.is-over { fill: var(--loss); }
+/* On a phone: a part that opens has a box around its words and an arrow, and its items are in a window from the bottom. */
+.flow-part.is-more { cursor: pointer; outline: none; } .flow-tap { fill: var(--accent-soft); stroke: var(--line-strong); } .flow-part.is-more:is(:active, :focus-visible) .flow-tap { stroke: var(--accent); stroke-width: 2; }
+.flow-part.is-more > .flow-arrow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 1; }
+.flow-detail { display: grid; gap: 16px; margin: 4px 0 6px; padding: 0; list-style: none; }
+.flow-detail li { display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; align-items: baseline; gap: 6px 10px; font-size: 15px; } .flow-detail li > span { overflow-wrap: anywhere; } .flow-detail li > small { color: var(--ink-3); font-size: 13px; text-align: end; }
+.flow-detail li > i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(var(--tone) 0 0) right / var(--part) 100% no-repeat var(--rail); }
 .bar-row { display: grid; grid-template-columns: 7.5em 1fr 6em; align-items: center; gap: 10px; font-size: 14px; }
 .bar-label { color: var(--ink-3); }
 .bar-track { height: 12px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
@@ -2089,8 +2095,9 @@ html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: non
 
 /* ── Expenses written down when they happen (quick-view.js): the ring of the icon, the panel, and the month as it goes ── */
 /* The ring is how much of the month's budget is used: the accent, orange when the pace is too fast, red when it is over. */
-.quick-btn { position: relative; border-radius: 50%; } .quick-btn::after { content: ''; position: absolute; inset: 1px; border-radius: 50%; padding: 2.5px; background: conic-gradient(var(--tone, var(--accent)) var(--part, 0%), var(--rail) 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
-.icon-btn.quick-btn { border-color: transparent; background-color: transparent; } .icon-btn.quick-btn:hover, .icon-btn.quick-btn[aria-expanded="true"] { background-color: var(--accent-soft); border-radius: 50%; } .quick-btn svg { width: 17px; height: 17px; }
+/* Its hole is a circle drawn from the middle. Cut out as a box it was rounded to whole pixels, and came out flat on two sides. */
+.icon-btn.quick-btn { position: relative; border-radius: 50%; } .icon-btn.quick-btn::after { content: ''; position: absolute; inset: 1px; border-radius: 50%; background: conic-gradient(var(--tone, var(--accent)) var(--part, 0%), var(--rail) 0); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.25px)); pointer-events: none; }
+.icon-btn.quick-btn { border-color: transparent; background-color: transparent; } .icon-btn.quick-btn:hover, .icon-btn.quick-btn[aria-expanded="true"] { background-color: var(--accent-soft); border-radius: 50%; } .icon-btn.quick-btn svg { width: 17px; height: 17px; }
 .phone .topbar .quick-btn svg { width: 19px; height: 19px; }
 #quickPanel { width: 380px; } #quickForm { display: grid; gap: 12px; } #quickForm :is(input, select) { width: 100%; min-width: 0; }
 #quickForm .quick-sum { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 2px 14px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--field); color: var(--ink-3); font-size: 26px; font-weight: 700; } #quickForm .quick-sum:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }

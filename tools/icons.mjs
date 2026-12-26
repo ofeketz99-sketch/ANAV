@@ -17,13 +17,9 @@ await new Promise(r => { ws.onopen = r; });
 ws.onmessage = e => { const m = JSON.parse(e.data); wait[m.id]?.(m); };
 const call = (method, params = {}) => new Promise((ok, no) => { const id = ++n; wait[id] = m => (m.error ? no(new Error(m.error.message)) : ok(m.result)); ws.send(JSON.stringify({ id, method, params })); });
 const load = (name, file) => call('Runtime.evaluate', { awaitPromise: true, expression: `(async()=>{const i=new Image;i.src='data:image/png;base64,${fs.readFileSync(file).toString('base64')}';await i.decode();window.${name}=i})()` });
-// scale < 1 leaves room around the picture, for Android's round cut; the ground there is the picture's own edge, stretched
-const png = async (name, size, scale = 1) => {
+const png = async (name, size) => {
   const r = await call('Runtime.evaluate', { returnByValue: true, expression: `(()=>{const at=(from,z)=>{const c=document.createElement('canvas');c.width=c.height=z;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(from,0,0,z,z);return c};
-    let a=${name},z=1024;const to=Math.round(${size * scale});while(z/2>=to){z/=2;a=at(a,z)}a=at(a,to);
-    if(to!==${size}){const c=document.createElement('canvas');c.width=c.height=${size};const x=c.getContext('2d'),m=Math.floor((${size}-to)/2),e=${size}-m-to;
-      for(const[sx,sw,dx,dw]of[[0,1,0,m],[0,to,m,to],[to-1,1,m+to,e]])for(const[sy,sh,dy,dh]of[[0,1,0,m],[0,to,m,to],[to-1,1,m+to,e]])x.drawImage(a,sx,sy,sw,sh,dx,dy,dw,dh);a=c}
-    return a.toDataURL().split(',')[1]})()` });
+    let a=${name},z=1024;const to=${size};while(z/2>=to){z/=2;a=at(a,z)}a=at(a,to);return a.toDataURL().split(',')[1]})()` });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
   return Buffer.from(r.result.value, 'base64');
 };
@@ -33,7 +29,6 @@ try {
   for (const z of [192, 512, 1024]) out(`icons/icon-${z}.png`, await png('tile', z));
   out('icons/favicon-32.png', await png('tile', 32));
   out('icons/apple-touch-icon.png', await png('square', 180));
-  out('icons/icon-maskable-512.png', await png('square', 512, .8));
   const sizes = [16, 24, 32, 48, 64, 128, 256], pics = [];
   for (const z of sizes) pics.push(await png('tile', z));
   const head = Buffer.alloc(6 + 16 * sizes.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(sizes.length, 4);

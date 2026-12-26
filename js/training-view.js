@@ -479,7 +479,7 @@ export function createTraining({ get, set, onTab }) {
   }
   function planSide(c) {
     const why = T.whysOf(c.plan.side), to = c.plan.side > 0 ? 'לונג' : 'שורט';
-    return `<div class="tr-scroll"><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${c.plan.side > 0}">לונג</button><button type="button" data-side="-1" aria-pressed="${c.plan.side < 0}">שורט</button></div>
+    return `<div class="tr-scroll"><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${c.plan.side > 0}">${icon('trending-up')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.plan.side < 0}">${icon('trending-up', 'is-down')} שורט</button></div>
       <div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
       <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p>

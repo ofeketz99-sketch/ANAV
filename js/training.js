@@ -184,16 +184,25 @@ export const verdictOf = r => r.mine || r.why?.verdict || null;
 // ── Reasons ──
 // Every reason to enter has its opposite, a reason to pass, and both are worded for the side: [to enter long, to pass on it, to enter short, to pass on it].
 const REASONS = [
-  ['מגמת עלייה ברורה', 'אין מגמת עלייה', 'מגמת ירידה ברורה', 'אין מגמת ירידה'],
-  ['פריצה למעלה', 'אין פריצה', 'שבירה למטה', 'אין שבירה'],
+  ['מגמת עלייה', 'אין מגמה', 'מגמת ירידה', 'אין מגמה'],
+  ['פריצה', 'אין פריצה', 'שבירה', 'אין שבירה'],
   ['צלב זהב', 'צלב מוות', 'צלב מוות', 'צלב זהב'],
-  ['RSI תומך בעלייה', 'RSI נגד עלייה', 'RSI תומך בירידה', 'RSI נגד ירידה'],
-  ['פעולת מחיר חיובית', 'פעולת מחיר שלילית', 'פעולת מחיר שלילית', 'פעולת מחיר חיובית'],
-  ['הגעה לתמיכה', 'קרוב להתנגדות', 'הגעה להתנגדות', 'קרוב לתמיכה'],
-  ['הימור על היפוך לעלייה', 'אין סימני היפוך', 'הימור על היפוך לירידה', 'אין סימני היפוך'],
-  ['כניסה אחרי תיקון', 'המחיר עלה יותר מדי', 'כניסה אחרי קפיצה', 'המחיר ירד יותר מדי'],
-  ['יחס משתלם', 'יחס לא משתלם', 'יחס משתלם', 'יחס לא משתלם'],
+  ['RSI בעד', 'RSI נגד', 'RSI בעד', 'RSI נגד'],
+  ['מחיר חזק', 'מחיר חלש', 'מחיר חלש', 'מחיר חזק'],
+  ['תמיכה', 'התנגדות', 'התנגדות', 'תמיכה'],
+  ['היפוך', 'אין היפוך', 'היפוך', 'אין היפוך'],
+  ['תיקון', 'מתוח', 'קפיצה', 'מתוח'],
+  ['יחס טוב', 'יחס חלש', 'יחס טוב', 'יחס חלש'],
 ];
+// The names these reasons had before, so that the statistics count them as one. A list: for a long, and for a short.
+const WERE = {
+  'מגמה ברורה': ['מגמת עלייה', 'מגמת ירידה'], 'מגמת עלייה ברורה': 'מגמת עלייה', 'מגמת ירידה ברורה': 'מגמת ירידה', 'מגמה לא ברורה': 'אין מגמה', 'אין מגמת עלייה': 'אין מגמה', 'אין מגמת ירידה': 'אין מגמה',
+  'פריצה למעלה': 'פריצה', 'שבירה למטה': 'שבירה', 'RSI תומך בעלייה': 'RSI בעד', 'RSI תומך בירידה': 'RSI בעד', 'RSI': 'RSI בעד', 'RSI נגד עלייה': 'RSI נגד', 'RSI נגד ירידה': 'RSI נגד',
+  'פעולת מחיר חיובית': 'מחיר חזק', 'פעולת מחיר שלילית': 'מחיר חלש', 'פעולת מחיר': ['מחיר חזק', 'מחיר חלש'], 'הגעה לתמיכה': 'תמיכה', 'קרוב לתמיכה': 'תמיכה', 'הגעה להתנגדות': 'התנגדות', 'קרוב להתנגדות': 'התנגדות',
+  'הימור על היפוך': 'היפוך', 'הימור על היפוך לעלייה': 'היפוך', 'הימור על היפוך לירידה': 'היפוך', 'אין סימני היפוך': 'אין היפוך', 'כניסה אחרי תיקון': 'תיקון', 'כניסה אחרי קפיצה': 'קפיצה',
+  'מחיר מתוח': 'מתוח', 'המחיר עלה יותר מדי': 'מתוח', 'המחיר ירד יותר מדי': 'מתוח', 'יחס משתלם': 'יחס טוב', 'יחס לא משתלם': 'יחס חלש',
+};
+export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(WERE, t) ? [WERE[t]].flat().at(side > 0 ? 0 : -1) : t)))];
 export const whysOf = side => { const k = side > 0 ? 0 : 2; return { enter: REASONS.map(r => r[k]), pass: REASONS.map(r => r[k + 1]) }; };
 /** The reasons that were chosen, in the words of the other side. */
 export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
@@ -260,7 +269,7 @@ const openOf = t => { const o = goodOpen(t.open), pos = o && t.managed ? goodPos
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
-    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= MOST)).slice(-LIMIT).map(r => (r.acts === undefined ? r : { ...r, acts: goodActs(r.acts) }));
+    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= MOST)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
     version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true },

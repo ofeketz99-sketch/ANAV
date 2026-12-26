@@ -235,5 +235,7 @@ test('the target after one that was reached is ahead of the price, on both sides
 });
 test('each reason to pass is the opposite of one to enter, in the words of the side', () => {
   for (const side of [1, -1]) { const w = T.whysOf(side), all = [...w.enter, ...w.pass]; assert.equal(w.enter.length, w.pass.length); assert.equal(new Set(all).size, all.length); assert.deepEqual(T.turnTags(T.turnTags(all, side, -side), -side, side), all); }
-  assert.deepEqual(T.turnTags(['צלב זהב', 'קרוב להתנגדות', 'RSI'], 1, -1), ['צלב מוות', 'קרוב לתמיכה', 'RSI']);
+  assert.deepEqual(T.turnTags(['צלב זהב', 'התנגדות', 'אחר'], 1, -1), ['צלב מוות', 'תמיכה', 'אחר']);
+  // The names of before are read as the names of now.
+  assert.deepEqual(T.nowTags(['מגמה ברורה', 'RSI', 'RSI תומך בירידה', 'תנועה חריגה'], -1), ['מגמת ירידה', 'RSI בעד', 'תנועה חריגה']);
 });

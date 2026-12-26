@@ -53,12 +53,14 @@ const lab = hex => {
 };
 export const apart = (a, b) => { const y = lab(b); return Math.hypot(...lab(a).map((v, i) => v - y[i])); };
 /** The seven colours beside this accent. The first that is too close to it gives its place to the original indigo,
- *  and any that is still close to the accent goes to the end. */
+ *  and any that is still close to the accent goes to the end. The grey is always --c7, so what must not be grey knows what to skip. */
 export function seriesOf(accent, dark) {
-  const list = [...SERIES[dark ? 'dark' : 'light']], near = list.findIndex(c => apart(c, accent) < 0.15);
+  const list = [...SERIES[dark ? 'dark' : 'light']], grey = list[5], near = list.findIndex(c => apart(c, accent) < 0.15);
   if (near >= 0) { const indigo = dark ? onDark(ACCENTS.indigo[1]) : ACCENTS.indigo[1]; if (apart(indigo, accent) > 0.15) list[near] = indigo; }
   const close = c => apart(c, accent) < 0.125;
-  return [...list.filter(c => !close(c)), ...list.filter(close)];
+  const out = [...list.filter(c => !close(c)), ...list.filter(close)], at = out.indexOf(grey);
+  if (at >= 0) out.splice(5, 0, ...out.splice(at, 1));
+  return out;
 }
 
 let now = {};
@@ -73,6 +75,7 @@ function paint(settings, dark, root) {
   root.style.setProperty('--accent', shade(accent));
   seriesOf(shade(accent), dark).forEach((c, i) => root.style.setProperty(`--c${i + 2}`, c));
   root.style.setProperty('--accent-own', accent);   // the backdrop is drawn from the colour itself
+  root.toggleAttribute('data-menu-tones', settings?.menu === 'area');
   root.toggleAttribute('data-tones', tone !== TONES.classic);
   root.style.setProperty('--gain', shade(tone[1]));
   root.style.setProperty('--loss', shade(tone[2]));

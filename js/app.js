@@ -1334,6 +1334,8 @@ function route() {
   if (areaNow() !== 'training') training.leave();
   // The screen itself, for the next visit: also the ones that have no area of their own.
   saveShell({ last: head ? '#' + head + (sub ? '/' + sub : '') : '#' + current });
+  // Behind a screen that is mostly a long table the background steps back.
+  document.body.toggleAttribute('data-quiet', (areaNow() === 'portfolio' && ['log', 'holdings'].includes(portfolioView.view())) || (areaNow() === 'budgets' && ['charges', 'fixed', 'months', 'labels'].includes(budgetView.tab())));
   fitTables();
   syncTopbar();
 }

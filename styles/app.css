@@ -205,6 +205,7 @@ input:focus { outline: none; border-color: var(--line-hover); box-shadow: 0 0 0 
 @keyframes glow-drift { from { transform: translate3d(-9%, -7%, 0) scale(.94); } to { transform: translate3d(12%, 11%, 0) scale(1.14); } }
 @keyframes dots-drift { to { transform: translate3d(22px, 22px, 0); } }
 .bg-art[data-move="slow"] :is(.art, .scene *) { animation-duration: 60s; } .bg-art[data-move="slow"] .scene.scene-dots { animation-duration: 30s; }
+.bg-art { transition: opacity .5s ease; } body[data-quiet] > .bg-art { opacity: .35; }
 .bg-art[data-move="off"] :is(.art, .scene, .scene *) { animation: none !important; }
 @media (max-width: 1050px) { .art-ring, .art-prism { display: none; } }
 
@@ -506,6 +507,9 @@ input[type="range"]:disabled { cursor: not-allowed; }
 .spine path.is-near { stroke: var(--spine-near); }
 .spine .spine-mark { stroke: var(--a600); stroke-opacity: .34; stroke-width: 2.2; stroke-linecap: butt; }
 .tree-item, .tree summary { transition: background-color .14s ease, color .14s ease; }
+/* A colour for each area of the menu, for whoever chose it in the settings. What is open or under the pointer stays in the accent. */
+:root[data-menu-tones] .tree ul { --zone: var(--c4); } :root[data-menu-tones] .tree ul[data-area="portfolio"] { --zone: var(--c2); } :root[data-menu-tones] .tree ul[data-area="budgets"] { --zone: var(--c3); }
+:root[data-menu-tones] .tree ul:not([data-area="calc"]) .tree-item:not([aria-current="page"], :hover) .ico { background: color-mix(in srgb, var(--zone) 15%, var(--surface)); color: color-mix(in oklab, var(--zone) 72%, var(--ink)); }
 .tree-item[aria-current="page"] .ico { background: linear-gradient(160deg, var(--a400), var(--a600)); box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--a600) 45%, transparent); color: var(--on-accent); }
 /* A closed group that holds the open page keeps a small dot beside its name. */
 .tree summary > span::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-start: 8px; border-radius: 50%; background: var(--a500); scale: 0; transition: scale .18s cubic-bezier(.34, 1.56, .64, 1); }
@@ -1954,7 +1958,7 @@ html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: non
 .cal-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: clamp(3px, .7vw, 8px); margin: 16px 0; }
 .cal-col { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; color: var(--ink-3); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; } .cal-col b { color: var(--ink); }
 .cal-tube { display: flex; align-items: flex-end; width: 100%; height: 110px; margin-bottom: 5px; border-radius: var(--r-ctl); overflow: hidden; background: var(--hover); }
-.cal-tube i { width: 100%; background: color-mix(in srgb, var(--accent) 45%, var(--surface)); } .is-day .cal-tube i { background: var(--accent); }
+.cal-tube i { width: 100%; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); } .is-day .cal-tube i { background: var(--accent); }
 :is(.cal-tube, .cal-days > span).is-shut { background: repeating-linear-gradient(135deg, var(--hover) 0 5px, transparent 5px 9px); }
 .cal-dots { display: flex; gap: 2px; height: 12px; align-items: center; }
 .cal-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-block: 14px; border-block: 1px solid var(--line); text-align: center; }
@@ -2003,7 +2007,7 @@ html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: non
 :is(#planBody, .plan-pop) input::placeholder { color: var(--ink-3); opacity: .85; font-weight: 500; } #planBody input[type="number"], .plan-pop input[type="number"] { appearance: textfield; -moz-appearance: textfield; } #planBody input::-webkit-inner-spin-button, .plan-pop input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .plan-other { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
 .plan-now { display: flex; align-items: center; gap: 9px; } .plan-now > b { flex: none; min-width: 46px; font-weight: 700; }
-.plan-meter { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--rail); } .plan-meter > i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 4px; background: var(--sec); transition: width .25s ease; } .plan-meter > b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--ink); } .plan-meter > b[hidden] { display: none; }
+.plan-meter { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--rail); } .plan-meter > i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 4px; background: var(--sec); transition: width .25s ease; } .plan-meter.is-over > i { background: linear-gradient(to left, var(--sec) var(--upto), color-mix(in oklab, var(--sec) 52%, black) var(--upto)); box-shadow: inset 0 0 0 1px var(--sec); } .plan-meter > b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--ink); } .plan-meter > b[hidden] { display: none; }
 .plan-gap { font-size: 12.5px; font-weight: 600; color: var(--ink-3); white-space: nowrap; } .plan-gap[data-status="short"] { color: var(--ink); } .plan-gap[data-status="over"] { color: var(--warn-ink); }
 .plan-row .icon-btn { border-color: transparent; background: transparent; color: var(--ink-3); } .plan-lock[aria-pressed="true"] { color: var(--accent); }
 .is-loose > .link-btn { font: inherit; font-weight: 700; text-align: start; cursor: pointer; }

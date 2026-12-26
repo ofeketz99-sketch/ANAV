@@ -9,8 +9,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<':
 export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--c${i})`);
 export const COLOR_NAMES = ['הצבע הראשי', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק'];
 const colorAt = i => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
-/** The colours names already have elsewhere (the sectors of the plan). Only when all have one and no two share it, and no other colour was chosen for the chart. */
-export const tonesFor = (tones, names, chosen) => { const t = tones && !chosen ? names.map(n => tones[n]) : []; return t.length && t.every(Number.isInteger) && new Set(t).size === t.length ? t.map(i => `var(--c${i})`) : null; };
+/** The colours names already have elsewhere (the sectors of the plan). Only when all have one and no two share it (but the grey of 0, for what has none of its own), and no other colour was chosen for the chart. */
+export const tonesFor = (tones, names, chosen) => { const t = tones && !chosen ? names.map(n => tones[n]) : [], own = t.filter(Boolean); return t.length && t.every(Number.isInteger) && new Set(own).size === own.length ? t.map(i => `var(--c${i})`) : null; };
 const UP = 'var(--gain-fill)', DOWN = 'var(--loss-fill)';
 
 // ── Numbers ──
@@ -116,12 +116,13 @@ function axes(r, cfg, W, H, named, all = r.series) {
   // Bars that are alone on their plot are green and red when some of them are below zero.
   const fillOf = (s, y) => (!bars || stacked || r.plain || s.group || all.some(t => t !== s && t.axis === s.axis) ? colOf(s) : y < 0 ? DOWN : s.points.some(p => p.y < 0) ? UP : colOf(s));
   // One target for each place on the axis: its details name every series there.
+  const each = bars && single && !stacked && r.plain ? tonesFor(r.tones, xs.map(String), cfg.color) : null;   // one bar for each name
   xs.forEach((x, i) => {
     const at = r.series.map((s, j) => ({ s, j, p: s.points[i] })).filter(o => Number.isFinite(o.p.y));
     if (!at.length) return;
     let marks = '', p0 = 0, m0 = 0;
     if (bars) at.forEach(({ j, p }) => {
-      const fill = single && !stacked ? (r.plain ? col(0) : p.y >= 0 ? (lo < 0 ? UP : col(0)) : DOWN) : col(j);
+      const fill = single && !stacked ? (r.plain ? each?.[i] || col(0) : p.y >= 0 ? (lo < 0 ? UP : col(0)) : DOWN) : col(j);
       if (stacked) { const a = p.y >= 0 ? p0 : m0; marks += `<rect class="ch-mark" x="${(X(i) - bw / 2).toFixed(1)}" y="${Math.min(Y(a), Y(a + p.y)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(Y(a) - Y(a + p.y)) - 1.5).toFixed(1)}" rx="2" fill="${fill}"/>`; if (p.y >= 0) p0 += p.y; else m0 += p.y; } else marks += bar(X(i) - bw * per / 2 + bw * j + .5, base, Y(p.y), bw - 1, fill);
     });
     else marks = `<line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>`;
@@ -141,6 +142,7 @@ function axes(r, cfg, W, H, named, all = r.series) {
 
 // Sorted bars with their names beside them, as many as the height holds. A longer list ends with a line that joins the rest;
 // where some are below zero (a loss, a refund) the lowest are kept as well, since they are as telling as the highest.
+const REST = 'כל השאר';
 function rows(r, cfg, W, height) {
   const s = r.series[0], all = s.points.map((p, i) => ({ p, x: String(p.x ?? r.xs[i]), y: p.y })).filter(o => Number.isFinite(o.y) && (cfg.type !== 'donut' || o.y > 0)).sort((a, b) => b.y - a.y);
   if (!all.length) return none('אין נתונים בטווח.');
@@ -149,12 +151,13 @@ function rows(r, cfg, W, height) {
   const RH = Math.max(22, Math.min(34, (height - 4) / list.length)), H = Math.max(height, list.length * RH + 4), pad = Math.min(5, RH * .2);
   const name = Math.min(160, Math.round(W * .32)), lo = Math.min(0, ...all.map(o => o.y)), hi = Math.max(0, ...all.map(o => o.y)) || 1;
   const right = W - name - (lo < 0 ? 54 : 6), left = 58, X = v => right - (v - lo) / (hi - lo) * (right - left), total = cfg.type === 'donut' ? all.reduce((a, o) => a + o.y, 0) : 0;
+  const own = tonesFor(r.tones, list.map(o => o?.x ?? REST), cfg.color);
   let g = `<line x1="${X(0).toFixed(1)}" x2="${X(0).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line-strong)"/>`;
   list.forEach((o, i) => {
     const y = 2 + i * RH;
     if (!o) { g += text(W - 2, y + RH / 2 + 4, `ועוד ${rest.length}, ביחד ${total ? nf1.format(rest.reduce((a, x) => a + x.y, 0) / total * 100) + '%' : full(rest.reduce((a, x) => a + x.y, 0), s.unit)}`, { anchor: 'start', size: 12, extra: ' direction="rtl"' }); return; }
     const a = X(0), b = X(o.y), v = total ? nf1.format(o.y / total * 100) + '%' : short(o.y, s.unit), he = hebrew(o.x);
-    g += `<g class="ch-hit"${ids(o.p)}${tip(o.x, [[s.name, full(o.y, s.unit)], total ? ['חלק', v] : null])}><rect class="ch-ghost" x="0" y="${y.toFixed(1)}" width="${W}" height="${RH.toFixed(1)}" fill="transparent"/><rect class="ch-mark" x="${Math.min(a, b).toFixed(1)}" y="${(y + pad).toFixed(1)}" width="${Math.max(1, Math.abs(a - b)).toFixed(1)}" height="${(RH - 2 * pad).toFixed(1)}" rx="3" fill="${o.y < 0 ? DOWN : colorAt(cfg.color || 0)}"/>`
+    g += `<g class="ch-hit"${ids(o.p)}${tip(o.x, [[s.name, full(o.y, s.unit)], total ? ['חלק', v] : null])}><rect class="ch-ghost" x="0" y="${y.toFixed(1)}" width="${W}" height="${RH.toFixed(1)}" fill="transparent"/><rect class="ch-mark" x="${Math.min(a, b).toFixed(1)}" y="${(y + pad).toFixed(1)}" width="${Math.max(1, Math.abs(a - b)).toFixed(1)}" height="${(RH - 2 * pad).toFixed(1)}" rx="3" fill="${o.y < 0 ? DOWN : own?.[i] || colorAt(cfg.color || 0)}"/>`
       + text(o.y < 0 ? b + 5 : b - 5, y + RH / 2 + 4, v, { anchor: o.y < 0 ? 'start' : 'end', ink: '--ink-2' })
       + text(W - 2, y + RH / 2 + 4, name_(o.x), { anchor: he ? 'start' : 'end', size: 12, ink: '--ink', extra: ` direction="${he ? 'rtl' : 'ltr'}"` }) + '</g>';
   });

@@ -14,9 +14,23 @@ export function periodText(months, range = 'all') {
   return !l.length ? 'אין חודשים בתקופה' : l.length === 1 ? B.monthName(l[0]) : `${B.monthName(l[0])} עד ${B.monthName(l.at(-1))} · ${l.length} חודשים`;
 }
 
+const TONES = [1, 2, 3, 4, 5, 6, 8, 9];   // without the seventh: a grey, as what has no colour of its own
+/** The colour of each category, the same in every chart, month and card. s: the whole budget. The first to appear chooses first (in the
+ * same month, the larger), so a new month never changes the colour of what is already there. After eight, the rest are grey. */
+export function catTones(s) {
+  const C = B.catalog(s), order = [], out = { [NOCAT]: 0, 'כל השאר': 0 };
+  for (const k of Object.keys(s.months).sort()) {
+    const sums = new Map();
+    for (const r of s.months[k].rows) if (r.cat && r.share !== 0 && C.name(r.cat)) sums.set(r.cat, (sums.get(r.cat) || 0) + B.mine(r));
+    order.push(...[...sums].filter(([id]) => !order.includes(id)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id));
+  }
+  order.forEach((id, i) => { out[C.name(id)] = TONES[i] ?? 0; });
+  return out;
+}
+
 /** s: the budget (already of one card, if one is chosen). shown: { cur, rate }. range: a key of budgetRanges. last: the newest
- * month of the comparison between months. whole: every card is counted, so the user's ceiling for a month applies. */
-export function budgetDatasets(s, { shown = { cur: 'ILS', rate: 1 }, range = 'all', last = '', whole = true } = {}) {
+ * month of the comparison between months. tones: the colours of the categories (catTones). whole: every card is counted, so the user's ceiling for a month applies. */
+export function budgetDatasets(s, { shown = { cur: 'ILS', rate: 1 }, range = 'all', last = '', whole = true, tones = null } = {}) {
   const C = B.catalog(s), all = Object.keys(s.months).sort(), months = within(all, range), unit = shown.cur, in_ = v => v / shown.rate;
   const near = (last && months.includes(last) ? months.slice(0, months.indexOf(last) + 1) : months).slice(-3);
   const cardName = Object.fromEntries(B.cardList(s).map(c => [c.card, s.cardNames?.[c.card] || (c.issuer ? c.issuer + ' ' : '') + c.card]));
@@ -42,11 +56,11 @@ export function budgetDatasets(s, { shown = { cur: 'ILS', rate: 1 }, range = 'al
   }
   return {
     charges: { label: 'חיובים', key: 'charges', rows, limits: whole && B.ceiling(s.settings) ? [{ x: 'month', grain: 'month', field: 'amount', label: 'התקרה שהגדרת לחודש', value: in_(s.settings.high * 100) }] : [], fields: {
-      date: { label: 'תאריך הקנייה', type: 'date' }, name: { label: 'בית עסק', type: 'cat' }, amount: money('סכום'), cat: { label: 'קטגוריה', type: 'cat' }, sub: { label: 'תת קטגוריה', type: 'cat' }, card: { label: 'כרטיס', type: 'cat' }, need: { label: 'צורך או מותרות', type: 'cat' }, type: { label: 'שוטף או חד״פ', type: 'cat' },
+      date: { label: 'תאריך הקנייה', type: 'date' }, name: { label: 'בית עסק', type: 'cat' }, amount: money('סכום'), cat: { label: 'קטגוריה', type: 'cat', tones }, sub: { label: 'תת קטגוריה', type: 'cat' }, card: { label: 'כרטיס', type: 'cat' }, need: { label: 'צורך או מותרות', type: 'cat' }, type: { label: 'שוטף או חד״פ', type: 'cat' },
       month: { label: 'חודש', type: 'date', grain: 'month' }, standing: { label: 'הוראת קבע או רכישה', type: 'cat' }, weekday: { label: 'יום בשבוע', type: 'cat', order: DAYS, only: true }, dom: { label: 'יום בחודש', type: 'cat', order: DOM, only: true },
       recent: { label: 'שלושת החודשים האחרונים', type: 'cat', order: near.map(k => B.monthName(k)).reverse(), only: true }, ...Object.fromEntries((s.dims || []).map(d => ['tag:' + d.id, { label: d.name, type: 'cat' }])) } },
-    shops: { label: 'בתי עסק', key: 'shops', rows: [...shops.values()], fields: { name: { label: 'בית עסק', type: 'cat' }, cat: { label: 'קטגוריה', type: 'cat' }, n: { label: 'מספר חיובים', type: 'num', unit: 'count', plain: true }, avg: money('ממוצע לחיוב'), total: money('סך הכול') } },
-    cats: { label: 'קטגוריות לפי חודש', key: 'cats', rows: catRows, fields: { month: { label: 'חודש', type: 'date', grain: 'month' }, cat: { label: 'קטגוריה', type: 'cat' }, total: money('הוצאה בחודש'), target: money('יעד לחודש'), diff: { label: 'מעל היעד', type: 'num', unit, plain: true }, goal: { label: 'יעד', type: 'cat' } } },
+    shops: { label: 'בתי עסק', key: 'shops', rows: [...shops.values()], fields: { name: { label: 'בית עסק', type: 'cat' }, cat: { label: 'קטגוריה', type: 'cat', tones }, n: { label: 'מספר חיובים', type: 'num', unit: 'count', plain: true }, avg: money('ממוצע לחיוב'), total: money('סך הכול') } },
+    cats: { label: 'קטגוריות לפי חודש', key: 'cats', rows: catRows, fields: { month: { label: 'חודש', type: 'date', grain: 'month' }, cat: { label: 'קטגוריה', type: 'cat', tones }, total: money('הוצאה בחודש'), target: money('יעד לחודש'), diff: { label: 'מעל היעד', type: 'num', unit, plain: true }, goal: { label: 'יעד', type: 'cat' } } },
   };
 }
 

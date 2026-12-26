@@ -18,7 +18,7 @@ import { createIncomeView } from './income-view.js';
 import { createBoards } from './boards-view.js';
 import { ChartData } from './chart-data.js';
 import { drawResult, dayLabel } from './charts.js';
-import { budgetDatasets, budgetRanges, periodText, budgetBoard, PACE, SPLIT, STACK } from './budget-charts.js';
+import { budgetDatasets, catTones, budgetRanges, periodText, budgetBoard, PACE, SPLIT, STACK } from './budget-charts.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -41,6 +41,7 @@ const STATUS = {
   off: ['לא נכללים', r => r.share === 0],
   all: ['הכול', () => true],
 };
+const ODD = .12;   // how far from its average a month has to be to stand out in the table
 const PAGE = 60;   // rows of the long list drawn at first; the rest come as it is scrolled
 const CHIPS = ['all', 'wait', 'nocat', 'review', 'done', 'off'];
 
@@ -175,7 +176,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   // ---------- charts: a board of the budget's own, and a few that stand at the top of other screens ----------
   const hasGoals = s => Object.values(s.targets || {}).some(v => v > 0);
-  const chartData = (more = {}) => budgetDatasets(seen(state()), { shown, whole: !card, ...more });
+  const chartData = (more = {}) => budgetDatasets(seen(state()), { shown, whole: !card, tones: catTones(state()), ...more });
   const openCharges = { says: 'לחיצה על שורה מציגה את כל החיובים של בית העסק.', go: r => find(r.name) };
   const boards = typeof document === 'undefined' ? null : createBoards({   // the tests have no page
     root: 'budChartsPanel', get: () => getStore().budgetBoards, set: d => { setStore({ ...getStore(), budgetBoards: d }); persist(); },
@@ -293,7 +294,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     renderSummary(s, rows, cur);
     renderGoals(s, cur);
     // One chart of this month alone, and one of it beside the two before it.
-    strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown }).charges, pace: chartData({ last: cur }).charges }, 240);
+    strip('budMonthCharts', rows.length ? [SPLIT, { ...PACE, dataset: 'pace' }] : [], { charges: budgetDatasets({ ...s, months: { [cur]: { rows } } }, { shown, tones: catTones(s) }).charges, pace: chartData({ last: cur }).charges }, 240);
     tagHeads(s, 'budBody');
     renderRows(s, sorts.budBody ? sortCharges(rows, sorts.budBody, B.catalog(s), s.dims) : rows.slice().sort(newest));
   }
@@ -411,9 +412,16 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     const names = [...new Set(S.flatMap(x => Object.keys(x[1].cat)))].sort((a, b) => sum(b) - sum(a));
     const G = new Map(X.analyze(all, { card }, {}).groups.map(g => [g.id, g])), NONE = [NOCAT, 'ללא', X.NOCAT], groupOf = id => G.get(id) || (NONE.includes(id) ? G.get(X.NOCAT) : null);
     const more = id => { const g = groupOf(id); return `<td class="num"><b>${ils(sum(id))}</b></td><td class="num">${g ? ils(g.avg) : '–'}</td><td class="num">${g && g.share !== null ? pctOf(g.share) : '–'}</td>`; };
+    // A full month that is far from the usual of its category gets a pale shade: red above, green below.
+    const shade = (v, id, k) => {
+      const usual = groupOf(id)?.avg;
+      if (!v || !(usual > 0) || !spent(k)?.whole || Math.abs(v / usual - 1) < ODD) return '';
+      const off = v / usual - 1, by = Math.round(Math.abs(off) * 100);
+      return ` style="background: color-mix(in srgb, var(--${off > 0 ? 'loss' : 'gain'}) ${Math.min(20, Math.round(by * .42))}%, transparent)" title="${by}% ${off > 0 ? 'מעל' : 'מתחת ל'}${off > 0 ? ' ה' : ''}ממוצע"`;
+    };
     const name = id => (id === NOCAT || id === "ללא" || id === X.NOCAT ? NOCAT : (C.name(id) || id));
     $("budMonthsTable").innerHTML = `<thead><tr><th>קטגוריה</th><th>סה״כ</th><th title="ממוצע של החודשים המלאים">ממוצע לחודש</th><th title="מתוך ההוצאה בחודשים המלאים">אחוז</th>${S.map(([k]) => `<th><button type="button" class="btn-ghost" data-open-month="${esc(k)}">${esc(B.monthName(k))}</button></th>`).join("")}</tr></thead>
-      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${more(n)}${S.map(([, t]) => `<td class="num">${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}</tr>`).join("")}
+      <tbody>${names.map(n => `<tr><td><b>${esc(name(n))}</b></td>${more(n)}${S.map(([k, t]) => `<td class="num"${shade(t.cat[n], n, k)}>${t.cat[n] ? ils(t.cat[n]) : "–"}</td>`).join("")}</tr>`).join("")}
       <tr><td><b>סה״כ</b></td><td class="num"><b>${ils(S.reduce((n, [, t]) => n + t.total, 0))}</b></td><td></td><td></td>${S.map(([, t]) => `<td class="num"><b>${ils(t.total)}</b></td>`).join("")}</tr>${incomeRows(back)}</tbody>`;
     if (keys.length < 2) { $("budCmp").innerHTML = ""; return; }
     if (!keys.includes(ui.cmpA)) ui.cmpA = keys.includes(month) ? month : keys[keys.length - 1];

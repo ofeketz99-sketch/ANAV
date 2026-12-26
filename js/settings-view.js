@@ -48,6 +48,7 @@ export function createSettings({ get, areas, rates, on }) {
       + `<label class="swatch-own${preset ? '' : ' is-on'}" title="צבע אישי" style="--swatch:${accent}"><input type="color" value="${accent}" aria-label="צבע אישי" />${icon('pencil')}</label>`;
     seg('themePick', Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
+    seg('menuPick', [['one', 'צבע אחד'], ['area', 'לפי אזור']], s.menu === 'area' ? 'area' : 'one');
     $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg><input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" /></span>
       <select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
     $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
@@ -65,9 +66,10 @@ export function createSettings({ get, areas, rates, on }) {
   onSeg('themePick', v => on.look({ theme: v === 'light' ? undefined : v }));
   $('tonesPick').addEventListener('change', e => on.look({ tones: e.target.value }));
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
+  onSeg('menuPick', v => on.look({ menu: v === 'area' ? v : undefined }));
   onSeg('pressPick', v => on.look({ press: v }));
   $('averagesPick').addEventListener('input', e => { const { part } = e.target.dataset; if (part) on.average(e.target.closest('[data-average]').dataset.average, { [part]: part === 'width' ? Number(e.target.value) : e.target.value }); });
-  $('lookReset').addEventListener('click', () => { for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined }); drawLook(); });
+  $('lookReset').addEventListener('click', () => { for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined, menu: undefined }); drawLook(); });
 
   // ── Currency ──
   function drawMoney(note = '') {

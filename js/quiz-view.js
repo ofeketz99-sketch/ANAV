@@ -3,7 +3,8 @@
 import { TOPICS, AREAS, BY, keysOf, optOf } from './quiz-data.js';
 import * as Z from './quiz-score.js';
 import * as S from './quiz-store.js';
-import { results, firstMethod, tone, esc, dayOf } from './quiz-results.js';
+import { finished, trend, pairOf, compare } from './quiz-compare.js';
+import { results, firstMethod, comparison, trendCard, tone, esc, dayOf } from './quiz-results.js';
 import { ask, tell } from './ask.js';
 import { icon } from './icons.js';
 import { openMenu } from './more-menu.js';
@@ -15,7 +16,7 @@ const pick = (value, icn, label) => `<button type="button" data-pick="${value}">
 /** get() what is saved, set(state). known(): { facts, income } of the owner of the site (quiz-facts.js). */
 export function createQuiz({ get, set, known = () => ({ facts: {}, income: null }) }) {
   const box = document.getElementById('quizBody');
-  let view = 'list', open = '', data = { facts: {}, income: null };
+  let view = 'list', open = '', pair = null, data = { facts: {}, income: null };
   const state = () => S.read(get()), item = () => S.find(state(), open);
   const save = x => set(S.put(state(), x));
 
@@ -30,8 +31,9 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
   function list(st) {
     if (st.newer) return '<section class="card empty-card"><h2 tabindex="-1">השאלונים נשמרו בגרסה חדשה יותר של האתר</h2><p class="sub">מרעננים את הדף כדי לפתוח אותם. שום דבר לא נמחק.</p></section>';
     if (!st.items.length) return '<section class="card empty-card"><h2 tabindex="-1">עוד אין שאלונים</h2><p class="sub">השאלון משקף איך מתנהלים עם כסף, וכמה זה דומה למה שחשבת על עצמך.</p><button type="button" class="btn-primary" data-q="new">שאלון חדש</button></section>';
-    return `<section class="card qz-list"><div class="card-head"><h2 tabindex="-1">השאלונים</h2><button type="button" class="btn-primary" data-q="new">${icon('plus')} שאלון חדש</button></div>
-      <ul>${S.sorted(st).map(row).join('')}</ul><p class="sub">כדי למדוד שיפור פותחים שאלון חדש. עריכה של שאלון גמור מעדכנת את התוצאה שלו.</p></section>`;
+    const line = trend(st);
+    return `<section class="card qz-list"><div class="card-head"><h2 tabindex="-1">השאלונים</h2><span class="q-to">${finished(st).length > 1 ? `<button type="button" class="btn-ghost" data-q="compare">${icon('arrow-left-right')} השוואה</button>` : ''}<button type="button" class="btn-primary" data-q="new">${icon('plus')} שאלון חדש</button></span></div>
+      <ul>${S.sorted(st).map(row).join('')}</ul><p class="sub">כדי למדוד שיפור פותחים שאלון חדש. עריכה של שאלון גמור מעדכנת את התוצאה שלו.</p></section>${line ? trendCard(line) : ''}`;
   }
 
   // ── The data of the site beside an answer ────────────────────
@@ -53,7 +55,7 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
   // The answers of the question about a purchase that is too big, with the sum each percent is for this person.
   function withSum(x, q, id, label) {
     const pct = { u2: 2, u5: 5, u10: 10, over: 10 }[id];
-    return q.id === 'q45' && pct && data.income && isMine(x) ? `${label} (${id === 'over' ? 'מעל' : 'עד'} ${Math.round(data.income * pct / 1e4 / 10) * 10} ₪)` : label;
+    return q.id === 'q45' && pct && data.income && isMine(x) ? `${label} (${id === 'over' ? 'מעל' : 'עד'} ${(Math.round(data.income * pct / 1e4 / 10) * 10).toLocaleString('he-IL')} ₪)` : label;
   }
 
   // ── The questions ────────────────────────────────────────────
@@ -80,16 +82,18 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
   // ── Drawing ──────────────────────────────────────────────────
   function render(focus) {
     let x = S.find(state(), open);
-    if (!x) view = 'list';
+    if (view === 'compare') { const ids = finished(state()).map(y => y.id); if (!pair?.every(id => ids.includes(id))) pair = pairOf(state()); if (!pair) view = 'list'; }
+    else if (!x) view = 'list';
     else if (view === 'quiz') { const n = note(x); if (n !== x) save(x = n); }
     const st = state();
     const was = box.querySelector('.q-scroll'), at = was && x && Number(was.dataset.pos) === x.pos ? was.scrollTop : 0;
-    box.innerHTML = view === 'list' ? list(st) : view === 'result' ? (x.method === 1 ? firstMethod(x) : results(x)) : questions(x);
+    box.innerHTML = view === 'list' ? list(st) : view === 'compare' ? comparison(finished(st), pair, compare(...pair.map(id => S.find(st, id)))) : view === 'result' ? (x.method === 1 ? firstMethod(x) : results(x, finished(st).some(y => y.id !== x.id) && !!x.done)) : questions(x);
     if (at) box.querySelector('.q-scroll')?.scrollTo({ top: at, behavior: 'instant' });   // an answer does not move the list
     if (focus) { scrollTo({ top: 0 }); box.querySelector('h2')?.focus({ preventScroll: true }); }
   }
   const go = next => { view = next; data = known(); render(true); };
   // The way to the results, from anywhere: a questionnaire with enough answers is finished from here on.
+  function toCompare() { pair = pairOf(state(), view === 'result' ? open : ''); go('compare'); }
   function toResults() { const x = item(); if (x.method !== 1 && !x.done) save(Z.settled(x, new Date(), true)); go('result'); }
   /** To one question: its topic is opened, and the first of its options gets the focus. */
   function toQuestion(id) {
@@ -177,6 +181,7 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
     else if (what === 'next') to(item().pos + 1);
     else if (what === 'prev') to(item().pos - 1);
     else if (what === 'result') toResults();
+    else if (what === 'compare') toCompare();
     else if (what === 'take' || what === 'keep') byData(button.closest('[data-id]').dataset.id, what === 'take');
     else if (what === 'missing') toQuestion(button.dataset.to);
     else if (what === 'list' || what === 'quiz') go(what);
@@ -187,6 +192,7 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
       openMenu(button, `${pick('open', 'list-checks', 'פתיחה')}${pick('rename', 'pencil', 'שינוי שם')}${x.method === 1 ? pick('carry', 'copy', 'שאלון חדש מהתשובות האלה') : pick('copy', 'copy', 'שכפול')}<hr />${pick('drop', 'trash-2', 'מחיקה')}`, value => act(value, x));
     }
   });
+  box.addEventListener('change', e => { const i = e.target.dataset.side; if (i === undefined) return; pair[i] = e.target.value; render(); box.querySelector(`[data-side="${i}"]`)?.focus({ preventScroll: true }); });
   // The arrows move between the options of a question.
   box.addEventListener('keydown', e => {
     const opt = e.target.closest('[data-opt]'), step = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key];
@@ -195,5 +201,5 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
     const all = [...opt.parentNode.children];
     all[(all.indexOf(opt) + step + all.length) % all.length].focus();
   });
-  return { render: () => { data = known(); render(); }, reset: () => { if (!item()) { view = 'list'; open = ''; } } };
+  return { render: () => { data = known(); render(); }, reset: () => { pair = null; if (!item()) { view = 'list'; open = ''; } } };
 }

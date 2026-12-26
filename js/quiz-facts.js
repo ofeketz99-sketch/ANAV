@@ -46,7 +46,7 @@ export function factsOf({ budget: rawBudget, incomes: rawIncomes, holdings = [] 
     out.q33 = { opt: !past ? 'none' : past <= 2 && past / last.length <= 0.2 ? 'two' : past / last.length <= 0.5 ? 'third' : 'most', say: past ? `ב־${past} מתוך ${last.length} חודשים החיובים עברו את ההכנסה` : `באף חודש מתוך ${last.length} החיובים לא עברו את ההכנסה`, ...more };
     const open = total(B.installments(rows(last.at(-1))).filter(x => x.left > 0).map(x => B.mine(x.row))), part = 100 * open / (came / last.length);
     out.q41 = { opt: step(ENDS.q41, part), say: open ? percent(part) : 'אין תשלומים פתוחים', ...more };
-    const big = last.flatMap(k => rows(k).filter(r => r.need === 'מותרות' && B.mine(r) > 0).map(r => ({ pct: Math.round(100 * B.mine(r) / sumOf(k)), k }))).sort((a, b) => b.pct - a.pct)[0];
+    const big = last.flatMap(k => rows(k).filter(r => r.need === 'מותרות' && B.mine(r) > 0).map(r => ({ part: B.mine(r) / sumOf(k), k }))).sort((a, b) => b.part - a.part || (a.k < b.k ? 1 : -1)).map(x => ({ ...x, pct: Math.round(100 * x.part) }))[0];
     if (big?.pct) out.q45 = { pct: big.pct, month: B.monthName(big.k).split(' ')[0], say: `ב${B.monthName(big.k).split(' ')[0]} הייתה קנייה אחת של ${percent(big.pct)} מההכנסה של אותו חודש`, ...more };
   }
   if (both.length >= LONG) {

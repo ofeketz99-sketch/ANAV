@@ -1378,8 +1378,16 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #quizBody .inv-chip { min-height: 46px; padding: 5px 8px; border-radius: var(--r-ctl); font-size: 13px; line-height: 1.25; text-align: center; }
 #quizBody .q-top .inv-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } #quizBody .q-top .inv-chip { display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 50px; padding: 4px; font-size: 12.5px; }
 @container (min-width: 560px) { #quizBody .q-list .inv-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); } #quizBody .q-top .inv-chips { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 820px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @container (min-width: 1380px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(15, minmax(0, 1fr)); } }
-.q-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); margin-top: 18px; } .q-moves button { justify-content: center; height: 44px; font-size: 14px; } .q-moves svg { width: 16px; height: 16px; }
+.q-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); margin: 0; padding-top: 12px; border-top: 1px solid var(--line); background: var(--surface); } .q-moves button { justify-content: center; height: 44px; font-size: 14px; } .q-moves svg { width: 16px; height: 16px; }
+/* The box of the questions has one size for every topic, and previous / next stay in one place at its foot. */
+@media screen {
+  #quizBody:has(.q-card) { display: flex; flex-direction: column; min-height: calc(100dvh - 97px); } .q-card { flex: 1 0 auto; display: flex; flex-direction: column; } .q-scroll { flex: 1; min-height: 0; }
+  .q-moves { position: sticky; bottom: 0; z-index: 2; padding-bottom: 12px; margin-bottom: -12px; } .phone .q-moves { bottom: var(--nav); margin-bottom: -14px; padding-bottom: 14px; }
+  .phone .shell:has(#quizView:not([hidden]) .q-card) { padding-bottom: var(--nav); }
+}
+@media screen and (min-width: 1051px) { #quizBody:has(.q-card) { height: max(560px, calc(100dvh - 97px)); min-height: 0; } .q-top { flex: none; } .q-card { flex: 1 1 0; min-height: 0; } .q-scroll { overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; } .q-moves { position: static; } }
 .q-list p { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
 .inv-chip[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--a800); }
 .q-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
@@ -1538,7 +1546,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-pass { display: grid; gap: 10px; margin: 8px 0; padding: 0; list-style: none; font-size: 13.5px; } .tr-pass li { display: grid; grid-template-columns: 12em 1fr 2em; align-items: center; gap: 10px; }
 .tr-scale { display: flex; justify-content: space-between; margin-top: 4px; color: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .tr-curve { display: block; width: 100%; height: 150px; } .tr-curve * { vector-effect: non-scaling-stroke; } .tr-curve line { stroke: var(--line-strong); stroke-dasharray: 3 3; } .tr-curve polyline { fill: none; stroke: var(--accent); stroke-width: 2; }
-.tr-nav b { white-space: nowrap; } .tr-nav svg.is-back { rotate: 180deg; } .tr-gap { flex: 1; } .tr-moves { display: flex; gap: 6px; margin-inline-start: auto; }
+.tr-nav b { white-space: nowrap; } svg.is-back { rotate: 180deg; } .tr-gap { flex: 1; } .tr-moves { display: flex; gap: 6px; margin-inline-start: auto; }
 .tr-dots { display: flex; flex: 1 1 0; justify-content: center; gap: 5px; min-width: 0; }
 .tr-dots button { flex: 0 1 32px; min-width: 0; height: 30px; padding: 0; border: 1px solid var(--line); border-bottom: 3px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .tr-dots .is-good { border-bottom-color: var(--gain-fill); } .tr-dots .is-low { border-bottom-color: var(--loss-fill); }

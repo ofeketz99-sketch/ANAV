@@ -23,12 +23,12 @@ export function createQuiz({ get, set }) {
       const list = x.qs.filter(q => Z.asked(q, keys)), n = list.filter(q => a[q.id] !== undefined).length;
       return `<button type="button" class="inv-chip" data-topic="${i}" aria-pressed="${i === st.pos}"${n === list.length ? ' data-full' : ''}><span>${esc(x.short)}</span> <small>${n}/${list.length}</small></button>`;
     }).join('');
-    return `<section class="card q-top"><div class="card-head"><b>${p.done} מתוך ${p.total} שאלות נענו</b>${p.done ? '<button type="button" class="btn-ghost is-strong" data-q="result">לתוצאות</button>' : ''}</div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct).replace(/ is-\w+/, '')}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>
-      <section class="card"><h2 tabindex="-1">${esc(t.name)}</h2>${t.weight ? '' : '<p class="sub">השאלות האלה מתאימות את המשך השאלון ולא נכנסות לציון.</p>'}
+    return `<section class="card q-top"><div class="card-head"><b>${p.done} מתוך ${p.total} שאלות נענו</b><button type="button" class="btn-ghost is-strong" data-q="result"${p.done ? '' : ' disabled'}>לתוצאות</button></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct).replace(/ is-\w+/, '')}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>
+      <section class="card q-card"><div class="q-scroll" data-pos="${st.pos}"><h2 tabindex="-1">${esc(t.name)}</h2>${t.weight ? '' : '<p class="sub">השאלות האלה מתאימות את המשך השאלון ולא נכנסות לציון.</p>'}
         <ol class="q-list">${t.qs.filter(q => Z.asked(q, keys)).map(q => {
           const v = a[q.id], on = i => (q.multi ? (v || []).includes(i) : v === i);
           return `<li data-id="${q.id}"><p id="t-${q.id}">${esc(q.text)}</p><div class="inv-chips" role="${q.multi ? 'group' : 'radiogroup'}" aria-labelledby="t-${q.id}">${q.opts.map((o, i) => `<button type="button" class="inv-chip" role="${q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(i)}" data-opt="${i}">${esc(o[0]).replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2')}</button>`).join('')}</div></li>`;
-        }).join('')}</ol>
+        }).join('')}</ol></div>
         <div class="form-actions q-moves"><button type="button" class="btn-ghost is-strong" data-q="prev"${st.pos ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הנושא הקודם</button><button type="button" class="btn-primary" data-q="${last ? 'finish' : 'next'}">${last ? 'לתוצאות' : 'הנושא הבא'} ${icon('chevron-left')}</button></div></section>`;
   }
   function results(st) {
@@ -47,7 +47,9 @@ export function createQuiz({ get, set }) {
   function render(focus) {
     const st = readQuiz(get());
     if (!view) view = st.done ? 'result' : 'quiz';
+    const was = box.querySelector('.q-scroll'), at = was && Number(was.dataset.pos) === st.pos ? was.scrollTop : 0;
     box.innerHTML = view === 'result' ? results(st) : questions(st);
+    if (at) box.querySelector('.q-scroll')?.scrollTo({ top: at, behavior: 'instant' });   // an answer does not move the list
     if (focus) { scrollTo({ top: 0 }); box.querySelector('h2')?.focus({ preventScroll: true }); }
   }
   const go = (next, st) => { if (st) set(st); view = next; render(true); };

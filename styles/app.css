@@ -1471,12 +1471,13 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tc-r { stroke: var(--gain); stroke-opacity: .3; stroke-dasharray: 2 4; }
 .tc-line { stroke: var(--c); stroke-width: 1.6; } .tc-guide { stroke: var(--c); stroke-opacity: .5; stroke-dasharray: 3 3; }
 .tc-back { stroke: var(--c); stroke-opacity: .65; stroke-dasharray: 4 4; pointer-events: none; } [data-theme="dark"] .tc-back { stroke-opacity: .8; }
+.tc-step { fill: none; stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 4 4; stroke-opacity: .8; pointer-events: none; } .tc-zone.is-give { fill: var(--warn-ink); fill-opacity: .13; } .tc-zone.is-kept { fill: var(--gain); fill-opacity: .3; }
 .tc-label rect { fill: var(--surface); stroke: var(--c); stroke-opacity: .55; } .tc-label text { fill: var(--c); font-size: 11.5px; font-weight: 700; text-anchor: middle; direction: rtl; unicode-bidi: plaintext; }
 .tc-label { pointer-events: none; }
 .tc-grab { fill: transparent; cursor: ns-resize; touch-action: none; }
 .tc-path { stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 5 4; } .tc-dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
 .tc-tag rect { fill: var(--c); } .tc-tag text { fill: var(--on-accent); font-size: 11.5px; font-weight: 700; text-anchor: middle; }
-.tc-mark circle { fill: var(--warn-ink); } .tc-mark.is-act circle { fill: var(--accent); } .tc-mark text { fill: var(--on-accent); font-size: 11px; font-weight: 800; text-anchor: middle; }
+.tc-mark circle { fill: var(--warn-ink); } .tc-mark.is-act circle { fill: var(--accent); } .tc-mark.is-buy circle { fill: var(--gain); } .tc-mark.is-sell circle { fill: var(--loss); } .tc-mark text { fill: var(--on-accent); font-size: 11px; font-weight: 800; text-anchor: middle; }
 .tc-cross { pointer-events: none; } .tc-cross line { stroke: var(--ink-3); stroke-dasharray: 3 3; stroke-opacity: .7; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
 .tr-panel > * { margin: 0; } .tr-panel h3 { margin-top: 6px; font-size: 13.5px; } .tr-panel p { font-size: 13.5px; line-height: 1.5; }
@@ -1511,6 +1512,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-mine summary { color: var(--ink-2); font-size: 12.5px; cursor: pointer; } .tr-mine[open] summary { margin-bottom: 8px; }
 .tr-acts { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 13px; } .tr-acts li { display: flex; gap: 8px; } .tr-acts b { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 18px; text-align: center; }
 .tr-panel .form-actions.is-ask { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .is-ask > :first-child { grid-column: 1 / -1; }
+.tr-trade span { min-width: 58px; } .tr-trade button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px currentColor; } .is-sell button[aria-pressed="true"] { color: var(--loss); } .is-buy button[aria-pressed="true"] { color: var(--gain); } .tr-trade button:disabled { opacity: .4; cursor: default; }
 .tr-nums.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tr-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; max-width: 720px; margin: 14px auto; text-align: start; }
 .tr-kinds button { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
@@ -1629,7 +1631,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 640px) {
   .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
-  .tr-panel:has(> .tr-live) > h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(> .tr-live) > .seg { order: 5; }
+  .tr-panel:has(> .tr-live) > h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(> .tr-live) > .seg:not(.tr-trade) { order: 5; }
 }
 
 /* ── The kind of a trade, and the settings of papers ── */

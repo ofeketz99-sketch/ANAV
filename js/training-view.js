@@ -13,12 +13,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<':
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
 const signed = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const R = v => ltr(signed(v, 2) + 'R'), tone = v => (v > 0 ? 'is-gain' : v < 0 ? 'is-loss' : '');
+const ltrText = t => '\u2066' + t + '\u2069';   // the same inside a drawing, where there are no tags
 const day = d => d.split('-').reverse().join('/'), today = () => new Date().toLocaleDateString('sv');
-const WHY_IN = ['מגמה ברורה', 'פריצה', 'צלב זהב', 'RSI', 'פעולת מחיר', 'הגעה לתמיכה', 'הימור על היפוך', 'יחס משתלם'];
-const WHY_OUT = ['מגמה לא ברורה', 'מחיר מתוח', 'קרוב להתנגדות', 'אינדיקטורים נגד', 'תנועה חריגה', 'יחס לא משתלם'];
 const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'זמן ההחזקה נגמר', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
 const STOPS = { target: 'המחיר הגיע ליעד', near: 'המחיר קרוב ליעד', drop: 'המחיר התרחק מהשיא ב־1R או יותר', average: 'המחיר חצה את ממוצע 50 נגד הפוזיציה', self: 'עצרת כדי להחליט' };
-const KINDS = [['', 'בחינה רגילה', 'קובעים כניסה, סטופ ויעד, והיעד הוא מכירה אוטומטית. בלי תשובות עד סוף הבחינה.'], ['1', 'בחינה עם ניהול פוזיציה', 'אחרי הכניסה הימים מתקדמים, ובנקודות חשובות מחליטים: להחזיק, לצאת מחצי או מהכול, להזיז סטופ ויעד.']];
+const KINDS = [['', 'בחינה רגילה', 'קובעים כניסה, סטופ ויעד, והיעד הוא מכירה אוטומטית. בלי תשובות עד סוף הבחינה.'], ['1', 'בחינה עם ניהול פוזיציה', 'אחרי הכניסה הימים מתקדמים, ובנקודות חשובות מחליטים: להחזיק, למכור חלק או הכול, לקנות עוד, להזיז סטופ ויעד.']];
 const BASE_MS = 240;
 
 /** get() the saved part, set(part), onTab(view): a tab was pressed. */
@@ -166,7 +165,15 @@ export function createTraining({ get, set, onTab }) {
     c.until = c.sim.over ? c.sim.out.at + 1 : c.sim.at + 1;
     c.live = M.levels(c.plan, c.acts);
   }
-  const ask1 = (c, why) => { c.asking = why; c.was = { ...c.live }; };
+  // A target that was reached is behind: the next one is marked by itself, and can be moved like any other.
+  function ask1(c, why) {
+    Object.assign(c, { asking: why, trade: null, base: { ...c.live } });
+    c.next = why.includes('target') || (c.live.target - last(c)) * c.plan.side <= 0;
+    if (c.next) c.live.target = M.nextTarget(c.plan, c.live.target, last(c));
+    c.was = { ...c.live };
+  }
+  /** What is held now; with also: as it would be after the trade that is chosen. */
+  const bookOf = (c, also) => M.book(c.plan, c.f, [...c.acts.filter(a => a.i < c.shown), ...(also && c.trade ? [{ i: c.shown - 1, ...c.trade }] : [])], held(c).fill);
   function keep(c) {   // where the position stands is kept, so that leaving the page does not lose it or give another try
     if (c?.phase !== 'manage' || c.mode !== 'test' || !s.test) return;
     s.test.open = { symbol: c.symbol, date: c.date, pos: { ...c.plan, tags: c.tags, note: c.note, acts: c.acts, shown: c.shown } };
@@ -199,12 +206,12 @@ export function createTraining({ get, set, onTab }) {
     side();
     toAsk();
   }
-  function manage(what) {
-    const c = now(), bad = what === 'close' ? '' : M.moveError(c.live, c.was, last(c));
+  function manage() {
+    const c = now(), what = c.trade?.part === 1 && c.trade.do === 'sell' ? 'close' : c.trade?.do || 'hold', bad = what === 'close' ? '' : M.moveError(c.live, c.was, last(c));
     if (!c.asking) return;
     if (bad) { $('trainMsg').textContent = bad; return; }
-    const moved = what === 'close' ? [] : ['stop', 'target'].filter(k => c.live[k] !== c.was[k]);
-    c.acts = [...c.acts, { i: c.shown - 1, do: what, why: c.asking[0], ...Object.fromEntries(moved.map(k => [k, c.live[k]])) }];
+    const moved = what === 'close' ? [] : ['stop', 'target'].filter(k => c.live[k] !== c.base[k]);
+    c.acts = [...c.acts, { i: c.shown - 1, do: what, ...(['sell', 'buy'].includes(what) ? { part: c.trade.part } : {}), why: c.asking[0], ...Object.fromEntries(moved.map(k => [k, c.live[k]])) }];
     c.asking = null;
     onward(c);
     if (c.shown >= c.until) { reached(c); return; }
@@ -328,7 +335,7 @@ export function createTraining({ get, set, onTab }) {
     const own = lines(c);
     if (!problem(c)) good = { of: c, plan: { ...own } };
     // While a price is half typed, the chart keeps the last plan that made sense.
-    const { f } = c, plan = good?.of === c ? good.plan : T.firstPlan(f, c.plan.side), over = c.phase === 'done', planning = c.phase === 'plan', busy = c.phase !== 'plan' && !over;
+    const { f } = c, plan = good?.of === c ? good.plan : T.firstPlan(f, c.plan.side), over = c.phase === 'done', run1 = c.act === 'enter' && c.acts && c.phase !== 'plan', planning = c.phase === 'plan', busy = c.phase !== 'plan' && !over;
     let n = s.prefs.days || (small() ? 60 : 120), future = small() ? 26 : Math.min(120, T.holdOf(c.plan));
     // A long position that is over is seen whole, from its entry on, with fewer days before it.
     if (over && c.shown + 3 - future > n - 10) { future = c.shown + 3; n = Math.min(n, 40); }
@@ -336,8 +343,11 @@ export function createTraining({ get, set, onTab }) {
     const closed = filled && c.shown > out.at, count = s.prefs.show.filter(k => ['rsi', 'stoch', 'macd'].includes(k)).length;
     // One above the other, as on a phone, the chart takes one screen; while it plays, the buttons under it are on that screen too.
     const still = (grab || settling) && chart, height = still ? chart.L.height : fit() ? Math.max(200, box.clientHeight) : Math.max((busy ? 200 : 230) + count * 44, Math.min(480 + count * 60, innerHeight - (c.phase === 'manage' ? 560 : busy ? 430 : 230)));
+    const past = (c.acts || []).filter(a => a.i < c.shown), book = run1 && filled && !closed && bookOf(c, true), at1 = v => ltrText(signed(book.at(v), 1) + 'R');
+    const heldNow = run1 && filled ? { open: !closed, now: closed ? f.at + 1 + out.at : seen.length - 1, path: M.path(c.plan, f, past, out),
+      ...(book ? { text: { target: `יעד · ${at1(plan.target)}`, stop: `סטופ · ${at1(plan.stop)}`, entry: past.some(a => a.do === 'buy') || c.trade?.do === 'buy' ? 'כניסה ממוצעת' : `כניסה, ${c.plan.side > 0 ? 'לונג' : 'שורט'}` }, short: { target: at1(plan.target), stop: at1(plan.stop) } } : {}) } : null;
     chart = tradeChart({
-      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan, show: s.prefs.show, data: sumsOf(c, seen), edit: c.asking ? ['target', 'stop'] : planning, risk: Math.abs(c.plan.entry - c.plan.stop), acts: (c.acts || []).filter(told).filter(a => a.i < c.shown).map(a => c.f.at + 1 + a.i), hold, cut: f.at, dates: over,
+      bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan: book ? { ...plan, entry: book.avg } : plan, held: heldNow, show: s.prefs.show, data: sumsOf(c, seen), edit: c.asking ? ['target', 'stop'] : planning, risk: Math.abs(c.plan.entry - c.plan.stop), acts: past.filter(told).map(a => ({ i: f.at + 1 + a.i, kind: a.do === 'buy' ? 'buy' : a.do === 'hold' ? 'move' : 'sell' })), hold, cut: f.at, dates: over,
       from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + limit(c),
       exit: closed && out.exit !== null ? { start: f.at + 1 + out.start, fill: out.fill, at: f.at + 1 + out.at, price: out.exit, good: out.r > 0 } : null,
       mark: over && c.round.why?.jump ? [{ i: f.at + 1 + c.round.why.jump.i }] : [],
@@ -352,7 +362,7 @@ export function createTraining({ get, set, onTab }) {
     const names = INDICATORS.filter(q => q[3] && s.prefs.show.includes(q[0])).map(([key, name, col, , cls = '']) => { const v = chart.data[key][k]; return `<span style="--c:${col}"><i class="${cls}"></i>${ltr(name)} ${v === null ? '–' : v.toFixed(1)}</span>`; }).join('');
     el.innerHTML = `<b>${c.phase === 'done' ? day(d) : k === c.f.at ? 'יום ההחלטה' : k > c.f.at ? `יום ${k - c.f.at} אחרי` : `${c.f.at - k} ימים לפני`}</b><span dir="ltr">O ${o.toFixed(2)} H ${h.toFixed(2)} L ${l.toFixed(2)} C ${x.toFixed(2)} <b class="${tone(ch)}">${signed(ch)}%</b></span>${names}`;
   }
-  const lines = c => (c.phase === 'manage' || c.phase === 'ended' ? c.live : c.plan), free = c => c?.phase === 'plan' || c?.phase === 'manage' && !!c.asking;   // the lines on the chart, and whether they can be moved now
+  const lines = c => (c.phase === 'manage' ? c.live : c.plan), free = c => c?.phase === 'plan' || c?.phase === 'manage' && !!c.asking;   // the lines on the chart, and whether they can be moved now
   const problem = c => (c.phase === 'manage' ? c.asking ? M.moveError(c.live, c.was, last(c)) : '' : c.phase === 'ended' ? '' : T.planError(c.plan));
   const slide = (c, line, price) => (c.asking ? holdTo(c.live, c.was, line, price, last(c), hold) : dragTo(c.plan, line, price, hold));
   const at = e => { const r = $('trainChart').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -441,7 +451,10 @@ export function createTraining({ get, set, onTab }) {
     $('trainMsg').textContent = bad;
     if (c.asking) {
       const moved = ['stop', 'target'].some(k => c.live[k] !== c.was[k]);
-      $('trainHold').textContent = moved ? 'להמשיך עם הקווים החדשים' : 'להמשיך להחזיק';
+      $('trainHold').textContent = c.trade ? tradeText(c) : moved ? 'להמשיך עם הקווים החדשים' : 'להמשיך להחזיק';
+      for (const b of root.querySelectorAll('[data-trade]')) b.setAttribute('aria-pressed', String(b.dataset.trade === (c.trade ? `${c.trade.do}:${c.trade.part}` : '')));
+      const b = bookOf(c, true), out = b.qty < 1e-9, size = c.trade ? `${sizeText(bookOf(c).qty)} ← ${sizeText(b.qty)}` : sizeText(b.qty);
+      $('trainAfter').innerHTML = bad ? '' : out ? `<span>תוצאה סופית <b class="${tone(b.banked)}">${R(b.banked)}</b></span>` : `<span>מוחזק <b>${size}</b></span><span>כניסה ממוצעת <b>${ltr(b.avg.toFixed(1))}</b></span><span>בסטופ <b class="${tone(b.at(c.live.stop))}">${R(b.at(c.live.stop))}</b></span><span>ביעד <b class="${tone(b.at(c.live.target))}">${R(b.at(c.live.target))}</b></span>`;
       return;
     }
     const off = v => ltr(signed((v / plan.entry - 1) * 100) + '%');
@@ -460,18 +473,19 @@ export function createTraining({ get, set, onTab }) {
     box.dataset.show = c.part ||= '0';
     for (const b of sc.querySelectorAll('[data-part]')) {
       b.setAttribute('aria-pressed', String(b.dataset.part === c.part));
-      const n = c.phase === 'plan' ? c.tags.filter(t => (b.dataset.part === '0' ? WHY_IN : WHY_OUT).includes(t)).length : 0;
+      const n = c.phase === 'plan' ? c.tags.filter(t => T.whysOf(c.plan.side)[b.dataset.part === '0' ? 'enter' : 'pass'].includes(t)).length : 0;
       b.querySelector('b').textContent = n ? ` · ${n}` : '';
     }
   }
   function planSide(c) {
+    const why = T.whysOf(c.plan.side), to = c.plan.side > 0 ? 'לונג' : 'שורט';
     return `<div class="tr-scroll"><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${c.plan.side > 0}">לונג</button><button type="button" data-side="-1" aria-pressed="${c.plan.side < 0}">שורט</button></div>
       <div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
       <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p>
       <h3>סיבות${c.mode === 'test' ? ' (צריך לפחות אחת)' : ' (לא חובה, אבל שווה)'}</h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
-      <div data-in="0"><p class="sub">להיכנס</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${chips(WHY_IN, c.tags, 'tag')}</div></div>
-      <div data-in="1"><p class="sub">לוותר</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${chips(WHY_OUT, c.tags, 'tag')}</div></div>
+      <div data-in="0"><p class="sub">להיכנס ל${to}</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${chips(why.enter, c.tags, 'tag')}</div></div>
+      <div data-in="1"><p class="sub">לוותר על ה${to}</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${chips(why.pass, c.tags, 'tag')}</div></div>
       <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>
       </div><p class="note" id="trainMsg" role="alert"></p>
       <div class="form-actions"><button type="button" class="btn-primary" data-do="enter">כניסה לעסקה</button><button type="button" class="btn-ghost is-strong" data-do="pass">ויתור על העסקה</button></div>`;
@@ -479,9 +493,9 @@ export function createTraining({ get, set, onTab }) {
   function live(c) {
     const el = $('trainLive');
     if (!el) return;
-    const out = c.round?.out || held(c), open = out.start >= 0 && c.shown > out.start, price = last(c), fill = out.fill ?? c.plan.entry, half = (c.acts || []).find(a => a.do === 'half' && a.i < c.shown), gain = p => (p - fill) * c.plan.side / Math.abs(c.plan.entry - c.plan.stop);
-    const v = !open ? 0 : half ? (gain(c.f.bars[c.f.at + 1 + half.i][4]) + gain(price)) / 2 : gain(price);
-    el.innerHTML = `<span class="sub">יום ${c.shown} מתוך ${limit(c)}</span>${c.act === 'enter' ? `<strong class="${open ? tone(v) : ''}">${open ? R(v) : 'מחכה לכניסה'}</strong>` : `<strong class="${tone(price - 100)}">${ltr(signed(price - 100) + '%')}</strong>`}`;
+    const out = c.round?.out || held(c), open = out.start >= 0 && c.shown > out.start, price = last(c), fill = out.fill ?? c.plan.entry, b = open && c.act === 'enter' && c.acts ? bookOf(c) : null, gain = p => (p - fill) * c.plan.side / Math.abs(c.plan.entry - c.plan.stop);
+    const v = !open ? 0 : b ? b.at(price) : gain(price);
+    el.innerHTML = `<span class="sub">יום ${c.shown} מתוך ${limit(c)}${b && Math.abs(b.qty - 1) > 1e-9 ? ` · מוחזק ${sizeText(b.qty)}` : ''}</span>${c.act === 'enter' ? `<strong class="${open ? tone(v) : ''}">${open ? R(v) : 'מחכה לכניסה'}</strong>` : `<strong class="${tone(price - 100)}">${ltr(signed(price - 100) + '%')}</strong>`}`;
     const x = $('trainLeave');
     if (x) x.disabled = !open;
   }
@@ -491,21 +505,31 @@ export function createTraining({ get, set, onTab }) {
       <div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>
       ${c.act === 'enter' && c.mode === 'practice' ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}`;
   }
-  const halved = c => c.acts.some(a => a.do === 'half');
+  // The words of a trade follow the side: what closes a long is a sale, and what closes a short is a purchase that covers it.
+  const pctText = v => ltr(Math.round(v * 100) + '%'), sizeText = q => pctText(q);
+  function tradeText(c) {
+    const { do: what, part } = c.trade, long = c.plan.side > 0, p = `\u2066${part * 100}%\u2069`;
+    if (what === 'buy') return long ? `לקנות עוד ${p} ולהמשיך` : `להגדיל את השורט ב־${p} ולהמשיך`;
+    return part === 1 ? (long ? 'למכור הכול ולצאת' : 'לכסות הכול ולצאת') : `${long ? 'למכור' : 'לכסות'} ${p} ולהמשיך`;
+  }
+  function trades(c) {
+    const long = c.plan.side > 0, b = bookOf(c), row = (what, name) => `<div class="seg tr-hold tr-trade is-${what}" role="group" aria-label="${name}, חלק ממה שמוחזק עכשיו"><span>${name}</span>${M.PARTS.map(p => `<button type="button" data-trade="${what}:${p}" aria-pressed="false"${what === 'buy' && !M.canBuy(b, p) ? ` disabled title="אפשר להחזיק עד פי ${M.MOST_HELD} מהגודל הראשון"` : ''}>${pctText(p)}</button>`).join('')}</div>`;
+    return row('sell', long ? 'מכירה' : 'כיסוי') + row('buy', long ? 'קנייה' : 'הגדלה');
+  }
   function manageSide(c) {
     const speed = `<div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>`;
     if (!c.asking) return `<h2>מה קורה עם הפוזיציה</h2><div class="tr-live" id="trainLive" aria-live="off"></div>
       <div class="tr-play"><button type="button" class="btn-primary" id="trainPlay" data-do="play"></button><button type="button" class="btn-ghost" data-do="step">יום אחד</button><button type="button" class="btn-ghost" data-do="skip">${icon('skip-forward')} להחלטה הבאה</button></div>${speed}
       <p class="sub">הימים נעצרים לבד ליד היעד, בירידה מהשיא ובחציית ממוצע 50. אפשר לעצור גם באמצע.</p>`;
     return `<h2 class="is-why">${c.asking.map(k => STOPS[k]).join('. ')}</h2><div class="tr-live" id="trainLive"></div>
-      <div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="sub">אפשר גם לגרור את הקווים על הגרף. היציאה היא במחיר הסגירה של היום הזה.</p>
+      <div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="sub">${c.next ? 'היעד הקודם מאחור, והבא כבר מסומן. ' : ''}מוכרים וקונים בסגירה של היום, באחוזים ממה שמוחזק עכשיו.</p>${trades(c)}<p class="tr-ratio" id="trainAfter"></p>
       <p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="hold" id="trainHold">להמשיך להחזיק</button><button type="button" class="btn-ghost is-strong" data-act="close"${halved(c) ? ' style="grid-column:1/-1"' : ''}>${halved(c) ? 'לצאת מהחצי שנשאר' : 'לצאת מהכול'}</button>${halved(c) ? '' : '<button type="button" class="btn-ghost is-strong" data-act="half">לצאת מחצי</button>'}</div>`;
+      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div>`;
   }
   function endedSide(c) {
     const o = c.round.out, out = none(c.round);
     return `<h2>הפוזיציה הסתיימה</h2><p class="tr-result">${out ? 'לא נכנסת' : `<span class="${tone(o.r)}">${R(o.r)}</span>`}</p>
-      <dl class="tr-facts">${fact('איך נגמר', endText(c.round))}${out ? '' : fact('הרווח הגדול בדרך', R(o.best))}</dl><p class="sub">שם המניה, מה קרה אחר כך והציון יופיעו בסיכום.</p>
+      <dl class="tr-facts">${fact('איך נגמר', endText(c.round))}${out ? '' : fact('הרווח הגדול בדרך', R(o.peak ?? o.best))}</dl><p class="sub">שם המניה, מה קרה אחר כך והציון יופיעו בסיכום.</p>
       <div class="form-actions"><button type="button" class="btn-primary" data-do="go">${complete() ? 'לסיכום הבחינה' : 'הגרף הבא'}</button></div>`;
   }
   // ── What a finished trade shows: what was done, whether it could be known, and short facts ──
@@ -515,7 +539,8 @@ export function createTraining({ get, set, onTab }) {
   // The furthest the price went the plan's way, over all the days that followed: [%, day].
   const reach = c => { const p = c.plan, l = days(c).slice(0, limit(c)).map((b, i) => [p.side > 0 ? b[2] - 100 : 100 - b[3], i]).sort((a, b) => b[0] - a[0])[0]; return [Math.max(0, l[0]), l[1] + 1]; };
   const told = a => a.do !== 'hold' || a.stop !== undefined || a.target !== undefined;   // a decision to change nothing is not listed
-  const actText = (c, a) => [a.do === 'half' ? `יציאה מחצי ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : a.do === 'close' ? `יציאה ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : '', a.stop === undefined ? '' : `סטופ ל־${ltr(a.stop.toFixed(1))}`, a.target === undefined ? '' : `יעד ל־${ltr(a.target.toFixed(1))}`].filter(Boolean).join(' · ');
+  const actName = (c, a) => (a.do === 'buy' ? (c.plan.side > 0 ? 'קנייה של עוד' : 'הגדלת השורט ב־') : c.plan.side > 0 ? 'מכירה של' : 'כיסוי של') + (a.do === 'buy' && c.plan.side < 0 ? '' : ' ') + pctText(a.do === 'half' ? 0.5 : a.part);
+  const actText = (c, a) => [['half', 'sell', 'buy'].includes(a.do) ? `${actName(c, a)} ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : a.do === 'close' ? `יציאה ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : '', a.stop === undefined ? '' : `סטופ ל־${ltr(a.stop.toFixed(1))}`, a.target === undefined ? '' : `יעד ל־${ltr(a.target.toFixed(1))}`].filter(Boolean).join(' · ');
   /** Could it be known on the day of the decision, by the chart? [answer, why], or null when there is nothing to ask. */
   function known(r) {
     const w = r.why, n = w.signs.filter(x => x[1]).length, all = w.signs.length, to = r.side > 0 ? 'לונג' : 'שורט', count = `${n} מתוך ${all} סימנים בגרף תמכו ב${to}`, few = n ? `רק ${count}` : `אף סימן בגרף לא תמך ב${to}`, v = T.verdictOf(r);
@@ -535,7 +560,7 @@ export function createTraining({ get, set, onTab }) {
       out.push(fact(`${r.side > 0 ? 'העלייה' : 'הירידה'} הגדולה`, ltr(most.toFixed(1) + '%'), `ביום ${on} מתוך ${limit(c)}`));
     } else {
       out.push(fact('איך נגמר', endText(r)));
-      if (open) out.push(fact('בדרך', `${R(o.best)} בשיא, ${R(o.worst)} בשפל`));
+      if (open) out.push(fact('בדרך', `${R(o.peak ?? o.best)} בשיא, ${R(o.low ?? o.worst)} בשפל`));
       if (open && r.managed) {
         out.push(fact('הכניסה', o.clean === null ? 'לא הוכרעה' : o.clean ? 'טובה' : 'לא טובה', o.clean === null ? `המחיר לא הגיע ל־${ltr('+1R')} וגם לא לסטופ המקורי` : o.clean ? `המחיר הגיע ל־${ltr('+1R')} לפני הסטופ` : `המחיר הגיע לסטופ לפני ${ltr('+1R')}`, o.clean === null ? '' : tone(o.clean ? 1 : -1)));
         out.push(fact('הניהול', `${R(o.r - o.held)} מול החזקה עד הסוף`, `החזקה עד הסוף: ${R(o.held)}. מכירה ביעד: ${R(o.fixed)}`, tone(o.r - o.held)));
@@ -634,8 +659,8 @@ export function createTraining({ get, set, onTab }) {
   function passCard(st) {
     if (!st.passed) return '';
     const p = st.pass, max = Math.max(1, ...Object.values(p));
-    return `<section class="card"><h2>כשוויתרת</h2><ul class="tr-pass">${[['right', 'is-good'], ['small', ''], ['luck', ''], ['unclear', 'is-mid'], ['missed', 'is-low']].map(([k, c]) => `<li><span>${T.VERDICTS[k]}</span><span class="q-bar ${c}"><i style="--w:${100 * p[k] / max}%"></i></span><b>${p[k]}</b></li>`).join('')}</ul>
-      <p class="sub">מהלך שלא היה אפשר לדעת ומהלך קטן לא נכנסים לציון.</p></section>`;
+    return `<section class="card"><h2>כשוויתרת</h2><ul class="tr-pass">${[['right', 'is-good'], ['small', ''], ['luck', ''], ['unclear', ''], ['missed', 'is-low']].map(([k, c]) => `<li><span>${T.VERDICTS[k]}</span><span class="q-bar ${c}"><i style="--w:${100 * p[k] / max}%"></i></span><b>${p[k]}</b></li>`).join('')}</ul>
+      <p class="sub">מהלך שלא היה אפשר לדעת, מהלך שקשה לזהות ומהלך קטן לא נכנסים לציון.</p></section>`;
   }
   // Every decision of a test as a bar, up for a gain and down for a loss: full when it was entered, an outline when it was passed.
   function results(list) {
@@ -726,15 +751,16 @@ export function createTraining({ get, set, onTab }) {
     },
   };
   function press(e) {
-    const b = e.target.closest('[data-do], [data-act], [data-kind], [data-part], [data-tag], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
+    const b = e.target.closest('[data-do], [data-act], [data-trade], [data-kind], [data-part], [data-tag], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
     if (!b || !root.contains(b)) return;
     const d = b.dataset, c = now();
     if (d.do) act[d.do]();
-    else if (d.act) manage(d.act);
+    else if (d.act) manage();
+    else if (d.trade) { const [what, part] = d.trade.split(':'), same = c.trade?.do === what && c.trade.part === Number(part); c.trade = same ? null : { do: what, part: Number(part) }; numbers(); draw(); }
     else if (d.kind !== undefined) { s.prefs.managed = !!d.kind; for (const x of root.querySelectorAll('[data-kind]')) x.setAttribute('aria-pressed', String(x === b)); save(); }
     else if (d.part) { c.part = d.part; split(); }
     else if (d.tag) { c.tags = c.tags.includes(d.tag) ? c.tags.filter(t => t !== d.tag) : [...c.tags, d.tag]; b.setAttribute('aria-pressed', String(c.tags.includes(d.tag))); split(); }
-    else if (d.side) { if (Number(d.side) !== c.plan.side) { const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
+    else if (d.side) { if (Number(d.side) !== c.plan.side) { c.tags = T.turnTags(c.tags, c.plan.side, Number(d.side)); const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
     else if (d.hold) { c.plan.hold = s.prefs.hold = Number(d.hold); for (const x of root.querySelectorAll('[data-hold]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.show) { s.prefs.show = s.prefs.show.includes(d.show) ? s.prefs.show.filter(k => k !== d.show) : [...s.prefs.show, d.show]; b.setAttribute('aria-pressed', String(s.prefs.show.includes(d.show))); save(); draw(); }
     else if (d.days) { s.prefs.days = Number(d.days); for (const x of root.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }

@@ -181,12 +181,29 @@ export function judge(f, r, spy = null, events = null) {
 }
 export const verdictOf = r => r.mine || r.why?.verdict || null;
 
+// ── Reasons ──
+// Every reason to enter has its opposite, a reason to pass, and both are worded for the side: [to enter long, to pass on it, to enter short, to pass on it].
+const REASONS = [
+  ['מגמת עלייה ברורה', 'אין מגמת עלייה', 'מגמת ירידה ברורה', 'אין מגמת ירידה'],
+  ['פריצה למעלה', 'אין פריצה', 'שבירה למטה', 'אין שבירה'],
+  ['צלב זהב', 'צלב מוות', 'צלב מוות', 'צלב זהב'],
+  ['RSI תומך בעלייה', 'RSI נגד עלייה', 'RSI תומך בירידה', 'RSI נגד ירידה'],
+  ['פעולת מחיר חיובית', 'פעולת מחיר שלילית', 'פעולת מחיר שלילית', 'פעולת מחיר חיובית'],
+  ['הגעה לתמיכה', 'קרוב להתנגדות', 'הגעה להתנגדות', 'קרוב לתמיכה'],
+  ['הימור על היפוך לעלייה', 'אין סימני היפוך', 'הימור על היפוך לירידה', 'אין סימני היפוך'],
+  ['כניסה אחרי תיקון', 'המחיר עלה יותר מדי', 'כניסה אחרי קפיצה', 'המחיר ירד יותר מדי'],
+  ['יחס משתלם', 'יחס לא משתלם', 'יחס משתלם', 'יחס לא משתלם'],
+];
+export const whysOf = side => { const k = side > 0 ? 0 : 2; return { enter: REASONS.map(r => r[k]), pass: REASONS.map(r => r[k + 1]) }; };
+/** The reasons that were chosen, in the words of the other side. */
+export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
+
 // ── Statistics ──
 export const isRight = r => {
   // A managed position is sold by the user's own decisions, so its entry is judged by itself: did it go the right way first.
   if (r.act === 'enter') return ['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0;
   const v = verdictOf(r);
-  return v === 'right' ? true : v === 'missed' || v === 'unclear' ? false : null;   // a small move or bad luck says nothing about the decision
+  return v === 'right' ? true : v === 'missed' ? false : null;   // a small move, bad luck, or a move the chart did not show says nothing about the decision
 };
 const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 export function stats(rounds) {

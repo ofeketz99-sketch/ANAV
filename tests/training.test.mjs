@@ -125,7 +125,7 @@ test('statistics count each kind of decision, and luck stays out of the score', 
   const s = T.stats(list);
   assert.equal(s.entered, 2); assert.equal(s.idle, 1); assert.equal(s.passed, 6); assert.equal(s.total, 1); assert.equal(s.winRate, 0.5); assert.equal(s.badLuck, 1);
   assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
-  assert.equal(s.decided, 5); assert.equal(s.score, 40); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
+  assert.equal(s.decided, 4); assert.equal(s.score, 50); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
   assert.equal(T.stats([]).score, null);
 });
 test('a position is held for as long as was chosen, and 60 days when nothing was', () => {
@@ -219,4 +219,21 @@ test('the entry and the management are counted apart, and an open position is ke
   const m = M.manageStats([...list, saved()]); assert.equal(m.n, 3); assert.equal(m.good, 2); assert.equal(m.kept, 0.25); near(m.held, 0.1);
   const pos = { ...managed, shown: 4, tags: ['RSI'], note: '', acts: [{ i: 1, do: 'hold' }, { i: 2, do: '<b>' }] }, open = { symbol: 'AAPL', date: '2015-05-05', pos }, t = { id: 't', size: 5, at: 'x', open };
   assert.equal(T.readTraining({ test: { ...t, managed: true } }).test.open.pos.acts.length, 1); assert.equal(T.readTraining({ test: t }).test.open.pos, undefined); assert.equal(T.readTraining({ test: { ...t, managed: true, open: { ...open, pos: { side: 1 } } } }).test.open.pos, undefined);
+});
+test('parts are sold and bought again and again, and the result adds up', () => {
+  const f = ahead([103, 112, 112, 118, 112, 108]), acts = [{ i: 1, do: 'sell', part: 0.5, target: 120 }, { i: 3, do: 'buy', part: 1 }, { i: 4, do: 'sell', part: 0.3 }, { i: 5, do: 'close' }];
+  const b = M.book(managed, f, acts.slice(0, 3), 100); near(b.qty, 0.7); near(b.avg, 109);
+  // 0.5 at 112, then 1 at an average of 109: 0.3 of it at 112 and the rest at 108.
+  const out = M.manage(managed, f, acts).out; assert.equal(out.kind, 'left'); near(out.r, (0.5 * 12 + 0.3 * 3 - 0.7) / 5); assert.ok(out.peak >= out.r);
+  assert.equal(M.canBuy({ qty: 2 }, 1), true); assert.equal(M.canBuy({ qty: 3 }, 0.5), false);
+  assert.equal(M.goodActs([{ i: 1, do: 'sell', part: 0.4 }, { i: 1, do: 'buy' }, { i: 1, do: 'buy', part: 0.3 }, { i: 2, do: 'half' }]).length, 2);
+  assert.equal(M.path(managed, f, acts, { start: 0, fill: 100 }).length, 5);
+});
+test('the target after one that was reached is ahead of the price, on both sides', () => {
+  assert.equal(M.nextTarget(managed, 110, 112), 120); assert.equal(M.nextTarget(managed, 110, 131), 140);
+  assert.equal(M.nextTarget({ side: -1, entry: 100, stop: 105, target: 90 }, 90, 88), 80); assert.ok(M.nextTarget({ side: -1, entry: 100, stop: 130, target: 40 }, 40, 38) > 0);
+});
+test('each reason to pass is the opposite of one to enter, in the words of the side', () => {
+  for (const side of [1, -1]) { const w = T.whysOf(side), all = [...w.enter, ...w.pass]; assert.equal(w.enter.length, w.pass.length); assert.equal(new Set(all).size, all.length); assert.deepEqual(T.turnTags(T.turnTags(all, side, -side), -side, side), all); }
+  assert.deepEqual(T.turnTags(['צלב זהב', 'קרוב להתנגדות', 'RSI'], 1, -1), ['צלב מוות', 'קרוב לתמיכה', 'RSI']);
 });

@@ -64,9 +64,9 @@ export function createTraining({ get, set, onTab }) {
     throw new Error('empty');
   }
   // The next chart is asked for while this one is being looked at.
-  let next = null;
-  const ahead = () => { next ||= find(null).catch(() => null); };
-  const take = async () => { const n = next; next = null; return (n && await n) || find(null); };
+  let next = null, ready = false;   // ready: it is already here, so no loading screen flashes between two charts
+  const ahead = () => { if (next) return; ready = false; const n = next = find(null).then(x => { if (next === n) ready = true; return x; }, () => null); };
+  const take = async () => { const n = next; next = null; ready = false; return (n && await n) || find(null); };
   let index = null;
   let spyOn = null, spyFailed = false;   // the market of each day, for the deeper analysis
   const market = () => (index ||= bars('SPY', '2003-01-01', today()).then(l => (l.length ? (spyOn = marketOn(l)) && new Map(l.slice(1).map((b, i) => [b[0], (b[4] / l[i][4] - 1) * 100])) : null)).catch(() => { index = null; return null; }));
@@ -100,7 +100,7 @@ export function createTraining({ get, set, onTab }) {
   // ── A round ──
   async function load(mode, open) {
     const me = ++serial, c = cur[mode] = { mode, phase: 'load', tags: [], note: '', shown: 0 };
-    render();
+    if (open || !ready) render();
     try {
       const got = open ? await find(open) : await take();
       if (me !== serial && cur[mode] !== c) return;
@@ -134,7 +134,7 @@ export function createTraining({ get, set, onTab }) {
       keep(c);
       side();
       draw();
-      toBoard();
+      toChart();
       run(true);
       return;
     }
@@ -155,7 +155,7 @@ export function createTraining({ get, set, onTab }) {
     c.until = act === 'enter' ? out.at + 1 : limit(c);
     side();
     draw();
-    toBoard();
+    toChart();
     run(true);
   }
   // ── A managed position: the days go by, and stop where there is something to decide ──
@@ -349,6 +349,8 @@ export function createTraining({ get, set, onTab }) {
     return beside(grid);
   }
   const toBoard = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid)) grid.scrollIntoView({ block: 'start' }); else scrollTo({ top: 0 }); };
+  // Beside the chart the panel is already in sight, so a decision does not scroll the page at all.
+  const toChart = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid)) grid.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   let sums = {};   // the indicators change with the days shown, not with the plan, so a drag does not compute them again
   function sumsOf(c, seen) {
     const show = s.prefs.show.join();
@@ -524,6 +526,7 @@ export function createTraining({ get, set, onTab }) {
       b.setAttribute('aria-pressed', String(b.dataset.part === c.part));
     }
   }
+  // Beside the chart, the main button has one fixed place in every stage: under a head of one height (.tr-head), with all the rest below it.
   // A round is decided one step at a time: what to do (c.pick: 1 long, -1 short, 0 pass), one list of reasons for just that, and then
   // the plan, for an entry, with the button that does it. A step appears in its turn, and once it is there it stays (c.step).
   const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick) && !!(c.tags.length || c.note.trim());
@@ -531,15 +534,15 @@ export function createTraining({ get, set, onTab }) {
   function planSide(c) {
     const act = c.pick === 0 ? 'pass' : 'enter', why = act === 'pass' ? T.PASSES : T.whysOf(c.plan.side).enter, ask = act === 'pass' ? 'למה לוותר?' : c.plan.side > 0 ? 'למה לונג?' : 'למה שורט?';
     const step = id => `data-step="${id}" data-fold${reachedStep(c, id) ? '' : ' hidden'}`;
-    return `<div class="tr-scroll"><div class="tr-step"><h3><i>1</i>לונג, שורט או ויתור?</h3><div class="seg tr-side" role="group" aria-label="מה עושים עם הגרף"><button type="button" data-side="1" aria-pressed="${c.pick === 1}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.pick === -1}">${icon('arrow-down-right')} שורט</button><button type="button" data-side="0" aria-pressed="${c.pick === 0}">${icon('x')} ויתור</button></div></div>
-      <div class="tr-step" ${step('why')}><h3><i>2</i>${ask} <span class="sub">לפחות סיבה אחת, או במילים שלך</span></h3>
+    return `<div class="tr-head tr-step"><h3><i>1</i>לונג, שורט או ויתור?</h3><div class="seg tr-side" role="group" aria-label="מה עושים עם הגרף"><button type="button" data-side="1" aria-pressed="${c.pick === 1}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.pick === -1}">${icon('arrow-down-right')} שורט</button><button type="button" data-side="0" aria-pressed="${c.pick === 0}">${icon('x')} ויתור</button></div></div>
+      <div class="form-actions tr-go${reachedStep(c, 'go') ? '' : ' is-early'}"><button type="button" class="btn-primary" data-do="commit">ביצוע</button></div><p class="note" id="trainMsg" role="alert"></p>
+      <div class="tr-scroll"><div class="tr-step" ${step('why')}><h3><i>2</i>${ask} <span class="sub">לפחות סיבה אחת, או במילים שלך</span></h3>
       <div class="inv-chips" role="group" aria-label="${ask}">${reasons(why, c.tags, act)}</div>
       <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label></div>
       <div class="tr-step" ${step('plan')}><h3><i>3</i>התוכנית</h3><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
-      ${c.mode === 'practice' ? `<div class="seg tr-hold" role="group" aria-label="מה קורה אחרי הכניסה"><span>אחרי הכניסה</span>${[['', 'יעד קבוע'], ['1', 'ניהול שלי']].map(([k, t]) => `<button type="button" data-handle="${k}" aria-pressed="${!!k === s.prefs.handle}">${t}</button>`).join('')}</div>` : ''}
-      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div></div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions tr-go" ${step('go')}><button type="button" class="btn-primary" data-do="commit">ביצוע</button></div>`;
+      ${c.mode === 'practice' ? `<div class="seg tr-hold" role="group" aria-label="מה קורה אחרי הכניסה" data-each><span>אחרי הכניסה</span>${[['', 'יעד קבוע'], ['1', 'ניהול שלי']].map(([k, t]) => `<button type="button" data-handle="${k}" aria-pressed="${!!k === s.prefs.handle}">${t}</button>`).join('')}</div>` : ''}
+      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div></div>`;
   }
   function steps() {
     const c = now(), box = $('trainSide'), go = box?.querySelector('.tr-go');
@@ -547,6 +550,7 @@ export function createTraining({ get, set, onTab }) {
     const was = c.step, ready = canDo(c, c.pick ? 'enter' : 'pass');
     c.step = Math.max(c.step || 1, c.pick === undefined ? 1 : ready ? 3 : 2);
     for (const el of box.querySelectorAll('[data-step]')) el.hidden = !reachedStep(c, el.dataset.step);
+    go.classList.toggle('is-early', !reachedStep(c, 'go'));
     go.querySelector('button').disabled = !ready;
     // One above the other, as on a phone, what has just appeared is brought into sight, once it is fully open.
     if (was && c.step > was && !beside(root.querySelector('.tr-grid')) && document.activeElement?.id !== 'trainNote') Promise.allSettled(box.getAnimations({ subtree: true }).map(a => a.finished)).then(() => (c.step === 3 ? go : box.querySelector('[data-step="why"]')).scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -561,10 +565,10 @@ export function createTraining({ get, set, onTab }) {
     if (x) x.disabled = !open;
   }
   function replaySide(c) {
-    return `<h2>${c.act === 'enter' ? 'מה קורה עם הפוזיציה' : 'מה קורה בלי הפוזיציה'}</h2><div class="tr-live" id="trainLive" aria-live="off"></div>
+    return `<div class="tr-head"><h2>${c.act === 'enter' ? 'מה קורה עם הפוזיציה' : 'מה קורה בלי הפוזיציה'}</h2><div class="tr-live" id="trainLive" aria-live="off"></div></div>
       <div class="tr-play"><button type="button" class="btn-primary" id="trainPlay" data-do="play"></button><button type="button" class="btn-ghost" data-do="step">יום אחד</button><button type="button" class="btn-ghost" data-do="skip">${icon('skip-forward')} לסוף</button></div>
       <div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>
-      ${c.act === 'enter' && c.mode === 'practice' && !c.acts ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}`;
+      ${c.act === 'enter' && c.mode === 'practice' && !c.acts ? '<div class="form-actions"><button type="button" class="btn-ghost is-strong" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}${recap(c)}`;
   }
   // The words of a trade follow the side: what closes a long is a sale, and what closes a short is a purchase that covers it.
   const pctText = v => ltr(Math.round(v * 100) + '%'), sizeText = q => pctText(q);
@@ -591,21 +595,25 @@ export function createTraining({ get, set, onTab }) {
   }
   // What was marked before the entry stays in sight while the position is open.
   const whyLine = c => (c.act === 'enter' && c.tags.length ? `<p class="sub tr-whys">נכנסת בגלל: ${c.tags.map(t => `<b>${esc(t)}</b>`).join(', ')}</p>` : '');
+  // What was decided stays in sight while the days go by, in the place where it was chosen.
+  function recap(c) {
+    const p = c.plan, enter = c.act === 'enter', why = [(c.tags || []).map(esc).join(' · '), esc(c.note?.trim() || '')].filter(Boolean);
+    return `<dl class="tr-facts tr-recap">${fact('ההחלטה', enter ? (p.side > 0 ? 'לונג' : 'שורט') : 'ויתור')}${why.length ? fact('הסיבות', ...why) : ''}${enter ? fact('התוכנית', `כניסה ${ltr(p.entry.toFixed(1))}`, `סטופ ${ltr(p.stop.toFixed(1))} · יעד ${ltr(p.target.toFixed(1))}`) : ''}</dl>`;
+  }
   function manageSide(c) {
     const speed = `<div class="seg" role="group" aria-label="מהירות">${[1, 2, 4].map(v => `<button type="button" data-speed="${v}" aria-pressed="${s.prefs.speed === v}">${ltr('×' + v)}</button>`).join('')}</div>`;
-    if (!c.asking) return `<h2>מה קורה עם הפוזיציה</h2><div class="tr-live" id="trainLive" aria-live="off"></div>
+    if (!c.asking) return `<div class="tr-head"><h2>מה קורה עם הפוזיציה</h2><div class="tr-live" id="trainLive" aria-live="off"></div></div>
       <div class="tr-play"><button type="button" class="btn-primary" id="trainPlay" data-do="play"></button><button type="button" class="btn-ghost" data-do="step">יום אחד</button><button type="button" class="btn-ghost" data-do="skip">${icon('skip-forward')} להחלטה הבאה</button></div>${speed}
-      <p class="sub">הימים נעצרים לבד ליד היעד, בירידה מהשיא, בחציית ממוצע 50 ובסוף הזמן שתכננת. אפשר לעצור גם באמצע.</p>${whyLine(c)}`;
-    return `<h2 class="is-why">${c.asking.map(k => STOPS[k]).join('. ')}</h2><div class="tr-live" id="trainLive"></div>
-      <div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="tr-lock" id="trainLock"></p>${trails()}<p class="sub">${c.next ? 'היעד הקודם מאחור, והבא כבר מסומן. ' : ''}מוכרים וקונים בסגירה של היום, באחוזים ממה שמוחזק עכשיו.</p>${trades(c)}<p class="tr-ratio" id="trainAfter"></p>
-      <p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div>${whyLine(c)}`;
+      <p class="sub">הימים נעצרים לבד ליד היעד, בירידה מהשיא, בחציית ממוצע 50 ובסוף הזמן שתכננת. אפשר לעצור גם באמצע.</p>${recap(c)}`;
+    return `<div class="tr-head"><h2 class="is-why">${c.asking.map(k => STOPS[k]).join('. ')}</h2><div class="tr-live" id="trainLive"></div></div>
+      <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div><p class="note" id="trainMsg" role="alert"></p>
+      <div class="tr-scroll"><div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="tr-lock" id="trainLock"></p>${trails()}<p class="sub">${c.next ? 'היעד הקודם מאחור, והבא כבר מסומן. ' : ''}מוכרים וקונים בסגירה של היום, באחוזים ממה שמוחזק עכשיו.</p>${trades(c)}<p class="tr-ratio" id="trainAfter"></p>${whyLine(c)}</div>`;
   }
   function endedSide(c) {
     const o = c.round.out, out = none(c.round);
-    return `<h2>הפוזיציה הסתיימה</h2><p class="tr-result">${out ? 'לא נכנסת' : `<span class="${tone(o.r)}">${R(o.r)}</span>`}</p>
-      <dl class="tr-facts">${fact('איך נגמר', endText(c.round))}${out ? '' : fact('הרווח הגדול בדרך', R(o.peak ?? o.best))}</dl><p class="sub">שם המניה, מה קרה אחר כך והציון יופיעו בסיכום.</p>
-      <div class="form-actions"><button type="button" class="btn-primary" data-do="go">${complete() ? 'לסיכום הבחינה' : 'הגרף הבא'}</button></div>`;
+    return `<div class="tr-head"><h2>הפוזיציה הסתיימה</h2><p class="tr-result">${out ? 'לא נכנסת' : `<span class="${tone(o.r)}">${R(o.r)}</span>`}</p></div>
+      <div class="form-actions"><button type="button" class="btn-primary" data-do="go">${complete() ? 'לסיכום הבחינה' : 'הגרף הבא'}</button></div>
+      <dl class="tr-facts">${fact('איך נגמר', endText(c.round))}${out ? '' : fact('הרווח הגדול בדרך', R(o.peak ?? o.best))}</dl><p class="sub">שם המניה, מה קרה אחר כך והציון יופיעו בסיכום.</p>`;
   }
   // ── What a finished trade shows: what was done, whether it could be known, and short facts ──
   const fact = (name, value, more = '', cls = '') => `<div><dt>${name}</dt><dd class="${cls}">${value}${more ? `<small>${more}</small>` : ''}</dd></div>`;
@@ -659,18 +667,20 @@ export function createTraining({ get, set, onTab }) {
   function doneSide(c) {
     const r = c.round, o = r.out, v = T.verdictOf(r), name = PAPERS.find(p => p.symbol === r.symbol)?.name || r.symbol, passed = r.act === 'pass', to = r.side > 0 ? 'לונג' : 'שורט', acts = (r.acts || []).filter(told);
     const head = passed ? (v ? T.VERDICTS[v] : '') : none(r) ? '' : `<span class="${tone(o.r)}">${R(o.r)}</span>`;
-    return `<div class="tr-scroll"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
-      <div class="tr-verdict"><span class="tr-did">${passed ? 'ויתרת, לא נכנסת' : none(r) ? 'רצית להיכנס, ולא נכנסת' : `נכנסת ל${to}`}</span>${head ? `<p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>` : ''}</div>
-      ${canHold(c) ? `<button type="button" class="btn-ghost is-strong tr-on" data-do="hold">להמשיך להחזיק עוד ${Math.min(T.AFTER, days(c).length - limit(c))} ימי מסחר</button>` : ''}${parts(['מה קרה', 'סימנים ולקח'])}
+    return `<div class="tr-head"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
+      <div class="tr-verdict"><span class="tr-did">${passed ? 'ויתרת, לא נכנסת' : none(r) ? 'רצית להיכנס, ולא נכנסת' : `נכנסת ל${to}`}</span>${head ? `<p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>` : ''}</div></div>
+      <div class="form-actions is-ask">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי</button></div>
+      <div class="tr-scroll">${canHold(c) ? `<button type="button" class="btn-ghost is-strong tr-on" data-do="hold">להמשיך להחזיק עוד ${Math.min(T.AFTER, days(c).length - limit(c))} ימי מסחר</button>` : ''}${parts(['מה קרה', 'סימנים ולקח'])}
       <div data-in="0">${facts(c)}${acts.length ? `<h3>מה החלטת בדרך</h3><ol class="tr-acts">${acts.map((a, i) => `<li><b>${i + 1}</b><span>יום ${a.i + 1}: ${actText(c, a)}</span></li>`).join('')}</ol>` : ''}</div>
       <div data-in="1">${signsText(r)}${passed && r.why ? `<details class="tr-mine"><summary>לשנות את הסיווג</summary><div class="inv-chips" role="group" aria-label="סיווג הוויתור">${Object.entries(T.VERDICTS).map(([k, t]) => `<button type="button" class="inv-chip" data-mine="${k}" aria-pressed="${k === v}">${t}</button>`).join('')}</div></details>` : ''}${r.tags?.length || r.note ? `<h3>מה כתבת לפני</h3>${r.tags?.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}${r.note ? `<p class="tr-note">${esc(r.note)}</p>` : ''}` : ''}
-      <label>מה למדתי<textarea id="trainLesson" rows="2" maxlength="1000">${esc(r.lesson || '')}</textarea></label></div></div>
-      <div class="form-actions">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי</button></div>`;
+      <label>מה למדתי<textarea id="trainLesson" rows="2" maxlength="1000">${esc(r.lesson || '')}</textarea></label></div></div>`;
   }
   function side() {
     const c = now(), box = $('trainSide');
     if (!box || !c) return;
     const old = $('trainLesson'), typing = old && document.activeElement === old && c.phase === 'done' ? [old.selectionStart, old.selectionEnd] : null;   // the reasons may arrive while the lesson is being written
+    const stage = c.phase + (c.asking ? '?' : ''), turned = shownAs.of === c && shownAs.stage !== stage;
+    shownAs = { of: c, stage, at: turned ? performance.now() : shownAs.of === c ? shownAs.at : 0 };
     box.innerHTML = c.phase === 'plan' ? planSide(c) : c.phase === 'replay' ? replaySide(c) : c.phase === 'manage' ? manageSide(c) : c.phase === 'ended' ? endedSide(c) : doneSide(c);
     $('trainHint').hidden = c.phase !== 'plan' || !c.pick;
     if (free(c) || c.phase === 'plan') numbers();
@@ -679,7 +689,16 @@ export function createTraining({ get, set, onTab }) {
     if (typing) { $('trainLesson').focus({ preventScroll: true }); $('trainLesson').setSelectionRange(...typing); }
     if (c.phase === 'replay' || c.phase === 'manage') live(c);
     if (playing(c)) run(!!timer);
+    if (turned) soften(box);
   }
+  // From one stage of a round to the next the main button stays still, and only the words around it come in.
+  let shownAs = {};
+  function soften(box) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const el of box.querySelectorAll(':scope > :is(.tr-head, .tr-scroll) > *, :scope > :is(.seg, .sub, .tr-facts), :scope > :is(.tr-play, .form-actions) > :not(.btn-primary)')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+  }
+  // The buttons of two stages share a place: a press meant for the one that has just gone does not count for the one that came.
+  const tooSoon = b => b.matches('#trainSide .btn-primary') && performance.now() - shownAs.at < 450;
   function board(c, top = c.mode === 'review' ? reviewBar(c) : '') {
     if (c.phase === 'load') return `${top}<section class="card empty-card tr-wait"><h2>טוען גרף…</h2><p class="sub">מחירים יומיים אמיתיים.</p></section>`;
     if (c.phase === 'error') return `${top}<section class="card empty-card"><h2>${esc(c.error)}</h2><button type="button" class="btn-primary" data-do="retry">ניסיון נוסף</button></section>`;
@@ -708,7 +727,7 @@ export function createTraining({ get, set, onTab }) {
   }
   // An open test is never replaced by a new one: it is gone back to.
   const sizes = (main = true) => `<div class="form-actions tr-sizes">${[5, 10, 20].map(n => `<button type="button" class="${main && n === 10 ? 'btn-primary' : 'btn-ghost is-strong'}" data-size="${n}">${n} גרפים</button>`).join('')}</div>`;
-  const kinds = () => `<div class="tr-kinds" role="group" aria-label="סוג הבחינה">${KINDS.map(([k, name, text]) => `<button type="button" data-kind="${k}" aria-pressed="${!!k === s.prefs.managed}"><b>${name}</b><span>${text}</span></button>`).join('')}</div>`;
+  const kinds = () => `<div class="tr-kinds" data-each role="group" aria-label="סוג הבחינה">${KINDS.map(([k, name, text]) => `<button type="button" data-kind="${k}" aria-pressed="${!!k === s.prefs.managed}"><b>${name}</b><span>${text}</span></button>`).join('')}</div>`;
   const nextTest = () => (s.test ? `<section class="card tr-walk"><div><h2>יש בחינה פתוחה</h2><p class="sub">ענית על ${answered()} מתוך ${s.test.size} גרפים.</p></div><div class="form-actions"><button type="button" class="btn-ghost is-strong" data-do="tests">המשך הבחינה</button></div></section>`
     : `<section class="card tr-walk" id="trainNew"><div><h2>בחינה חדשה</h2><p class="sub">איזו בחינה, וכמה גרפים?</p></div>${kinds()}${sizes(false)}</section>`);
   function testPage() {
@@ -901,6 +920,7 @@ export function createTraining({ get, set, onTab }) {
   function press(e) {
     const b = e.target.closest('[data-do], [data-act], [data-loose], [data-trail], [data-handle], [data-trade], [data-kind], [data-part], [data-tag], [data-signs], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
     if (!b || !root.contains(b)) return;
+    if (tooSoon(b)) return;
     const d = b.dataset, c = now();
     if (d.do) act[d.do]();
     else if (d.act) manage();

@@ -70,7 +70,7 @@ export function initKeys({ search, menu, back, forward }) {
   });
 }
 
-// ── A switch of two: a press anywhere on it moves to the other side ──
+// ── A switch of two: a press anywhere on it moves to the other side. With data-each, each side is pressed by itself ──
 const TWO = '.seg, .notes-mode, .area-tabs, .tr-kinds', ON = '[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]';
 /** The side that is not chosen, when `bar` is a choice between exactly two; else null. */
 export function otherSide(buttons) {
@@ -80,7 +80,7 @@ export function otherSide(buttons) {
 export function initSwitches() {
   document.addEventListener('click', e => {
     const bar = e.isTrusted && e.target.closest?.(TWO);
-    if (!bar) return;
+    if (!bar || bar.matches('[data-each]')) return;
     const button = e.target.closest('button');
     if (button && !button.matches(ON)) return;
     const other = otherSide([...bar.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => ({ b, on: b.matches(ON) })))?.b;

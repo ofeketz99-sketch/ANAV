@@ -67,6 +67,11 @@ export function createQuiz({ get, set }) {
   const go = next => { view = next; render(true); };
   // The way to the results, from anywhere: a questionnaire with enough answers is finished from here on.
   function toResults() { const x = item(); if (x.method !== 1 && !x.done) save(Z.settled(x, new Date(), true)); go('result'); }
+  /** To one question: its topic is opened, and the first of its options gets the focus. */
+  function toQuestion(id) {
+    save({ ...item(), pos: TOPICS.findIndex(t => t.id === BY[id].topic) }); view = 'quiz'; render();
+    const li = box.querySelector(`[data-id="${id}"]`); li?.scrollIntoView({ block: 'center', behavior: 'instant' }); li?.querySelector('[data-opt]').focus({ preventScroll: true });
+  }
   function to(pos) { save({ ...item(), pos: Math.max(0, Math.min(TOPICS.length - 1, pos)) }); go('quiz'); }
 
   function answer(id, value) {
@@ -138,6 +143,7 @@ export function createQuiz({ get, set }) {
     else if (what === 'next') to(item().pos + 1);
     else if (what === 'prev') to(item().pos - 1);
     else if (what === 'result') toResults();
+    else if (what === 'missing') toQuestion(button.dataset.to);
     else if (what === 'list' || what === 'quiz') go(what);
     else if (what === 'carry') act('carry', item());
     else if (what === 'open') act('open', S.find(state(), button.closest('[data-item]').dataset.item));

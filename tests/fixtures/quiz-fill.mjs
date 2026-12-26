@@ -8,3 +8,5 @@ export function fill(pick, start = {}) {
   for (const q of ALL) { if (q.id in a || !look(a).asked.includes(q)) continue; const v = q.weight ? pick(q) : undefined; if (v !== undefined) a[q.id] = v; }
   return a;
 }
+/** With the questions without a weight that a limit depends on, so there is a score. */
+export const full = (pick, start = {}) => fill(pick, { q3: '0', q4: '0', q8: 'no', q71: ['none'], ...start });

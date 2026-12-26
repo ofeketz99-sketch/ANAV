@@ -55,11 +55,43 @@ export function topicsOf(list) {
 export const BANDS = [[90, 'מצוין', 'הציון בקצה העליון של הסולם.'], [75, 'חזק', 'הציון בחלק הגבוה של הסולם.'], [60, 'יציב', 'הציון מעל אמצע הסולם.'], [40, 'בבנייה', 'הציון סביב אמצע הסולם.'], [0, 'דורש תשומת לב', 'הציון בחלק הנמוך של הסולם.']];
 export const bandOf = s => BANDS.find(b => s >= b[0]);
 
+// ── When there is a score at all ───────────────────────────────
+// Most of the questions, and every question a limit depends on: without them a serious risk could hide behind a nice number.
+// q3, q4, q52 and q71 decide whether the questions of a limit are asked, and q8 is a part of one.
+export const PARTLY = 0.7, MUST = ['q3', 'q4', 'q8', 'q34', 'q36', 'q42', 'q51', 'q52', 'q55', 'q57', 'q58', 'q64', 'q71', 'q76', 'q84'];
+/** What is still missing for a score: { count, next } (the id of the next question), or null when nothing is. */
+export function missing({ a, asked }) {
+  const open = q => a[q.id] === undefined, must = asked.filter(q => MUST.includes(q.id) && open(q)), scored = asked.filter(q => q.weight), more = Math.ceil(PARTLY * scored.length - 1e-9) - scored.filter(q => !open(q)).length;
+  const own = must.filter(q => q.weight).length;
+  if (!must.length && more <= 0) return null;
+  return { count: must.length - own + Math.max(own, more), next: (more > own ? asked.find(q => open(q) && (q.weight || must.includes(q))) : must[0]).id };
+}
+
+// ── The limits ─────────────────────────────────────────────────
+// A serious risk limits the whole score: the lowest limit of all, and 5 less for each other risk. Circumstances do not lift it.
+export const LIMITS = [
+  ['q57', 50, 'איחור בתשלום או פיגור בהחזר', a => a.q57 === 'yes'],
+  ['q58', 50, 'הלוואה שנלקחה כדי להחזיר הלוואה', a => a.q58 === 'stuck'],
+  ['q51', 50, 'הימורים או הגרלות ביותר מ־2% מההכנסה', a => a.q51 === 'more'],
+  ['q34', 55, 'מינוס כמעט כל הזמן', a => a.q34 === 'always'],
+  ['q42', 60, 'שימוש באשראי מתגלגל', a => a.q42 === 'yes'],
+  ['q76', 60, 'השקעה של כסף שלווית', a => a.q76 === 'borrowed'],
+  ['q55', 60, 'החזר חובות של יותר מ־40% מההכנסה', a => a.q55 === 'p4'],
+  ['q64', 65, 'כסף לפחות מחודש מחיה, בלי עזרה מההורים', a => a.q64 === 'm0' && a.q8 === 'no'],
+  ['q36', 65, "צ'ק או חיוב שחזר", a => a.q36 === 'yes'],
+  ['q84', 75, 'אין ביטוח חיים למי שתלוי בך', a => a.q84 === 'no'],
+];
+export function limitOf({ a, asked }) {
+  const ids = new Set(asked.map(q => q.id)), on = LIMITS.filter(([id, , , is]) => ids.has(id) && is(a));
+  return { to: on.length ? Math.max(0, Math.min(...on.map(l => l[1])) - 5 * (on.length - 1)) : 100, why: on.map(l => l[2]), ids: on.map(l => l[0]) };
+}
+
+/** { score: null, need } while answers are missing, or the score: raw is what it would be without a limit. */
 export function evaluate(item) {
-  const seen = look(item.answers), list = counted(seen), raw = mean(list);
-  if (raw === null) return { score: null };
-  const score = Math.round(raw), b = bandOf(score);
-  return { score, raw: score, band: b[1], summary: b[2], topics: topicsOf(list) };
+  const seen = look(item.answers), need = missing(seen), list = counted(seen), mark = mean(list);
+  if (need || mark === null) return { score: null, need };
+  const raw = Math.round(mark), limit = limitOf(seen), score = Math.min(raw, limit.to), b = bandOf(score);
+  return { score, raw, limit: score < raw ? limit : null, band: b[1], summary: b[2], topics: topicsOf(list) };
 }
 /** The picture of the result that is kept with the item, for the list and for comparing. */
 export const snapshot = r => ({ score: r.score, raw: r.raw ?? null, topics: Object.fromEntries((r.topics || []).map(t => [t.id, t.score])) });

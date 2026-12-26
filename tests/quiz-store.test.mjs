@@ -5,7 +5,7 @@ import * as S from '../js/quiz-store.js';
 import { settled, evaluate } from '../js/quiz-score.js';
 import { siteBackupText, parseBackup, mergeRestore, buildData, backupText } from '../js/backup.js';
 import { SITE, mergeSite, siteText, parseSite } from '../js/site-file.js';
-import { fill, best } from './fixtures/quiz-fill.mjs';
+import { full, best } from './fixtures/quiz-fill.mjs';
 
 const copy = x => JSON.parse(JSON.stringify(x)), at = d => new Date(d + 'T10:00:00Z');
 const OLD = { version: 1, answers: { q1: 2, q3: 1, q3b: [0, 2], q34: 1, q35: 3, q8: 3, q93: 1 }, pos: 4, done: '2026-10-02', history: [{ date: '2026-09-01', score: 71 }, { date: '2026-10-02', score: 86 }] };
@@ -44,7 +44,7 @@ test('someone else\'s questionnaire holds nothing of what the site knows', () =>
   assert.deepEqual([x.first, x.seen], [{}, {}]);
 });
 test('a finished one is made again at every change; a draft is not finished by one', () => {
-  const st = one('שלי'), draft = settled({ ...st.items[0], answers: fill(best) }, at('2026-12-02'));
+  const st = one('שלי'), draft = settled({ ...st.items[0], answers: full(best) }, at('2026-12-02'));
   assert.equal(draft.done, null); assert.equal(draft.result, null);
   const done = settled(draft, at('2026-12-02'), true); assert.equal(done.result.score, 100);
   const later = settled({ ...done, answers: { ...done.answers, q29: 'no' } }, at('2026-12-05'));

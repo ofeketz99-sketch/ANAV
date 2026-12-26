@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOPICS, ALL, BY } from '../js/quiz-data.js';
 import * as Z from '../js/quiz-score.js';
-import { fill, best } from './fixtures/quiz-fill.mjs';
+import { fill, full, best, worst } from './fixtures/quiz-fill.mjs';
 
 const item = answers => ({ id: 'x', owner: 'me', method: 2, answers, first: {}, seen: {} });
 const score = answers => Z.evaluate(item(answers)).score;
@@ -40,7 +40,25 @@ test('questions come by what was answered, and a hidden answer says nothing', ()
   assert.ok(!asks({ q12: 'student' }, 'q13')); assert.ok(asks({ q12: 'studentJob' }, 'q13'));
 });
 test('the best answers give 100 and the worst 0 to 5', () => {
-  assert.equal(score(fill(best)), 100);
+  assert.equal(score(full(best)), 100);
+  const low = Z.evaluate(item(full(worst, { q3: '1', q4: '1', q8: 'no', q17: 'mortgage', q20: 'one', q2: 'couple', q12: 'none', q71: ['crypto'] })));
+  assert.ok(low.score >= 0 && low.score <= 5, String(low.score));
+});
+test('no score before 70% of the questions and every question a limit depends on', () => {
+  const a = full(best), { asked } = Z.look(a), scored = asked.filter(q => q.weight), need = Math.ceil(scored.length * 0.7), must = asked.filter(q => Z.MUST.includes(q.id)), free = scored.filter(q => !must.includes(q));
+  const some = list => Object.fromEntries(list.map(q => [q.id, a[q.id]])), upTo = n => some([...must, ...free.slice(0, n - must.filter(q => q.weight).length)]);
+  assert.equal(score({}), null); assert.equal(score({ q29: 'week' }), null);
+  assert.equal(score(upTo(need - 1)), null); assert.deepEqual(Z.evaluate(item(upTo(need - 1))).need.count, 1);
+  assert.equal(score(upTo(need)), 100);
+  for (const q of must) { const { [q.id]: gone, ...rest } = a; const r = Z.evaluate(item(rest)); assert.equal(r.score, null, q.id); assert.equal(r.need.next, q.id); assert.equal(r.band, undefined); }
+});
+test('a serious risk limits the score, and another one lowers the limit', () => {
+  const a = full(best), r = o => Z.evaluate(item({ ...a, ...o }));
+  assert.equal(r({ q42: 'yes' }).score, 60); assert.equal(r({ q42: 'yes', q57: 'yes' }).score, 45);
+  assert.deepEqual(r({ q42: 'yes', q57: 'yes' }).limit.ids, ['q57', 'q42']); assert.ok(r({ q42: 'yes' }).raw > 90); assert.equal(r({}).limit, null);
+  assert.equal(r({ q64: 'm0', q8: 'no' }).score, 65); assert.ok(r({ q64: 'm0', q8: 'small' }).score > 65);
+  const child = full(best, { q3: '1' }); assert.equal(score({ ...child, q84: 'no' }), 75);
+  assert.ok(score({ ...a, q84: 'no' }) === 100, 'not asked, so it limits nothing');
 });
 test('the four questions of an overdraft alone, by their weights', () => {
   const four = when => { const list = Object.entries({ q34: 'few', mCause: ['hurt', 'repair'], mWhen: when, mHow: 'parents' }).map(([id, v]) => ({ q: BY[id], s: Z.points(BY[id], v) })); return Math.round(Z.mean(list)); };

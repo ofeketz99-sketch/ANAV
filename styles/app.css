@@ -1418,6 +1418,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .q-cols h3 { margin: 16px 0 4px; font-size: 14px; }
 /* The list of the saved questionnaires, and the window of a new one. */
 .q-to { display: flex; flex: none; gap: 8px; } .q-top .card-head small { font-weight: 500; }
+.qz-limit { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; padding: 9px 12px; border-radius: var(--r-ctl); background: var(--accent-soft); } .qz-limit svg { flex: none; width: 17px; height: 17px; margin-top: 2px; }
 .qz-list ul, .qz-old { margin: 12px 0; padding: 0; list-style: none; } .qz-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 200px) 36px; align-items: center; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); }
 .qz-open { display: grid; gap: 2px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .qz-open:hover { background: var(--hover); } .qz-open b { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .qz-open small, .qz-state small, .qz-old small { color: var(--ink-3); font-size: 12.5px; } .qz-state { display: grid; justify-items: end; gap: 4px; } .qz-state .q-bar { width: 100%; height: 6px; flex: none; } .qz-state b { font-size: 22px; } .qz-state .is-good { color: var(--gain); } .qz-state .is-low { color: var(--loss); }

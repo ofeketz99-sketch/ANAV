@@ -1,15 +1,15 @@
 // Two finished questionnaires side by side, and the line of the owner's scores over time. Pure. Only questionnaires of today's
 // method: the scores of the first one were made another way and stand on their own.
 import { ALL } from './quiz-data.js';
-import { look, chosen } from './quiz-score.js';
+import { look, chosen, evaluate } from './quiz-score.js';
 import { mirror } from './quiz-mirror.js';
 
-const isWhole = x => x.method !== 1 && !!x.done && Number.isFinite(x.result?.score);
+const scoreOf = x => (x.method !== 1 && x.done ? evaluate(x).score : null);   // made from the answers, so it is always by today's rules
 const byDate = (p, q) => String(p.done).localeCompare(String(q.done));
 /** The finished ones, the oldest first. */
-export const finished = st => st.items.filter(isWhole).sort(byDate);
+export const finished = st => st.items.filter(x => scoreOf(x) !== null).sort(byDate);
 /** The line: only of the owner, and only from three on. */
-export function trend(st) { const list = finished(st).filter(x => x.owner === 'me'); return list.length >= 3 ? list.map(x => ({ id: x.id, name: x.name, at: x.done, score: x.result.score })) : null; }
+export function trend(st) { const list = finished(st).filter(x => x.owner === 'me'); return list.length >= 3 ? list.map(x => ({ id: x.id, name: x.name, at: x.done, score: scoreOf(x) })) : null; }
 /** The pair to begin with: this one (or the newest) and the one before it, of the same owner when there is one. */
 export function pairOf(st, id) {
   const list = finished(st), b = list.find(x => x.id === id) || list.filter(x => x.owner === 'me').at(-1) || list.at(-1), rest = list.filter(x => x !== b), own = rest.filter(x => x.owner === b?.owner);

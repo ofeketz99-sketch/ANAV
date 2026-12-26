@@ -92,6 +92,6 @@ export function comparison(items, pair, c) {
 }
 /** The line of the owner's scores, the oldest on the left. */
 export function trendCard(points) {
-  const W = 640, H = 170, top = 26, low = 132, x = i => 34 + i * (W - 68) / (points.length - 1), y = s => low - (low - top) * s / 100, every = Math.ceil(points.length / 7);
+  const W = 640, H = 170, top = 26, low = 132, x = i => 56 + i * (W - 112) / (points.length - 1), y = s => low - (low - top) * s / 100, every = Math.ceil(points.length / 7);
   return `<section class="card"><h2>הציון לאורך זמן</h2><svg class="qz-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="ציון ההתנהלות: ${esc(points.map(p => `${dayOf(p.at)}, ${p.score}`).join('; '))}">${[0, 50, 100].map(s => `<line x1="20" x2="${W - 20}" y1="${y(s)}" y2="${y(s)}"/>`).join('')}<polyline points="${points.map((p, i) => `${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(' ')}"/>${points.map((p, i) => `<g><title>${esc(p.name)}: ${p.score}</title><circle cx="${x(i).toFixed(1)}" cy="${y(p.score).toFixed(1)}" r="4.5"/>${(points.length - 1 - i) % every ? '' : `<text class="is-value" x="${x(i).toFixed(1)}" y="${(y(p.score) - 11).toFixed(1)}">${p.score}</text><text x="${x(i).toFixed(1)}" y="${H - 12}">${dayOf(p.at)}</text>`}</g>`).join('')}</svg><p class="sub">רק שאלונים גמורים שלך, מהשיטה הנוכחית.</p></section>`;
 }

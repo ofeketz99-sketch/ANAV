@@ -22,7 +22,7 @@ export function createQuiz({ get, set, known = () => ({ facts: {}, income: null 
 
   // ── The list ─────────────────────────────────────────────────
   function row(x) {
-    const p = x.method === 1 || x.done ? null : Z.progress(x.answers), score = x.result?.score ?? null;
+    const p = x.method === 1 || x.done ? null : Z.progress(x.answers), score = x.method === 1 ? x.result?.score ?? null : x.done ? Z.evaluate(x).score : null;
     const status = x.method === 1 ? 'שיטה קודמת' : x.done ? (score === null ? 'חסרות תשובות' : '') : `טיוטה, ${p.done} מתוך ${p.total}`;
     const when = x.updated && x.done && dayOf(x.updated) !== dayOf(x.done) ? `${dayOf(x.done)}, עודכן ${dayOf(x.updated)}` : dayOf(x.done || x.updated || x.created);
     return `<li data-item="${esc(x.id)}"><button type="button" class="qz-open" data-q="open"><b><bdi>${esc(x.name)}</bdi></b><small>${[when, x.owner === 'me' ? 'שלי' : 'של מישהו אחר'].filter(Boolean).join(' · ')}</small></button>

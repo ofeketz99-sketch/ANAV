@@ -8,6 +8,7 @@ import * as M from './training-manage.js';
 import { daysShown, INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, priceAt } from './trade-chart.js';
 import { MarketData } from './market-data.js';
 import { icon } from './icons.js';
+import { morph } from './morph.js';
 import { ask } from './ask.js';
 import { openMenu } from './more-menu.js';
 import { openMemory } from './training-memory.js';
@@ -504,7 +505,7 @@ export function createTraining({ get, set, onTab }) {
   }
   const field = (k, name) => `<label class="tr-num is-${k}">${name}<input id="train-${k}" data-num="${k}" type="number" step="0.1" min="0.1" inputmode="decimal" dir="ltr" value="${lines(now())[k]}" /></label>`;
   // A panel too tall for its place is shown a part at a time, by these buttons; with room for all of it they are not there.
-  const parts = names => `<div class="seg tr-parts" role="group" aria-label="מה להציג">${names.map((t, i) => `<button type="button" data-part="${i}">${t}<b></b></button>`).join('')}</div>`;
+  const parts = names => `<div class="seg tr-parts" role="group" aria-label="מה להציג">${names.map((t, i) => `<button type="button" data-part="${i}">${t}</button>`).join('')}</div>`;
   function split() {
     const c = now(), box = $('trainSide'), sc = box?.querySelector('.tr-scroll');
     if (!sc?.querySelector('.tr-parts')) { box?.classList.remove('is-split'); return; }
@@ -513,36 +514,34 @@ export function createTraining({ get, set, onTab }) {
     box.dataset.show = c.part ||= '0';
     for (const b of sc.querySelectorAll('[data-part]')) {
       b.setAttribute('aria-pressed', String(b.dataset.part === c.part));
-      const n = c.phase === 'plan' ? c.tags.filter(t => T.whysOf(c.plan.side)[b.dataset.part === '0' ? 'enter' : 'pass'].includes(t)).length : 0;
-      b.querySelector('b').textContent = n ? ` · ${n}` : '';
     }
   }
+  // A round is decided one step at a time: what to do (c.pick: 1 long, -1 short, 0 pass), one list of reasons for just that, and then
+  // the plan, for an entry, with the button that does it. A step appears in its turn, and once it is there it stays (c.step).
+  const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick) && !!(c.tags.length || c.note.trim());
+  const reachedStep = (c, id) => (id === 'why' ? c.step >= 2 : c.step >= 3 && (id === 'go' || !!c.pick));
   function planSide(c) {
-    const why = T.whysOf(c.plan.side), to = c.plan.side > 0 ? 'לונג' : 'שורט';
+    const act = c.pick === 0 ? 'pass' : 'enter', why = act === 'pass' ? T.PASSES : T.whysOf(c.plan.side).enter, ask = act === 'pass' ? 'למה לוותר?' : c.plan.side > 0 ? 'למה לונג?' : 'למה שורט?';
+    const step = id => `data-step="${id}" data-fold${reachedStep(c, id) ? '' : ' hidden'}`;
     return `<div class="tr-scroll"><div class="tr-step"><h3><i>1</i>לונג, שורט או ויתור?</h3><div class="seg tr-side" role="group" aria-label="מה עושים עם הגרף"><button type="button" data-side="1" aria-pressed="${c.pick === 1}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.pick === -1}">${icon('arrow-down-right')} שורט</button><button type="button" data-side="0" aria-pressed="${c.pick === 0}">${icon('x')} ויתור</button></div></div>
-      <div class="tr-step" data-step="plan"><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
+      <div class="tr-step" ${step('why')}><h3><i>2</i>${ask} <span class="sub">לפחות סיבה אחת, או במילים שלך</span></h3>
+      <div class="inv-chips" role="group" aria-label="${ask}">${reasons(why, c.tags, act)}</div>
+      <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label></div>
+      <div class="tr-step" ${step('plan')}><h3><i>3</i>התוכנית</h3><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
       ${c.mode === 'practice' ? `<div class="seg tr-hold" role="group" aria-label="מה קורה אחרי הכניסה"><span>אחרי הכניסה</span>${[['', 'יעד קבוע'], ['1', 'ניהול שלי']].map(([k, t]) => `<button type="button" data-handle="${k}" aria-pressed="${!!k === s.prefs.handle}">${t}</button>`).join('')}</div>` : ''}
-      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div>
-      <div class="tr-step" data-step="why"><h3><i>2</i>למה? <span class="sub">צריך לפחות סיבה אחת</span></h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
-      <div data-in="0"><p class="sub">להיכנס ל${to}</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${reasons(why.enter, c.tags, 'enter')}</div></div>
-      <div data-in="1"><p class="sub">לוותר</p><div class="inv-chips" role="group" aria-label="סיבות לוותר">${reasons(T.PASSES, c.tags, 'pass')}</div></div>
-      <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>
-      </div></div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="form-actions tr-go"><button type="button" class="btn-primary" data-do="commit">ביצוע</button></div>`;
+      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div></div><p class="note" id="trainMsg" role="alert"></p>
+      <div class="form-actions tr-go" ${step('go')}><button type="button" class="btn-primary" data-do="commit">ביצוע</button></div>`;
   }
-  // First what to do (c.pick: 1 long, -1 short, 0 pass), then a reason for it, and only then the one button that does it. A pass has no side and no prices.
-  const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick) && !!(c.tags.length || c.note.trim());
   function steps() {
     const c = now(), box = $('trainSide'), go = box?.querySelector('.tr-go');
     if (!go) return;
-    const to = canDo(c, c.pick ? 'enter' : 'pass'), shut = (el, on) => { if (el) el.inert = on; }, was = go.inert;
-    shut(box.querySelector('[data-step="plan"]'), !c.pick);
-    shut(box.querySelector('[data-step="why"]'), c.pick === undefined);
-    shut(box.querySelector('[data-in="0"]'), c.pick === 0);
-    shut(box.querySelector('[data-in="1"]'), !!c.pick);
-    shut(go, !to);
-    if (was && to && !beside(root.querySelector('.tr-grid')) && document.activeElement?.id !== 'trainNote') go.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const was = c.step, ready = canDo(c, c.pick ? 'enter' : 'pass');
+    c.step = Math.max(c.step || 1, c.pick === undefined ? 1 : ready ? 3 : 2);
+    for (const el of box.querySelectorAll('[data-step]')) el.hidden = !reachedStep(c, el.dataset.step);
+    go.querySelector('button').disabled = !ready;
+    // One above the other, as on a phone, what has just appeared is brought into sight, once it is fully open.
+    if (was && c.step > was && !beside(root.querySelector('.tr-grid')) && document.activeElement?.id !== 'trainNote') Promise.allSettled(box.getAnimations({ subtree: true }).map(a => a.finished)).then(() => (c.step === 3 ? go : box.querySelector('[data-step="why"]')).scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
   function live(c) {
     const el = $('trainLive');
@@ -837,13 +836,18 @@ export function createTraining({ get, set, onTab }) {
     if (c.pick === k) return;
     c.tags = k && c.pick ? T.turnTags(c.tags, c.pick, k) : [];   // the reasons of an entry are not those of a pass
     c.pick = k;
-    c.part = k === 0 ? '1' : '0';
+    if (!k && T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, c.plan.side), hold: c.plan.hold };
     if (k && k !== c.plan.side) {
       const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry);
       c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) };
       if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold };
     }
-    side();
+    // Drawn over what is there, so that only what is new comes in.
+    morph($('trainSide'), planSide(c));
+    $('trainHint').hidden = !k;
+    numbers();
+    steps();
+    split();
     draw();
     root.querySelector(`[data-side="${k}"]`).focus({ preventScroll: true });
   }

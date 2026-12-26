@@ -1591,14 +1591,13 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tc-cross { pointer-events: none; } .tc-cross line { stroke: var(--ink-3); stroke-dasharray: 3 3; stroke-opacity: .7; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
 .tr-panel > * { margin: 0; } .tr-panel h3 { margin-top: 6px; font-size: 13.5px; } .tr-panel p { font-size: 13.5px; line-height: 1.5; }
-/* A round is decided in steps: what cannot be chosen yet is there, but very faint; on a phone it comes only in its turn. */
-.tr-step { display: grid; gap: 10px; min-width: 0; transition: opacity .25s ease, filter .25s ease; } .tr-step > * { margin: 0; } .tr-panel .tr-go { transition: opacity .25s ease, filter .25s ease; } .tr-panel :is(.tr-step, [data-in], .tr-go)[inert] { opacity: .22; filter: grayscale(.8); }
+/* A round is decided in steps: each one appears in its turn, and stays. */
+.tr-step { display: grid; gap: 10px; min-width: 0; } .tr-step > * { margin: 0; } .tr-step ~ .tr-step { margin-top: 8px; } .tr-go .btn-primary:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .tr-panel .tr-step h3 { display: flex; align-items: center; gap: 8px; margin-top: 2px; } .tr-step h3 > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 12px; font-style: normal; } .tr-step h3 .sub { font-weight: 400; }
-.phone .tr-panel :is(.tr-step, [data-in], .tr-go)[inert] { display: none; } .phone .tr-go { scroll-margin-bottom: calc(var(--nav) + 20px); }
+.phone :is(.tr-go, .tr-step) { scroll-margin-bottom: calc(var(--nav) + 20px); }
 /* Long or short: the first choice of a round, filled in the colour of its side. */
 .tr-panel .tr-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; } .tr-side .slide-mark { display: none; } .tr-side svg { width: 18px; height: 18px; }
 .tr-panel .tr-side.seg button { --c: var(--gain); display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1.5px solid color-mix(in srgb, var(--c) 45%, var(--line)); border-radius: var(--r-ctl); background: var(--surface); color: var(--c); font-size: 15px; font-weight: 800; } .tr-panel .tr-side.seg button[data-side="-1"] { --c: var(--loss); } .tr-panel .tr-side.seg button[data-side="0"] { --c: var(--ink-2); }
-.tr-step .tr-parts.seg { display: none; } /* what was chosen above says which reasons are shown */
 :root .tr-panel .tr-side.seg button[aria-pressed="true"] { border-color: var(--c); background: var(--c); color: var(--on-accent); box-shadow: 0 4px 12px -5px var(--c); }
 .tr-hold { display: flex; align-items: center; } .tr-hold span { padding-inline: 8px 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; } .tr-hold button { flex: 1; padding-inline: 4px; }
 .tr-on { justify-content: center; }

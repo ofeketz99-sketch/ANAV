@@ -270,3 +270,15 @@ test('a stop that is moved away has to be opened first, and what it cost is coun
   const m = M.manageStats([saved({ managed: true, out: { ...out, at: 3, start: 0 } })]); assert.equal(m.wide, 1); near(m.cost, -2);
   assert.equal(M.goodActs([{ i: 1, do: 'hold', trail: 'x' }, { i: 1, do: 'hold', trail: 'ma' }]).length, 1);
 });
+test('a pass needs no side: it is checked against the side the chart supported, and its reasons are those of both', () => {
+  const up = T.frame(made(900, 0.3, 40), dateAt(500)), down = T.frame(made(900, -0.05, 100), dateAt(500));
+  for (const [f, side] of [[up, 1], [down, -1]]) { const p = T.passPlan(f); assert.equal(p.side, side); assert.equal(T.planError(p), ''); }
+  assert.equal(new Set(T.PASSES).size, T.PASSES.length);
+  const all = [1, -1].flatMap(s => T.whysOf(s).pass); assert.deepEqual(all.filter(t => !T.PASSES.includes(t) && t !== 'אין שבירה'), []);
+});
+test('a pass that was checked against a side of the site\'s choosing says so after it is read again', () => {
+  const f = T.frame(made(900, 0.3, 40), dateAt(500)), plan = T.passPlan(f), out = { kind: 'target', r: 2, at: 5 };
+  const r = { id: 'a1', at: '2026-12-26T10:00:00.000Z', symbol: 'AAPL', date: dateAt(500), act: 'pass', ...plan, auto: true, tags: ['מתוח'], note: '', out };
+  const back = T.readTraining({ version: 1, rounds: [r], prefs: {} }).rounds[0];
+  assert.equal(back.auto, true); assert.deepEqual(back.tags, ['מתוח']); for (const s of [1, -1]) assert.deepEqual(T.nowTags(T.PASSES, s), T.PASSES);
+});

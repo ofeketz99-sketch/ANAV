@@ -131,6 +131,11 @@ export function signs(f, side) {
     [st.k.at(-1) > st.d.at(-1) ? 'Stoch RSI פונה למעלה' : 'Stoch RSI פונה למטה', is(st.k.at(-1) > st.d.at(-1))],
   ];
 }
+/** What a pass is checked against: the first plan, for the side that more of the signs supported (a long when they are even). */
+export function passPlan(f) {
+  const n = side => signs(f, side).filter(x => x[1]).length;
+  return firstPlan(f, n(-1) > n(1) ? -1 : 1);
+}
 // Days on which the whole market moved because of something in the news. Only days that are widely agreed on.
 export const WORLD = {
   '2008-09-15': 'קריסת ליהמן ברדרס', '2008-09-29': 'הקונגרס דחה את תוכנית החילוץ של הבנקים', '2008-10-13': 'תוכניות חילוץ לבנקים בארה״ב ובאירופה',
@@ -206,6 +211,8 @@ export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(
 // One reason, "indicators", opens to these three. Each is kept as a reason of its own.
 export const SIGNALS = ['RSI', 'Stoch RSI', 'MACD'], signalTag = (name, act) => `${name} ${act === 'enter' ? 'בעד' : 'נגד'}`;
 export const whysOf = side => { const k = side > 0 ? 0 : 2, own = act => SIGNALS.map(n => signalTag(n, act)); return { enter: [...REASONS.map(r => r[k]), ...own('enter')], pass: [...REASONS.map(r => r[k + 1]), ...own('pass')] }; };
+// Passing on a chart is not passing on a long or on a short, so its reasons are those of both sides together.
+export const PASSES = ['אין מגמה', 'אין פריצה', 'אין היפוך', 'מתוח', 'יחס חלש', 'צלב מוות', 'צלב זהב', 'מחיר חלש', 'מחיר חזק', 'התנגדות', 'תמיכה', ...SIGNALS.map(n => signalTag(n, 'pass'))];
 /** The reasons that were chosen, in the words of the other side. */
 export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
 

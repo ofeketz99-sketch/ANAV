@@ -1463,6 +1463,9 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
 .tr-panel > * { margin: 0; } .tr-panel h3 { margin-top: 6px; font-size: 13.5px; } .tr-panel p { font-size: 13.5px; line-height: 1.5; }
 .tr-side button { flex: 1; } .tr-side { display: flex; }
+.tr-hold { display: flex; align-items: center; } .tr-hold span { padding-inline: 8px 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; } .tr-hold button { flex: 1; padding-inline: 4px; }
+.tr-on { justify-content: center; }
+.tr-walk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; } .tr-walk :is(h2, p, .form-actions) { margin: 0; } .tr-walk svg { width: 16px; height: 16px; }
 .tr-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .tr-num input { width: 100%; min-width: 0; padding: 7px 6px; font-size: 14px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
 .tr-num input::-webkit-inner-spin-button { display: none; }

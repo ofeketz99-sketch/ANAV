@@ -42,13 +42,14 @@ test('a chart is drawn from a random stretch, leaves out recent papers, and ends
     assert.ok(d.from >= '2003-01-01' && d.to < '2026-12-23' && d.from < d.to);
   }
   const list = made(700, 0.01);
-  for (const r of [0, 0.4, 0.9999]) { const at = T.pickDay(list, () => r); assert.ok(at >= T.BEFORE - 1 && list.length - 1 - at >= T.AFTER); assert.ok(T.frame(list, list[at][0])); }
+  for (const r of [0, 0.4, 0.9999]) { const at = T.pickDay(list, () => r); assert.ok(at >= T.BEFORE - 1 && list.length - 1 - at >= T.MOST); assert.ok(T.frame(list, list[at][0])); }
   assert.equal(T.pickDay(made(300)), -1);
   assert.equal(T.pickDay(made(700).map((b, i) => (i > 420 ? b.map((x, k) => (k ? x * 3 : x)) : b)), () => 0), -1, 'a broken price is not used');
 });
 test('the price of the decision day is always 100', () => {
   const f = T.frame(made(700, 0.5, 40), dateAt(500));
-  near(f.bars[f.at][4], 100); assert.equal(f.bars[f.at][0], dateAt(500)); assert.equal(f.bars.length, T.BEFORE + T.AFTER);
+  near(f.bars[f.at][4], 100); assert.equal(f.bars[f.at][0], dateAt(500)); assert.equal(f.bars.length, T.BEFORE + 199, 'an old round may have fewer days after it');
+  assert.equal(T.frame(made(900), dateAt(500)).bars.length, T.BEFORE + T.MOST); assert.equal(T.frame(made(540), dateAt(500)), null);
   const p = T.firstPlan(f); assert.equal(T.planError(p), ''); near(T.ratioOf(p), 2, 0.02);
   assert.equal(T.planError(T.firstPlan(f, -1)), '');
 });
@@ -125,6 +126,16 @@ test('statistics count each kind of decision, and luck stays out of the score', 
   assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
   assert.equal(s.decided, 5); assert.equal(s.score, 40); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
   assert.equal(T.stats([]).score, null);
+});
+test('a position is held for as long as was chosen, and 60 days when nothing was', () => {
+  const slow = Array.from({ length: 250 }, (_, i) => bar(100, i === 149 ? 111 : 103, 98, 101));
+  assert.deepEqual([undefined, 60, 120].map(hold => { const o = T.play({ ...long, hold }, slow); return [o.kind, o.at]; }), [['time', 59], ['time', 59], ['time', 119]]);
+  const o = T.play({ ...long, hold: 250 }, slow); assert.equal(o.kind, 'target'); assert.equal(o.at, 149);
+  // A jump after the 60th day is found too, and without it the same number of days is left.
+  const late = made(T.BEFORE + T.MOST).map((b, i) => (i >= T.BEFORE + 99 ? [b[0], ...b.slice(1).map(x => x * 1.2)] : b)), f = T.frame(late, day), r = { ...round(f, { ...plan, hold: 120 }, 'pass'), hold: 120 };
+  assert.equal(r.out.at, 99); const w = T.judge(f, r, null, []); assert.equal(w.jump.i, 99); assert.equal(w.verdict, 'luck'); assert.equal(T.without(f, [99], 120).length, 119);
+  const kept = T.readTraining({ rounds: [saved({ hold: 120 }), saved({ hold: '<b>' }), saved({ hold: 999 })], prefs: { hold: 250 } }); assert.deepEqual(kept.rounds.map(x => x.hold), [120]); assert.equal(kept.prefs.hold, 250);
+  assert.equal(T.readTraining(null).prefs.hold, 60);
 });
 test('practice and tests are kept apart, and an open test shows nothing', () => {
   const s = T.readTraining({ rounds: [saved(), saved({ id: 'b', test: 't1', size: 5 }), saved({ id: 'c', test: 't2', size: 5 }), { id: 'x' }, saved({ symbol: '<b>' })], test: { id: 't2', size: 5, at: 'x', open: { symbol: 'AAPL', date: 'bad' } }, prefs: { days: 7, show: ['rsi', 3] } });

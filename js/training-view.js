@@ -15,7 +15,7 @@ const R = v => ltr(signed(v, 2) + 'R'), tone = v => (v > 0 ? 'is-gain' : v < 0 ?
 const day = d => d.split('-').reverse().join('/'), today = () => new Date().toLocaleDateString('sv');
 const WHY_IN = ['מגמה', 'פריצה', 'תיקון לתמיכה', 'היפוך', 'ממוצעים נעים', 'RSI', 'Stoch RSI', 'MACD', 'תבנית נרות', 'יחס סיכוי סיכון'];
 const WHY_OUT = ['אין מגמה', 'מתוח מדי', 'סטופ רחוק מדי', 'תנודתי מדי', 'סימנים סותרים', 'קרוב להתנגדות', 'לא ברור לי'];
-const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'נסגר אחרי 60 ימי מסחר', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
+const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'זמן ההחזקה נגמר', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
 const PASS_TEXT = {
   right: 'התוכנית שעל הגרף הייתה מפסידה, או שהמחיר לא היה מגיע לכניסה.', small: 'התוכנית הייתה מרוויחה פחות מ־1R.',
   luck: 'המהלך בא מיום חריג שלא היה אפשר לראות בגרף. בלעדיו התוכנית לא הייתה מגיעה ל־1R, ולכן זה לא נספר כטעות.',
@@ -99,7 +99,8 @@ export function createTraining({ get, set, onTab }) {
     try {
       const got = open ? await find(open) : await take();
       if (me !== serial && cur[mode] !== c) return;
-      Object.assign(c, got, { phase: 'plan', plan: T.firstPlan(got.f) });
+      Object.assign(c, got, { phase: 'plan' });
+      c.plan = { ...T.firstPlan(c.f), hold: holds(c).includes(s.prefs.hold) ? s.prefs.hold : T.AFTER };
       const kept = { symbol: got.symbol, date: got.date };
       if (mode === 'test') { if (!s.test) return; s.test.open = kept; } else s.open = kept;   // leaving the page does not bring another chart
       save();
@@ -108,6 +109,7 @@ export function createTraining({ get, set, onTab }) {
     if (now() === c) render();
   }
   const days = c => c.f.bars.slice(c.f.at + 1);
+  const holds = c => T.HOLDS.filter(n => n <= days(c).length), limit = c => Math.min(T.holdOf(c.plan), days(c).length);   // the days this position may be held
   function decide(act) {
     const c = now(), bad = T.planError(c.plan), msg = $('trainMsg');
     if (bad) { msg.textContent = bad; return; }
@@ -129,7 +131,7 @@ export function createTraining({ get, set, onTab }) {
     save();
     explain(id, c.f);
     c.phase = 'replay';
-    c.until = act === 'enter' ? out.at + 1 : T.AFTER;
+    c.until = act === 'enter' ? out.at + 1 : limit(c);
     side();
     draw();
     toBoard();
@@ -171,17 +173,35 @@ export function createTraining({ get, set, onTab }) {
     explain(r.id, c.f);
     end(c);
   }
+  // The time ran out before the target and the stop: the same position is held on, and goes on playing from the same day.
+  const canHold = c => c.mode === 'practice' && c.act === 'enter' && c.round.out.kind === 'time' && days(c).length > limit(c);
+  function holdOn() {
+    const c = now(), r = c.round;
+    if (!canHold(c)) return;
+    c.plan.hold = r.hold = Math.min(days(c).length, limit(c) + T.AFTER);
+    r.out = T.play(c.plan, days(c));
+    r.why = null;
+    c.until = r.out.at + 1;
+    c.phase = 'replay';
+    save();
+    explain(r.id, c.f);
+    side();
+    draw();
+    run(true);
+  }
   // list: the ids to go through with the next and previous buttons, in the order they were shown.
   async function review(id, from, list) {
     const r = s.rounds.find(x => x.id === id);
     if (!r) return;
     run(false);
-    const c = cur.review = { mode: 'review', from, list, part: cur.review?.part, phase: 'load', round: r, symbol: r.symbol, date: r.date, plan: { side: r.side, entry: r.entry, stop: r.stop, target: r.target }, act: r.act, tags: r.tags, note: r.note };
+    const c = cur.review = { mode: 'review', from, list, part: cur.review?.part, phase: 'load', round: r, symbol: r.symbol, date: r.date, plan: { side: r.side, entry: r.entry, stop: r.stop, target: r.target, hold: T.holdOf(r) }, act: r.act, tags: r.tags, note: r.note };
     const wait = setTimeout(() => { if (cur.review === c) render(); }, frames.has(id) ? 150 : 0);
     scrollTo({ top: 0 });
     try {
       const f = await frameOf(r);
-      Object.assign(c, { f, phase: 'done', shown: T.AFTER, until: r.act === 'enter' ? r.out.at + 1 : T.AFTER });
+      c.f = f;
+      c.until = r.act === 'enter' ? r.out.at + 1 : limit(c);
+      Object.assign(c, { phase: 'done', shown: Math.max(T.AFTER, c.until) });
       if (!r.why || r.why.partial) explain(id, f);
     } catch (_) { c.phase = 'error'; c.error = 'המחירים של הגרף הזה לא נטענו.'; }
     clearTimeout(wait);
@@ -223,14 +243,17 @@ export function createTraining({ get, set, onTab }) {
     if (!c?.f || !box || !box.clientWidth) return;
     if (!T.planError(c.plan)) good = { of: c, plan: { ...c.plan } };
     // While a price is half typed, the chart keeps the last plan that made sense.
-    const { f } = c, plan = good?.of === c ? good.plan : T.firstPlan(f, c.plan.side), n = s.prefs.days || (small() ? 60 : 120), future = small() ? 26 : T.AFTER, over = c.phase === 'done', planning = c.phase === 'plan';
+    const { f } = c, plan = good?.of === c ? good.plan : T.firstPlan(f, c.plan.side), over = c.phase === 'done', planning = c.phase === 'plan';
+    let n = s.prefs.days || (small() ? 60 : 120), future = small() ? 26 : Math.min(120, T.holdOf(c.plan));
+    // A long position that is over is seen whole, from its entry on, with fewer days before it.
+    if (over && c.shown + 3 - future > n - 10) { future = c.shown + 3; n = Math.min(n, 40); }
     const first = Math.max(0, f.at - n + 1 + Math.max(0, c.shown + 3 - future)), seen = f.bars.slice(0, f.at + 1 + c.shown), out = c.round?.out, filled = out && out.start >= 0 && c.shown > out.start;
     const closed = filled && c.shown > out.at, count = s.prefs.show.filter(k => ['rsi', 'stoch', 'macd'].includes(k)).length;
     // One above the other, as on a phone, the chart takes one screen; while it plays, the buttons under it are on that screen too.
     const height = fit() ? Math.max(200, box.clientHeight) : Math.max((c.phase === 'replay' ? 200 : 230) + count * 44, Math.min(480 + count * 60, innerHeight - (c.phase === 'replay' ? 430 : 230)));
     chart = tradeChart({
       bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan, show: s.prefs.show, edit: planning, hold, cut: f.at, dates: over,
-      from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + future,
+      from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + limit(c),
       exit: closed && out.exit !== null ? { start: f.at + 1 + out.start, fill: out.fill, at: f.at + 1 + out.at, price: out.exit, good: out.r > 0 } : null,
       mark: over && c.round.why?.jump ? [{ i: f.at + 1 + c.round.why.jump.i }] : [],
       label: `גרף נרות יומי, המחיר האחרון ${seen.at(-1)[4].toFixed(1)}`,
@@ -308,6 +331,7 @@ export function createTraining({ get, set, onTab }) {
   function planSide(c) {
     return `<div class="tr-scroll"><div class="seg tr-side" role="group" aria-label="כיוון"><button type="button" data-side="1" aria-pressed="${c.plan.side > 0}">לונג</button><button type="button" data-side="-1" aria-pressed="${c.plan.side < 0}">שורט</button></div>
       <div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
+      <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
       <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p>
       <h3>סיבות${c.mode === 'test' ? ' (צריך לפחות אחת)' : ' (לא חובה, אבל שווה)'}</h3>${parts(['סיבות להיכנס', 'סיבות לוותר'])}
       <div data-in="0"><p class="sub">להיכנס</p><div class="inv-chips" role="group" aria-label="סיבות להיכנס">${chips(WHY_IN, c.tags, 'tag')}</div></div>
@@ -320,7 +344,7 @@ export function createTraining({ get, set, onTab }) {
     const el = $('trainLive');
     if (!el) return;
     const { out } = c.round, open = out.start >= 0 && c.shown > out.start, price = c.f.bars[c.f.at + c.shown][4], fill = out.fill ?? c.plan.entry, v = open ? (price - fill) * c.plan.side / Math.abs(c.plan.entry - c.plan.stop) : 0;
-    el.innerHTML = `<span class="sub">יום ${c.shown} מתוך ${T.AFTER}</span>${c.act === 'enter' ? `<strong class="${open ? tone(v) : ''}">${open ? R(v) : 'מחכה לכניסה'}</strong>` : `<strong class="${tone(price - 100)}">${ltr(signed(price - 100) + '%')}</strong>`}`;
+    el.innerHTML = `<span class="sub">יום ${c.shown} מתוך ${limit(c)}</span>${c.act === 'enter' ? `<strong class="${open ? tone(v) : ''}">${open ? R(v) : 'מחכה לכניסה'}</strong>` : `<strong class="${tone(price - 100)}">${ltr(signed(price - 100) + '%')}</strong>`}`;
     const x = $('trainLeave');
     if (x) x.disabled = !open;
   }
@@ -331,7 +355,7 @@ export function createTraining({ get, set, onTab }) {
       ${c.act === 'enter' && c.mode === 'practice' ? '<div class="form-actions"><button type="button" class="btn-ghost" id="trainLeave" data-do="leave">יציאה בסגירה של היום הזה</button></div>' : ''}`;
   }
   // The furthest the price went the plan's way, over all the days that followed.
-  const reach = c => { const p = c.plan, l = days(c).map((b, i) => [p.side > 0 ? b[2] - 100 : 100 - b[3], i]).sort((a, b) => b[0] - a[0])[0]; return `<p class="sub">${p.side > 0 ? 'העלייה' : 'הירידה'} הגדולה ביותר ב־60 הימים: ${ltr(Math.max(0, l[0]).toFixed(1) + '%')}, ביום ${l[1] + 1}</p>`; };
+  const reach = c => { const p = c.plan, l = days(c).slice(0, limit(c)).map((b, i) => [p.side > 0 ? b[2] - 100 : 100 - b[3], i]).sort((a, b) => b[0] - a[0])[0]; return `<p class="sub">${p.side > 0 ? 'העלייה' : 'הירידה'} הגדולה ביותר ב־${limit(c)} הימים: ${ltr(Math.max(0, l[0]).toFixed(1) + '%')}, ביום ${l[1] + 1}</p>`; };
   function whyText(r) {
     const w = r.why;
     if (!w) return '<p class="sub">בודק מה עמד מאחורי המהלך…</p>';
@@ -348,13 +372,13 @@ export function createTraining({ get, set, onTab }) {
     const head = passed ? (v ? T.VERDICTS[v] : 'ויתרת על העסקה') : none ? 'לא נכנסת' : `<span class="${tone(o.r)}">${R(o.r)}</span>`;
     return `<div class="tr-scroll"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
       <p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>
-      <p>${passed ? (v ? PASS_TEXT[v] : '') : ENDS[o.kind] + (none || o.at === undefined ? '' : `, אחרי ${o.at + 1} ימי מסחר`) + '.'}</p>${parts(['מה קרה', 'מה היה בגרף'])}
+      <p>${passed ? (v ? PASS_TEXT[v] : '') : ENDS[o.kind] + (none || o.at === undefined ? '' : `, אחרי ${o.at + 1} ימי מסחר`) + '.'}</p>${canHold(c) ? `<button type="button" class="btn-ghost tr-on" data-do="hold">להמשיך להחזיק עוד ${Math.min(T.AFTER, days(c).length - limit(c))} ימי מסחר</button>` : ''}${parts(['מה קרה', 'מה היה בגרף'])}
       <div data-in="0">${passed && !none ? `<p class="sub">התוכנית שעל הגרף: ${ENDS[o.kind]}, ${R(o.r)}</p>${reach(c)}` : passed ? reach(c) : none ? '' : `<p class="sub">הכי טוב בדרך ${R(o.best)}, הכי גרוע ${R(o.worst)}</p>`}
       ${whyText(r)}
       ${passed && r.why ? `<h3>הסיווג לא מדויק? אפשר לשנות</h3><div class="inv-chips" role="group" aria-label="סיווג הוויתור">${Object.entries(T.VERDICTS).map(([k, t]) => `<button type="button" class="inv-chip" data-mine="${k}" aria-pressed="${k === v}">${t}</button>`).join('')}</div>` : ''}</div>
       <div data-in="1">${signsText(r)}${r.tags?.length || r.note ? `<h3>מה כתבת לפני</h3>${r.tags?.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}${r.note ? `<p class="tr-note">${esc(r.note)}</p>` : ''}` : ''}
       <label>מה למדתי<textarea id="trainLesson" rows="2" maxlength="1000">${esc(r.lesson || '')}</textarea></label></div></div>
-      <div class="form-actions">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < T.AFTER ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי מחדש</button></div>`;
+      <div class="form-actions">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי מחדש</button></div>`;
   }
   function side() {
     const c = now(), box = $('trainSide');
@@ -383,11 +407,21 @@ export function createTraining({ get, set, onTab }) {
   function testList(list) {
     return list.length ? `<section class="card"><h2>הבחינות שלי</h2><div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>גרפים</th><th>ציון</th><th>סך הכול</th></tr></thead><tbody>${list.map(t => `<tr class="is-link" tabindex="0" role="button" data-test="${esc(t.id)}"><td>${day(new Date(t.at).toLocaleDateString('sv'))}</td><td>${t.rounds.length}${t.rounds.length < t.size ? ` מתוך ${t.size}` : ''}</td><td><b>${scoreText(t.stats)}</b></td><td class="${tone(t.stats.total)}">${R(t.stats.total)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
   }
+  // Going through the questions of a finished test, all of them or only the mistakes.
+  const wrongOf = list => list.filter(r => T.isRight(r) === false);
+  function walk(wrong) {
+    const all = T.testsOf(s).find(t => t.id === testShown)?.rounds || [], list = (wrong ? wrongOf(all) : all).map(r => r.id);
+    if (list.length) review(list[0], 'test', list);
+  }
+  function walkCard(list) {
+    const bad = wrongOf(list).length;
+    return `<section class="card tr-walk"><div><h2>מעבר על השאלות</h2><p class="sub">גרף אחרי גרף: מה החלטת, מה קרה ולמה.</p></div><div class="form-actions"><button type="button" class="btn-primary" data-do="walk">${list.length === 1 ? 'לשאלה' : `לכל ${list.length} השאלות`} ${icon('chevron-left')}</button>${bad && bad < list.length ? `<button type="button" class="btn-ghost" data-do="wrong">${bad === 1 ? 'רק הטעות' : `רק ${bad} הטעויות`}</button>` : ''}</div></section>`;
+  }
   function testPage() {
     if (cur.review?.from === 'test') return board(cur.review);
     if (s.test && !testShown) return board(cur.test, `<section class="card tr-progress"><b>גרף ${Math.min(s.test.size, answered() + 1)} מתוך ${s.test.size}</b><span class="q-bar"><i style="--w:${100 * answered() / s.test.size}%"></i></span><button type="button" class="btn-ghost" data-do="stop">סיום הבחינה עכשיו</button></section>`);
     const list = T.testsOf(s), one = list.find(t => t.id === testShown);
-    if (one) return `${cards(one.stats)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}<div class="form-actions"><button type="button" class="btn-primary" data-do="tests">${s.test ? 'להמשך הבחינה הפתוחה' : 'לכל הבחינות'}</button></div>`;
+    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">${s.test ? 'להמשך הבחינה הפתוחה' : 'לכל הבחינות'}</button></div>`;
     return `<section class="card empty-card"><h2>בחינה חדשה</h2><p class="sub">מקבלים גרפים אחד אחרי השני ומחליטים בכל אחד, עם סיבה. בלי ריפליי ובלי תשובות באמצע. בסוף מופיעים הציון, שמות המניות ומה קרה בכל גרף. אפשר לצאת ולהמשיך אחר כך.</p>
       <div class="form-actions tr-sizes">${[5, 10, 20].map(n => `<button type="button" class="${n === 10 ? 'btn-primary' : 'btn-ghost'}" data-size="${n}">${n} גרפים</button>`).join('')}</div></section>${testList(list)}`;
   }
@@ -475,8 +509,9 @@ export function createTraining({ get, set, onTab }) {
   const act = {
     enter: () => decide('enter'), pass: () => decide('pass'), next: async () => { await load('practice'); toBoard(); },
     play: () => run(!timer), step: () => { run(false); step(now()); }, leave: leaveNow,
+    hold: holdOn, walk: () => walk(false), wrong: () => walk(true),
     skip: () => { const c = now(); c.shown = c.until; end(c); },
-    rest: () => { const c = now(); c.shown = T.AFTER; draw(); side(); },
+    rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },
     back: () => { cur.review = null; render(); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
     retry: () => { const c = now(); if (c.mode === 'review') review(c.round.id, c.from, c.list); else load(c.mode, c.mode === 'test' ? s.test?.open : s.open); },
@@ -493,13 +528,14 @@ export function createTraining({ get, set, onTab }) {
     },
   };
   function press(e) {
-    const b = e.target.closest('[data-do], [data-part], [data-tag], [data-side], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
+    const b = e.target.closest('[data-do], [data-part], [data-tag], [data-side], [data-hold], [data-show], [data-days], [data-speed], [data-mine], [data-size], [data-stats], [data-log], [data-tab], [data-round], [data-test]');
     if (!b || !root.contains(b)) return;
     const d = b.dataset, c = now();
     if (d.do) act[d.do]();
     else if (d.part) { c.part = d.part; split(); }
     else if (d.tag) { c.tags = c.tags.includes(d.tag) ? c.tags.filter(t => t !== d.tag) : [...c.tags, d.tag]; b.setAttribute('aria-pressed', String(c.tags.includes(d.tag))); split(); }
-    else if (d.side) { if (Number(d.side) !== c.plan.side) { const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = T.firstPlan(c.f, k); side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
+    else if (d.side) { if (Number(d.side) !== c.plan.side) { const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry), k = Number(d.side); c.plan = { side: k, hold: p.hold, entry: p.entry, stop: Number((p.entry - k * risk).toFixed(2)), target: Number((p.entry + k * gain).toFixed(2)) }; if (T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, k), hold: p.hold }; side(); draw(); root.querySelector(`[data-side="${k}"]`).focus(); } }
+    else if (d.hold) { c.plan.hold = s.prefs.hold = Number(d.hold); for (const x of root.querySelectorAll('[data-hold]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.show) { s.prefs.show = s.prefs.show.includes(d.show) ? s.prefs.show.filter(k => k !== d.show) : [...s.prefs.show, d.show]; b.setAttribute('aria-pressed', String(s.prefs.show.includes(d.show))); save(); draw(); }
     else if (d.days) { s.prefs.days = Number(d.days); for (const x of root.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.speed) { s.prefs.speed = Number(d.speed); for (const x of root.querySelectorAll('[data-speed]')) x.setAttribute('aria-pressed', String(x === b)); save(); if (timer) run(true); }

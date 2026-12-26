@@ -12,10 +12,11 @@ export function convert(v, from, to, rates) {
 
 // Which currencies each screen can be in. The calculators and the growth screen hold typed numbers: the currency is what
 // they are in, and nothing is converted. The investments and the budget hold real data: it is shown converted.
-const ALL = Object.keys(CURRENCIES);
+// Shekels and dollars only, everywhere (the user's choice, 26.12.2026). The first is the one a screen starts with.
+const BOTH = ['ILS', 'USD'];
 export const SHEET_MONEY = {
-  mortgage: ALL, savings: ALL, index: ALL, loan: ALL, budget: ALL, position: ['ILS', 'USD'], growth: ['USD', 'ILS', 'EUR', 'GBP'],
-  holdings: ['ILS', 'USD'], budgets: ALL,
+  mortgage: BOTH, savings: BOTH, index: BOTH, loan: BOTH, budget: BOTH, position: BOTH, growth: ['USD', 'ILS'],
+  holdings: BOTH, budgets: BOTH,
 };
 export function currencyOf(settings, sheet) {
   const list = SHEET_MONEY[sheet] || ['ILS'], chosen = settings?.currency?.[sheet];

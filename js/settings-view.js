@@ -77,7 +77,7 @@ export function createSettings({ get, areas, rates, on }) {
     const calcs = areas()[0].items;
     $('moneyPage').innerHTML = `<h3>מחשבונים</h3><p class="note">המטבע שבו מוקלדים המספרים. החלפה לא ממירה אותם.</p>${calcs.map(i => row(i.key, i.title)).join('')}
       <h3>השקעות והוצאות</h3><p class="note">הנתונים נשארים כמו שנרשמו, והתצוגה מומרת לפי השער הנוכחי.</p>${row('holdings', 'תמונת מצב נוכחית')}${row('budgets', 'הוצאות וחיובים')}
-      <h3>שערים, בשקלים</h3><p class="note">השער של הדולר משותף עם אזור ההשקעות, ורענון המחירים שם מחליף אותו.</p><div class="rates">${['USD', 'EUR', 'GBP'].map(c => `<label>${CURRENCIES[c].join(' ')}<input type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr" data-rate="${c}" value="${r[c] ?? ''}" placeholder="אין שער" /></label>`).join('')}</div>
+      <h3>שער הדולר, בשקלים</h3><p class="note">השער משותף עם אזור ההשקעות, ורענון המחירים שם מחליף אותו.</p><div class="rates">${['USD'].map(c => `<label>${CURRENCIES[c].join(' ')}<input type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr" data-rate="${c}" value="${r[c] ?? ''}" placeholder="אין שער" /></label>`).join('')}</div>
       <button type="button" class="btn-ghost" id="ratesFetch">${icon('refresh-ccw')} עדכון מהבנק המרכזי האירופי</button><p class="note" id="ratesNote" role="status"></p>`;
     say(note);
   }

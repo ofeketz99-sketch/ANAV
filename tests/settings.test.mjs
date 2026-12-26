@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { convert, currencyOf, fetchRates, signOf } from '../js/money.js';
+import { convert, currencyOf, fetchRates, signOf, SHEET_MONEY } from '../js/money.js';
 import { ACCENTS, DARK_SHEET, TONES, accentOf, contrast, contrastOnWhite, isDark, onDark, ordered, readable } from '../js/look.js';
 import { GIVES, LINKABLE, canFeed, linksOf, takersOf } from '../js/links.js';
 import { CALCS, unitIn } from '../js/calculators.js';
@@ -17,7 +17,8 @@ test('amounts move between currencies by the shekel rates, and never by a missin
 });
 test('each screen has its own currency, and an unknown choice falls back', () => {
   const s = { currency: { loan: 'EUR', position: 'EUR', growth: 'XXX' } };
-  assert.deepEqual(['loan', 'mortgage', 'position', 'growth'].map(k => currencyOf(s, k)), ['EUR', 'ILS', 'ILS', 'USD']);
+  assert.deepEqual(['loan', 'mortgage', 'position', 'growth'].map(k => currencyOf(s, k)), ['ILS', 'ILS', 'ILS', 'USD']);
+  for (const list of Object.values(SHEET_MONEY)) assert.deepEqual([...list].sort(), ['ILS', 'USD']);
   assert.equal(signOf('GBP'), '£');
 });
 test('the European Central Bank rates become shekels for one unit', async () => {

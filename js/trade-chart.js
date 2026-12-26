@@ -31,13 +31,19 @@ const num = v => (Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(2));
 const apart = t => '\u2066' + t + '\u2069';
 const pct = v => apart((v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%');
 
+/** Which days are shown: { first, room }. n: days before the decision · future: places after it · shown: days that went by since.
+    A position that is held keeps the last candle at 70% of the width at most: what is right of it (room) is where its lines are read and pulled. */
+export function daysShown({ at, n, future, shown, holding }) {
+  const room = holding ? Math.ceil((n + future) * 0.3) : 3;
+  return { first: Math.max(0, at - n + 1 + Math.max(0, shown + room - future)), room };
+}
 /** Where everything stands. first: index of the first bar shown · slots: places for bars, the empty future included. */
 export function layout({ bars, first, slots, width, height, plan, show, hold, edit, held }) {
   const panes = ['rsi', 'stoch', 'macd'].filter(k => show.includes(k)), sub = panes.length ? Math.max(44, Math.min(74, height * 0.14)) : 0;
   const plotW = width - AXIS, priceH = height - 22 - panes.length * (sub + GAP), step = plotW / slots, seen = bars.slice(first);
   let range = hold;
   if (!range) {
-    const all = [...seen.map(b => b[3]), ...seen.map(b => b[2]), ...(plan ? [plan.stop, plan.target, plan.entry] : []), ...(held?.path || []).flatMap(p => [p.stop, p.target])];
+    const all = [...seen.map(b => b[3]), ...seen.map(b => b[2]), ...(plan ? [plan.stop, plan.target, plan.entry] : []), ...(held?.path || []).filter((p, i, l) => !l[i + 1] || l[i + 1].from > first).flatMap(p => [p.stop, p.target])];
     const lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || 1) * (edit ? 0.14 : 0.06);   // room to pull a line into
     range = [Math.max(0, lo - pad), hi + pad];
   }

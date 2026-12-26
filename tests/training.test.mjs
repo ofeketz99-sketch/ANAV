@@ -4,7 +4,7 @@ import * as T from '../js/training.js';
 import * as M from '../js/training-manage.js';
 import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
 import { PAPERS } from '../js/training-papers.js';
-import { niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo } from '../js/trade-chart.js';
+import { daysShown, niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo } from '../js/trade-chart.js';
 import { closedGroups } from '../js/menu-groups.js';
 import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
 
@@ -151,6 +151,16 @@ test('the chart draws every indicator, and hides the dates until the end', () =>
   assert.match(tradeChart({ ...o, dates: true, edit: false }).svg, /\d\d\/\d\d\/\d\d/);
   assert.deepEqual(niceTicks(0, 10, 5), [0, 2, 4, 6, 8, 10]);
   const y = spread([10, 12, 100], 20, 0, 200); assert.ok(y[1] - y[0] >= 19.9 && y[2] === 100);
+});
+test('a position that is held long keeps its place: the last candle stops at 70% of the width', () => {
+  for (const [n, future] of [[60, 60], [120, 60], [120, 120], [200, 120], [60, 26]]) for (const shown of [0, 1, 40, 60, 119, 400, 1000]) {
+    const { first, room } = daysShown({ at: 900, n, future, shown, holding: true }), slots = n + future, part = (900 + shown + 1 - first) / slots;
+    assert.ok(part <= 0.7 + 1e-9 || shown === 0 && n / slots <= 0.7 + 1 / slots, `${n}/${future}/${shown}: ${part}`); assert.ok(first >= 900 - n + 1 && slots - (900 + shown + 1 - first) >= room);
+  }
+  assert.equal(daysShown({ at: 900, n: 120, future: 60, shown: 60, holding: false }).first, 784);
+  // Lines of long ago, left of the chart, do not squeeze its scale.
+  const held = { path: [{ from: 0, stop: 5, target: 900 }, { from: 40, stop: 95, target: 112 }] }, L = first => layout({ bars: made(100), first, slots: 100, width: 800, height: 500, plan: long, show: [], held });
+  assert.ok(L(0).range[1] > 900 && L(50).range[1] < 400);
 });
 test('a line is dragged as far as wanted, and never past another line', () => {
   const range = [80, 120], short = { side: -1, entry: 100, stop: 105, target: 90 };

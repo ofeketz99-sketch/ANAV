@@ -5,7 +5,7 @@ import { dayLabel } from './charts.js';
 import * as T from './training.js';
 import { PAPERS } from './training-papers.js';
 import * as M from './training-manage.js';
-import { INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, priceAt } from './trade-chart.js';
+import { daysShown, INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, priceAt } from './trade-chart.js';
 import { MarketData } from './market-data.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
@@ -356,7 +356,7 @@ export function createTraining({ get, set, onTab }) {
     let n = s.prefs.days || (small() ? 60 : 120), future = small() ? 26 : Math.min(120, T.holdOf(c.plan));
     // A long position that is over is seen whole, from its entry on, with fewer days before it.
     if (over && c.shown + 3 - future > n - 10) { future = c.shown + 3; n = Math.min(n, 40); }
-    const first = Math.max(0, f.at - n + 1 + Math.max(0, c.shown + 3 - future)), seen = f.bars.slice(0, f.at + 1 + c.shown), out = c.round?.out || held(c), filled = out && out.start >= 0 && c.shown > out.start;
+    const { first, room } = daysShown({ at: f.at, n, future, shown: c.shown, holding: c.phase === 'manage' || c.phase === 'ended' }), seen = f.bars.slice(0, f.at + 1 + c.shown), out = c.round?.out || held(c), filled = out && out.start >= 0 && c.shown > out.start;
     const closed = filled && c.shown > out.at, count = s.prefs.show.filter(k => ['rsi', 'stoch', 'macd'].includes(k)).length;
     // One above the other, as on a phone, the chart takes one screen; while it plays, the buttons under it are on that screen too.
     const still = (grab || settling) && chart, height = still ? chart.L.height : fit() ? Math.max(200, box.clientHeight) : Math.max((busy ? 200 : 230) + count * 44, Math.min(480 + count * 60, innerHeight - (c.phase === 'manage' ? 560 : busy ? 430 : 230)));
@@ -366,7 +366,7 @@ export function createTraining({ get, set, onTab }) {
     // Before long or short is chosen there is no position, so none is drawn.
     chart = tradeChart({
       bars: seen, first, slots: n + future, width: Math.floor(box.clientWidth), height, plan: planning && !c.pick ? null : book ? { ...plan, entry: book.avg } : plan, held: heldNow, show: s.prefs.show, data: sumsOf(c, seen), edit: c.asking ? ['target', 'stop'] : planning && !!c.pick, risk: Math.abs(c.plan.entry - c.plan.stop), acts: past.filter(told).map(a => ({ i: f.at + 1 + a.i, kind: a.do === 'buy' ? 'buy' : a.do === 'hold' ? 'move' : 'sell' })), hold, cut: f.at, dates: over,
-      from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + Math.max(limit(c), c.phase === 'manage' ? c.shown + 15 : 0),
+      from: f.at + 1 + (filled ? out.start : 0), to: closed ? f.at + 1 + out.at : f.at + Math.max(limit(c), c.phase === 'manage' ? c.shown + room : 0),
       exit: closed && out.exit !== null ? { start: f.at + 1 + out.start, fill: out.fill, at: f.at + 1 + out.at, price: out.exit, good: out.r > 0 } : null,
       mark: over && c.round.why?.jump ? [{ i: f.at + 1 + c.round.why.jump.i }] : [],
       label: `גרף נרות יומי, המחיר האחרון ${seen.at(-1)[4].toFixed(1)}`,

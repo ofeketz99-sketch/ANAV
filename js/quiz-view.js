@@ -2,6 +2,7 @@
 // at a time; every answer is saved at once, so it can be left and picked up again. The answers go with the site's backup.
 import { FinQuiz as Z } from './quiz-data.js';
 import { ask } from './ask.js';
+import { icon } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const tone = s => (s === null || s === undefined ? '' : s >= 75 ? 'is-good' : s >= 55 ? 'is-mid' : 'is-low');
@@ -20,15 +21,15 @@ export function createQuiz({ get, set }) {
     const a = st.answers, keys = Z.keys(a), t = Z.TOPICS[st.pos], p = Z.progress(a), last = st.pos === Z.TOPICS.length - 1;
     const steps = Z.TOPICS.map((x, i) => {
       const list = x.qs.filter(q => Z.asked(q, keys)), n = list.filter(q => a[q.id] !== undefined).length;
-      return `<button type="button" class="inv-chip" data-topic="${i}" aria-pressed="${i === st.pos}"${n === list.length ? ' data-full' : ''}>${esc(x.short)} <small>${n}/${list.length}</small></button>`;
+      return `<button type="button" class="inv-chip" data-topic="${i}" aria-pressed="${i === st.pos}"${n === list.length ? ' data-full' : ''}><span>${esc(x.short)}</span> <small>${n}/${list.length}</small></button>`;
     }).join('');
     return `<section class="card q-top"><div class="card-head"><b>${p.done} מתוך ${p.total} שאלות נענו</b>${p.done ? '<button type="button" class="btn-ghost is-strong" data-q="result">לתוצאות</button>' : ''}</div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct).replace(/ is-\w+/, '')}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>
       <section class="card"><h2 tabindex="-1">${esc(t.name)}</h2>${t.weight ? '' : '<p class="sub">השאלות האלה מתאימות את המשך השאלון ולא נכנסות לציון.</p>'}
         <ol class="q-list">${t.qs.filter(q => Z.asked(q, keys)).map(q => {
           const v = a[q.id], on = i => (q.multi ? (v || []).includes(i) : v === i);
-          return `<li data-id="${q.id}"><p id="t-${q.id}">${esc(q.text)}</p><div class="inv-chips" role="${q.multi ? 'group' : 'radiogroup'}" aria-labelledby="t-${q.id}">${q.opts.map((o, i) => `<button type="button" class="inv-chip" role="${q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(i)}" data-opt="${i}">${esc(o[0])}</button>`).join('')}</div></li>`;
+          return `<li data-id="${q.id}"><p id="t-${q.id}">${esc(q.text)}</p><div class="inv-chips" role="${q.multi ? 'group' : 'radiogroup'}" aria-labelledby="t-${q.id}">${q.opts.map((o, i) => `<button type="button" class="inv-chip" role="${q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(i)}" data-opt="${i}">${esc(o[0]).replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2')}</button>`).join('')}</div></li>`;
         }).join('')}</ol>
-        <div class="form-actions"><button type="button" class="btn-primary" data-q="${last ? 'finish' : 'next'}">${last ? 'לתוצאות' : 'הנושא הבא'}</button>${st.pos ? '<button type="button" class="btn-ghost" data-q="prev">הנושא הקודם</button>' : ''}</div></section>`;
+        <div class="form-actions q-moves"><button type="button" class="btn-ghost is-strong" data-q="prev"${st.pos ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הנושא הקודם</button><button type="button" class="btn-primary" data-q="${last ? 'finish' : 'next'}">${last ? 'לתוצאות' : 'הנושא הבא'} ${icon('chevron-left')}</button></div></section>`;
   }
   function results(st) {
     const r = Z.result(st.answers);

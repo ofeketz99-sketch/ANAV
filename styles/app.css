@@ -1372,14 +1372,15 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .inv-chip[data-full] { border-color: color-mix(in srgb, var(--gain) 55%, var(--line)); }
 .inv-chip small { color: var(--ink-3); font-size: 11px; }
 .q-list { display: grid; gap: 20px; margin: 14px 0 6px; padding: 0; list-style: none; }
-/* Every answer has the size of every other one, in columns that stand under each other from question to question; so have the 15 topics. */
+/* Every answer has the size of every other one, in columns that stand under each other from question to question; so have the 18 topics. */
 .q-top, .q-list > li { container-type: inline-size; min-width: 0; }
 #quizBody .inv-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
 #quizBody .inv-chip { min-height: 46px; padding: 5px 8px; border-radius: var(--r-ctl); font-size: 13px; line-height: 1.25; text-align: center; }
 #quizBody .q-top .inv-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } #quizBody .q-top .inv-chip { display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 50px; padding: 4px; font-size: 12.5px; }
-@container (min-width: 560px) { #quizBody .q-list .inv-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); } #quizBody .q-top .inv-chips { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-@container (min-width: 820px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-@container (min-width: 1380px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(15, minmax(0, 1fr)); } }
+@container (min-width: 560px) { #quizBody .q-list .inv-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); } #quizBody .q-top .inv-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@container (min-width: 820px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+@container (min-width: 1500px) { #quizBody .q-top .inv-chips { grid-template-columns: repeat(18, minmax(0, 1fr)); } }
+#quizBody .q-list .inv-chips.is-num { grid-template-columns: repeat(6, minmax(0, 1fr)); } @container (min-width: 560px) { #quizBody .q-list .inv-chips.is-num { grid-template-columns: repeat(11, minmax(0, 1fr)); } }
 .q-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); margin: 0; padding-top: 12px; border-top: 1px solid var(--line); background: var(--surface); } .q-moves button { justify-content: center; height: 44px; font-size: 14px; } .q-moves svg { width: 16px; height: 16px; }
 /* One quiet colour for each of the four areas, and fills in place of frames: the only strong marks are the topic you are in and what you chose. */
 #quizBody [data-area] { --topic: color-mix(in oklab, var(--c5) 78%, var(--ink)); } #quizBody [data-area="control"] { --topic: var(--c1); } #quizBody [data-area="safe"] { --topic: var(--c2); } #quizBody [data-area="grow"] { --topic: var(--c3); } #quizBody [data-area="mind"] { --topic: var(--c4); }
@@ -1415,6 +1416,14 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .q-rows li { display: grid; grid-template-columns: 11em 1fr 2em; align-items: center; gap: 10px; }
 .q-tips li, .q-know li { display: grid; gap: 2px; }
 .q-cols h3 { margin: 16px 0 4px; font-size: 14px; }
+/* The list of the saved questionnaires, and the window of a new one. */
+.q-to { display: flex; flex: none; gap: 8px; } .q-top .card-head small { font-weight: 500; }
+.qz-list ul, .qz-old { margin: 12px 0; padding: 0; list-style: none; } .qz-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 200px) 36px; align-items: center; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); }
+.qz-open { display: grid; gap: 2px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .qz-open:hover { background: var(--hover); } .qz-open b { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.qz-open small, .qz-state small, .qz-old small { color: var(--ink-3); font-size: 12.5px; } .qz-state { display: grid; justify-items: end; gap: 4px; } .qz-state .q-bar { width: 100%; height: 6px; flex: none; } .qz-state b { font-size: 22px; } .qz-state .is-good { color: var(--gain); } .qz-state .is-low { color: var(--loss); }
+.qz-old { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; } .qz-old li { display: grid; justify-items: center; } .qz-old b { font-size: 24px; } .empty-card .form-actions { justify-content: center; margin-block: 14px 8px; }
+.qz-new fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; padding: 0; border: 0; } .qz-new fieldset[hidden] { display: none; } .qz-new legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; } .qz-new > .sub { margin: 10px 0 0; }
+.qz-pick { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); cursor: pointer; } .qz-pick:has(:checked) { border-color: var(--accent); background: var(--accent-soft); } .qz-pick:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } .qz-pick input { flex: none; width: auto; min-height: 0; margin: 3px 0 0; accent-color: var(--accent); } .qz-pick span { display: grid; gap: 2px; min-width: 0; } .qz-pick small { overflow-wrap: anywhere; color: var(--ink-3); font-size: 12px; }
 @media (max-width: 760px) { .home, .q-cols { grid-template-columns: minmax(0, 1fr); } .q-rows li { grid-template-columns: 8em 1fr 2em; } }
 
 /* ── Budget calculator: yearly expenses. Calculators: comparison with a saved scenario ── */

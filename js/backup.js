@@ -2,6 +2,8 @@
 // A backup is { kind: 'finance-calculators-backup', createdAt, data: { version: 1, values: {...}, ...more } }.
 // Keys this version does not show yet (position, notes, scenarios, ...) are kept as they came, so nothing is lost.
 
+import { isQuiz, upgrade } from './quiz-store.js';
+
 export const STORAGE_KEY = 'mirvach.finance.calculators.v1';
 const BACKUP_KIND = 'finance-calculators-backup';
 const SITE_FORMAT = 'anav-site-backup', BUDGET_FORMAT = 'anav-budget-backup', PORTFOLIO_FORMAT = 'anav-portfolio-backup';
@@ -93,7 +95,7 @@ export function parseBackup(text) {
     data.dashboards = site.dashboards;
   }
   const quiz = site.extras?.prefs?.[OLD_KEYS.quiz], seen = site.extras?.prefs?.['anav.budget.ui.v1'];
-  if (isObj(quiz) && isObj(quiz.answers)) data.quiz = quiz;
+  if (isQuiz(quiz)) data.quiz = upgrade(quiz);   // the first version is brought over; a newer one is kept as it is
   if (isObj(seen)) data.budgetUi = seen;
   return data;
 }
@@ -106,6 +108,7 @@ export function mergeRestore(current, incoming) {
   if (!isObj(out.portfolioPlans)) delete out.portfolioPlans;   // a damaged plan in a file does not take the place of a good one
   if (!isObj(out.incomes)) delete out.incomes;
   if (!isObj(out.budgetSplits)) delete out.budgetSplits;
+  if (!isQuiz(out.quiz)) delete out.quiz;
   for (const k of [...PARTS, ...CHOICES]) if (out[k] === undefined && current?.[k] !== undefined) out[k] = current[k];
   return out;
 }

@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { siteBackupText, parseBackup, mergeRestore, backupText } from '../js/backup.js';
 import { readBoards, defaultBoard, autoTitle } from '../js/boards-view.js';
-import { readQuiz } from '../js/quiz-view.js';
+import { read as readQuiz } from '../js/quiz-store.js';
 import { ChartData as C } from '../js/chart-data.js';
 import { PortfolioEngine as E } from '../js/portfolio-engine.js';
 import { drawResult, full } from '../js/charts.js';
 
 const store = { version: 1, values: { loan: { amount: 5 } }, settings: { accent: '#123456' }, links: { a: 1 }, investUi: { customDays: 30 }, budget: { schema: 1, months: {} }, portfolio: { transactions: [{ id: 'a' }], market: { quotes: { AAA: { price: 3 } } } },
-  allocation: { version: 2, items: [] }, growth: { mode: 'x' }, dashboards: { version: 1, active: 'b', boards: [{ id: 'b', name: 'שלי', widgets: [] }] }, quiz: { version: 1, answers: { q1: 2 } }, budgetUi: { month: '2026-11', card: '1234' } };
+  allocation: { version: 2, items: [] }, growth: { mode: 'x' }, dashboards: { version: 1, active: 'b', boards: [{ id: 'b', name: 'שלי', widgets: [] }] }, quiz: { version: 2, items: [{ id: 'z1', name: 'שלי', answers: { q1: '44' } }] }, budgetUi: { month: '2026-11', card: '1234' } };
 
 test('a whole-site file brings back everything that was saved', () => {
   assert.deepEqual(parseBackup(siteBackupText(store)), store);
@@ -61,9 +61,10 @@ test('negative sums keep the sign before the currency', () => {
   assert.equal(full(-150000, 'ILS').replace(/\u200e/g, ''), '−₪1,500');
 });
 test('a saved questionnaire is read safely', () => {
-  assert.deepEqual(readQuiz(null), { version: 1, answers: {}, pos: 0, done: null, history: [] });
-  assert.equal(readQuiz({ pos: 99 }).pos, 14);
-  assert.deepEqual(readQuiz({ answers: { q1: 1, nope: 3 }, history: [{ date: '2026-01-01', score: 60 }, { score: 'x' }] }).answers, { q1: 1 });
+  for (const bad of [null, 7, 'x', [], { items: 4 }, { version: 2, items: [null, 5, {}, { id: 3 }] }]) assert.deepEqual(readQuiz(bad), { version: 2, items: [] });
+  const [x] = readQuiz({ version: 2, items: [{ id: 'a', name: 5, pos: -3, done: 'soon', answers: { q1: '34', q2: { bad: 1 }, later: 'new' }, seen: [], result: 9 }, { id: 'a', name: 'twice' }] }).items;
+  assert.deepEqual([x.name, x.pos, x.done, x.answers, x.seen, x.result], ['שאלון', 0, null, { q1: '34', later: 'new' }, {}, null]);
+  assert.equal(readQuiz({ version: 3, items: [{ id: 'a' }] }).newer, true, 'of a newer version: shown as such, and not written over');
 });
 test('a yearly expense counts a twelfth of it in each month of the budget', async () => {
   const { CALCS } = await import('../js/calculators.js');

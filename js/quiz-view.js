@@ -1,78 +1,150 @@
-// The questionnaire of the financial mind: 96 questions in 15 topics, and the score made from them (quiz-data.js). One topic
-// at a time; every answer is saved at once, so it can be left and picked up again. The answers go with the site's backup.
-import { FinQuiz as Z } from './quiz-data.js';
-import { ask } from './ask.js';
+// The screen of the financial questionnaire: the list of the saved ones, the questions of one of them, a topic at a time, and
+// its results (quiz-results.js). Every answer is saved at once. The questions are in quiz-data.js, the score in quiz-score.js.
+import { TOPICS, AREAS, BY, keysOf, optOf } from './quiz-data.js';
+import * as Z from './quiz-score.js';
+import * as S from './quiz-store.js';
+import { results, firstMethod, tone, esc, dayOf } from './quiz-results.js';
+import { ask, tell } from './ask.js';
 import { icon } from './icons.js';
+import { openMenu } from './more-menu.js';
+import { openSheet } from './sheet.js';
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const tone = s => (s === null || s === undefined ? '' : s >= 75 ? 'is-good' : s >= 55 ? 'is-mid' : 'is-low');
-export function readQuiz(v) {
-  const o = v && typeof v === 'object' ? v : {};
-  return { version: Z.VERSION, answers: Z.clean(o.answers), pos: Math.min(Z.TOPICS.length - 1, Math.max(0, Math.trunc(Number(o.pos)) || 0)), done: typeof o.done === 'string' ? o.done : null,
-    history: Array.isArray(o.history) ? o.history.filter(h => h && typeof h.date === 'string' && Number.isFinite(h.score)).slice(-24) : [] };
-}
-/** get() the saved state, set(state). */
+const bar = pct => `<span class="q-bar"><i style="--w:${pct}%"></i></span>`;
+const pick = (value, icn, label) => `<button type="button" data-pick="${value}">${icon(icn)} ${label}</button>`;
+
+/** get() what is saved, set(state). */
 export function createQuiz({ get, set }) {
   const box = document.getElementById('quizBody');
-  let view = '';
-  const bar = s => `<span class="q-bar ${tone(s)}"><i style="--w:${s ?? 0}%"></i></span>`;
+  let view = 'list', open = '';
+  const state = () => S.read(get()), item = () => S.find(state(), open);
+  const save = x => set(S.put(state(), x));
 
-  function questions(st) {
-    const a = st.answers, keys = Z.keys(a), t = Z.TOPICS[st.pos], p = Z.progress(a), last = st.pos === Z.TOPICS.length - 1, area = Z.PILLARS.find(x => x[0] === t.pillar)?.[1];
-    const steps = Z.TOPICS.map((x, i) => {
-      const list = x.qs.filter(q => Z.asked(q, keys)), n = list.filter(q => a[q.id] !== undefined).length;
-      return `<button type="button" class="inv-chip" data-topic="${i}" data-area="${x.pillar || ''}" style="--done:${Math.round(n / list.length * 100)}%" aria-pressed="${i === st.pos}"${n === list.length ? ' data-full' : ''}><span>${esc(x.short)}</span> <small>${n}/${list.length}</small></button>`;
+  // ── The list ─────────────────────────────────────────────────
+  function row(x) {
+    const p = x.method === 1 || x.done ? null : Z.progress(x.answers), score = x.result?.score ?? null;
+    const status = x.method === 1 ? 'שיטה קודמת' : x.done ? (score === null ? 'חסרות תשובות' : '') : `טיוטה, ${p.done} מתוך ${p.total}`;
+    const when = x.updated && x.done && dayOf(x.updated) !== dayOf(x.done) ? `${dayOf(x.done)}, עודכן ${dayOf(x.updated)}` : dayOf(x.done || x.updated || x.created);
+    return `<li data-item="${esc(x.id)}"><button type="button" class="qz-open" data-q="open"><b><bdi>${esc(x.name)}</bdi></b><small>${[when, x.owner === 'me' ? 'שלי' : 'של מישהו אחר'].filter(Boolean).join(' · ')}</small></button>
+      <span class="qz-state">${status ? `<small>${status}</small>` : ''}${p ? bar(p.pct) : score === null ? '' : `<b class="${tone(score)}">${score}</b>`}</span><button type="button" class="icon-btn" data-q="menu" aria-label="פעולות על ${esc(x.name)}" title="פעולות">${icon('ellipsis-vertical')}</button></li>`;
+  }
+  function list(st) {
+    if (st.newer) return '<section class="card empty-card"><h2 tabindex="-1">השאלונים נשמרו בגרסה חדשה יותר של האתר</h2><p class="sub">מרעננים את הדף כדי לפתוח אותם. שום דבר לא נמחק.</p></section>';
+    if (!st.items.length) return '<section class="card empty-card"><h2 tabindex="-1">עוד אין שאלונים</h2><p class="sub">השאלון משקף איך מתנהלים עם כסף, וכמה זה דומה למה שחשבת על עצמך.</p><button type="button" class="btn-primary" data-q="new">שאלון חדש</button></section>';
+    return `<section class="card qz-list"><div class="card-head"><h2 tabindex="-1">השאלונים</h2><button type="button" class="btn-primary" data-q="new">${icon('plus')} שאלון חדש</button></div>
+      <ul>${S.sorted(st).map(row).join('')}</ul><p class="sub">כדי למדוד שיפור פותחים שאלון חדש. עריכה של שאלון גמור מעדכנת את התוצאה שלו.</p></section>`;
+  }
+
+  // ── The questions ────────────────────────────────────────────
+  function choices(q, v) {
+    if (q.num) return Array.from({ length: q.num + 1 }, (_, i) => [i, String(i)]);
+    return q.opts.map(o => [o[0], o[1]]);
+  }
+  function questions(x) {
+    const { a, keys, asked } = Z.look(x.answers), pos = Math.min(TOPICS.length - 1, x.pos), t = TOPICS[pos], p = Z.progress(x.answers), last = pos === TOPICS.length - 1;
+    const steps = TOPICS.map((y, i) => {
+      const list = asked.filter(q => q.topic === y.id), n = list.filter(q => a[q.id] !== undefined).length;
+      return `<button type="button" class="inv-chip" data-topic="${i}" data-area="${y.area}" style="--done:${list.length ? Math.round(n / list.length * 100) : 100}%" aria-pressed="${i === pos}"${n === list.length ? ' data-full' : ''}><span>${esc(y.short)}</span> <small>${list.length ? `${n}/${list.length}` : 'לא רלוונטי'}</small></button>`;
     }).join('');
-    return `<section class="card q-top"><div class="card-head"><b>${p.done} מתוך ${p.total} שאלות נענו</b><button type="button" class="btn-ghost is-strong" data-q="result"${p.done ? '' : ' disabled'}>לתוצאות</button></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct).replace(/ is-\w+/, '')}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>
-      <section class="card q-card" data-area="${t.pillar || ''}"><div class="q-scroll" data-pos="${st.pos}"><h2 tabindex="-1">${esc(t.name)}${area ? ` <span class="q-area">${esc(area)}</span>` : ''}</h2>${t.weight ? '' : '<p class="sub">השאלות האלה מתאימות את המשך השאלון ולא נכנסות לציון.</p>'}
-        <ol class="q-list">${t.qs.filter(q => Z.asked(q, keys)).map(q => {
-          const v = a[q.id], on = i => (q.multi ? (v || []).includes(i) : v === i);
-          return `<li data-id="${q.id}"${v === undefined ? '' : ' data-has'}><p id="t-${q.id}">${esc(q.text)}</p><div class="inv-chips" role="${q.multi ? 'group' : 'radiogroup'}" aria-labelledby="t-${q.id}">${q.opts.map((o, i) => `<button type="button" class="inv-chip" role="${q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(i)}" data-opt="${i}">${esc(o[0]).replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2')}</button>`).join('')}</div></li>`;
-        }).join('')}</ol></div>
-        <div class="form-actions q-moves"><button type="button" class="btn-ghost is-strong" data-q="prev"${st.pos ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הנושא הקודם</button><button type="button" class="btn-primary" data-q="${last ? 'finish' : 'next'}">${last ? 'לתוצאות' : 'הנושא הבא'} ${icon('chevron-left')}</button></div></section>`;
+    const mine = asked.filter(q => q.topic === t.id);
+    return `<section class="card q-top"><div class="card-head"><b><bdi>${esc(x.name)}</bdi> <small class="sub">${p.done} מתוך ${p.total} שאלות נענו</small></b><span class="q-to"><button type="button" class="btn-ghost" data-q="list">כל השאלונים</button><button type="button" class="btn-ghost is-strong" data-q="result">לתוצאות</button></span></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}" aria-label="התקדמות">${bar(p.pct)}</div><nav class="inv-chips" aria-label="נושאים">${steps}</nav></section>
+      <section class="card q-card" data-area="${t.area}"><div class="q-scroll" data-pos="${pos}"><h2 tabindex="-1">${esc(t.name)}${t.area ? ` <span class="q-area">${esc(AREAS[t.area])}</span>` : ''}</h2>${t.weight ? '' : '<p class="sub">השאלות האלה לא נכנסות לציון. הן קובעות אילו שאלות יופיעו בהמשך, ואילו נסיבות נלקחות בחשבון.</p>'}
+        ${mine.length ? `<ol class="q-list">${mine.map(q => {
+          const v = a[q.id], on = id => (q.multi ? (v || []).includes(id) : v === id);
+          return `<li data-id="${q.id}"${v === undefined ? '' : ' data-has'}><p id="t-${q.id}">${esc(Z.say(q, keys))}</p><div class="inv-chips${q.num ? ' is-num' : ''}" role="${q.multi ? 'group' : 'radiogroup'}" aria-labelledby="t-${q.id}">${choices(q, v).map(([id, label]) => `<button type="button" class="inv-chip" role="${q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(id)}" data-opt="${esc(id)}">${esc(label).replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2')}</button>`).join('')}</div></li>`;
+        }).join('')}</ol>` : '<p class="sub">אין בנושא הזה שאלות שמתאימות למה שענית.</p>'}</div>
+        <div class="form-actions q-moves"><button type="button" class="btn-ghost is-strong" data-q="prev"${pos ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הנושא הקודם</button><button type="button" class="btn-primary" data-q="${last ? 'result' : 'next'}">${last ? 'לתוצאות' : 'הנושא הבא'} ${icon('chevron-left')}</button></div></section>`;
   }
-  function results(st) {
-    const r = Z.result(st.answers);
-    if (r.score === null) return '<section class="card empty-card"><h2>עוד אין מספיק תשובות</h2><p class="sub">עונים על כמה שאלות, והציון מופיע כאן.</p><button type="button" class="btn-primary" data-q="quiz">לשאלון</button></section>';
-    const topics = r.topics.filter(t => t.weight && t.score !== null).sort((x, y) => y.score - x.score), C = 2 * Math.PI * 52;
-    const know = Z.ALL.filter(q => q.quiz).map(q => { const v = st.answers[q.id], ok = v !== undefined && q.opts[v][2] === 'ok'; return `<li><span>${esc(q.text)}</span><b class="${v === undefined ? '' : ok ? 'is-gain' : 'is-loss'}">${esc(q.opts.find(o => o[2] === 'ok')[0])}</b><small>${v === undefined ? 'לא נענתה' : ok ? 'ענית נכון' : 'ענית אחרת'}</small></li>`; }).join('');
-    return `<section class="card q-hero"><svg viewBox="0 0 120 120" class="${tone(r.score)}" role="img" aria-label="הציון ${r.score} מתוך 100"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="52" stroke-dasharray="${(C * r.score / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="69" text-anchor="middle">${r.score}</text></svg>
-        <div><h2 tabindex="-1">${esc(r.band)}</h2><p>${esc(r.summary)}</p><p class="sub">לפי ${r.answered} מתוך ${r.total} שאלות. תמונת מצב להכוונה, לא ייעוץ פיננסי.</p>${st.history.length > 1 ? `<p class="sub">ציונים קודמים: ${st.history.slice(-6).map(h => `<b>${h.score}</b> (${esc(h.date.split('-').reverse().join('/'))})`).join(' · ')}</p>` : ''}
-        <div class="form-actions"><button type="button" class="btn-ghost is-strong" data-q="quiz">עריכת התשובות</button><button type="button" class="btn-ghost" data-q="restart">התחלה מחדש</button></div></div></section>
-      <section class="kpis">${r.pillars.map(p => `<article class="card kpi"><span class="kpi-label">${esc(p.name)}</span><strong class="kpi-value">${p.score ?? '–'}</strong>${bar(p.score)}</article>`).join('')}</section>
-      <div class="q-cols"><section class="card"><h2>כל הנושאים</h2><ul class="q-rows">${topics.map(t => `<li><span>${esc(t.name)}</span>${bar(t.score)}<b>${t.score}</b></li>`).join('')}</ul></section>
-      <section class="card"><h2>מה כדאי לחזק קודם</h2>${r.focus.length ? `<ul class="q-tips">${r.focus.map(t => `<li><b>${esc(t.name)} (${t.score})</b><span>${esc(t.tip || '')}</span></li>`).join('')}</ul>` : '<p class="sub">אין נושא מתחת ל־70.</p>'}${r.flags.length ? `<h3>שווה תשומת לב</h3><ul class="q-tips">${r.flags.map(f => `<li><span>${esc(f)}</span></li>`).join('')}</ul>` : ''}${r.strengths.length ? `<h3>החוזקות שלך</h3><p>${r.strengths.map(t => `${esc(t.name)} (${t.score})`).join(' · ')}</p>` : ''}</section></div>
-      <section class="card"><details class="explain"><summary>בדיקת ידע: ${r.knowledge.right} מתוך ${r.knowledge.total}</summary><ul class="q-know">${know}</ul></details></section>`;
-  }
+
+  // ── Drawing ──────────────────────────────────────────────────
   function render(focus) {
-    const st = readQuiz(get());
-    if (!view) view = st.done ? 'result' : 'quiz';
-    const was = box.querySelector('.q-scroll'), at = was && Number(was.dataset.pos) === st.pos ? was.scrollTop : 0;
-    box.innerHTML = view === 'result' ? results(st) : questions(st);
+    const st = state(), x = S.find(st, open);
+    if (!x) view = 'list';
+    const was = box.querySelector('.q-scroll'), at = was && x && Number(was.dataset.pos) === x.pos ? was.scrollTop : 0;
+    box.innerHTML = view === 'list' ? list(st) : view === 'result' ? (x.method === 1 ? firstMethod(x) : results(x)) : questions(x);
     if (at) box.querySelector('.q-scroll')?.scrollTo({ top: at, behavior: 'instant' });   // an answer does not move the list
     if (focus) { scrollTo({ top: 0 }); box.querySelector('h2')?.focus({ preventScroll: true }); }
   }
-  const go = (next, st) => { if (st) set(st); view = next; render(true); };
-  box.addEventListener('click', async e => {
-    const st = readQuiz(get()), opt = e.target.closest('[data-opt]'), topic = e.target.closest('[data-topic]'), act = e.target.closest('[data-q]')?.dataset.q;
+  const go = next => { view = next; render(true); };
+  // The way to the results, from anywhere: a questionnaire with enough answers is finished from here on.
+  function toResults() { const x = item(); if (x.method !== 1 && !x.done) save(Z.settled(x, new Date(), true)); go('result'); }
+  function to(pos) { save({ ...item(), pos: Math.max(0, Math.min(TOPICS.length - 1, pos)) }); go('quiz'); }
+
+  function answer(id, value) {
+    const x = item(), q = BY[id], answers = { ...x.answers }, had = Z.clean(answers)[id];
+    if (q.multi) {
+      const alone = o => keysOf(optOf(q, o)).includes('alone'), was = had || [];
+      const list = was.includes(value) ? was.filter(o => o !== value) : alone(value) ? [value] : [...was.filter(o => !alone(o)), value];
+      if (list.length) answers[id] = q.opts.map(o => o[0]).filter(o => list.includes(o)); else delete answers[id];
+    } else if (had === value) delete answers[id]; else answers[id] = value;
+    save(Z.settled({ ...x, answers }));
+  }
+
+  // ── Windows ──────────────────────────────────────────────────
+  function create() {
+    const st = state();
+    if (S.isFull(st)) { tell(`יש כבר ${S.MOST} שאלונים, וזה הגבול. כדי להוסיף, מוחקים קודם אחד.`); return; }
+    const before = S.sorted(st).find(x => x.owner === 'me' && x.method !== 1 && Object.keys(x.answers).length), mine = S.defaultName(new Date());
+    const choice = (name, value, title, note, on) => `<label class="qz-pick"><input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''} /><span><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span></label>`;
+    const sheet = openSheet({ title: 'שאלון חדש', html: `<form class="qz-new"><div class="fields"><label class="is-wide">שם<input name="name" type="text" maxlength="${S.NAME}" required value="${esc(mine)}" /></label></div>
+      <fieldset><legend>מי ממלא</legend>${choice('owner', 'me', 'שלי', '', true)}${choice('owner', 'other', 'של מישהו אחר', '')}</fieldset><p class="sub" data-if="other" hidden>התשובות נשמרות אצלך, בעל האתר, ונכנסות לגיבוי שלך. כדאי לומר את זה למי שממלא.</p>
+      ${before ? `<fieldset data-if="me"><legend>איך מתחילים</legend>${choice('from', 'empty', 'ריק', 'בלי להיגרר אחרי התשובות הקודמות', true)}${choice('from', 'before', 'מהתשובות הקודמות', esc(before.name))}</fieldset>` : ''}
+      <div class="form-actions"><button type="submit" class="btn-primary">התחלה</button></div></form>` });
+    const form = sheet.body.querySelector('form'), name = form.elements.name;
+    form.addEventListener('change', () => {
+      const me = form.elements.owner.value === 'me';
+      for (const el of form.querySelectorAll('[data-if]')) el.hidden = (el.dataset.if === 'me') !== me;
+      if (!me && name.value === mine) name.value = ''; else if (me && !name.value) name.value = mine;
+      name.placeholder = me ? '' : 'למשל: דנה';
+    });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const owner = form.elements.owner.value, copy = owner === 'me' && before && form.elements.from.value === 'before';
+      start({ name: name.value, owner, answers: copy ? S.carried(before) : {} }, () => sheet.close(), name);
+    });
+    name.select();
+  }
+  function start(what, done = () => {}, field) {
+    const r = S.add(state(), what);
+    if (r.error) { if (field && !S.cleanName(field.value)) { field.setCustomValidity(r.error); field.reportValidity(); field.addEventListener('input', () => field.setCustomValidity(''), { once: true }); } else tell(r.error); return; }
+    done(); set(r.st); open = r.id; go('quiz');
+  }
+  function rename(x) {
+    const sheet = openSheet({ title: 'שינוי שם', html: `<form><div class="fields"><label class="is-wide">שם<input name="name" type="text" maxlength="${S.NAME}" required value="${esc(x.name)}" /></label></div><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
+    const form = sheet.body.querySelector('form'), name = form.elements.name;
+    name.addEventListener('input', () => name.setCustomValidity(''));
+    form.addEventListener('submit', e => { e.preventDefault(); const r = S.rename(state(), x.id, name.value); if (r.error) { name.setCustomValidity(r.error); name.reportValidity(); return; } set(r.st); sheet.close(); render(); });
+    name.select();
+  }
+  async function act(what, x) {
+    if (what === 'open') { open = x.id; go(x.done || x.method === 1 ? 'result' : 'quiz'); }
+    else if (what === 'rename') rename(x);
+    else if (what === 'copy') { const r = S.duplicate(state(), x.id); if (r.error) tell(r.error); else { set(r.st); render(); } }
+    else if (what === 'carry') start({ name: S.defaultName(new Date()), owner: 'me', answers: S.carried(x) });
+    else if (what === 'drop' && await ask(`למחוק את "${x.name}"? אי אפשר לבטל את המחיקה.`, { yes: 'מחיקה', danger: true })) { set(S.remove(state(), x.id)); if (open === x.id) open = ''; render(true); }
+  }
+
+  box.addEventListener('click', e => {
+    const opt = e.target.closest('[data-opt]'), topic = e.target.closest('[data-topic]'), button = e.target.closest('[data-q]'), what = button?.dataset.q;
     if (opt) {
-      const id = opt.closest('[data-id]').dataset.id, q = Z.ALL.find(x => x.id === id), i = Number(opt.dataset.opt);
-      if (q.multi) {
-        const had = st.answers[id] || [], alone = x => q.opts[x][2] === 'noinv';   // "not investing" stands alone
-        const list = had.includes(i) ? had.filter(x => x !== i) : alone(i) ? [i] : [...had.filter(x => !alone(x)), i];
-        if (list.length) st.answers[id] = list.sort((x, y) => x - y); else delete st.answers[id];
-      } else if (st.answers[id] === i) delete st.answers[id]; else st.answers[id] = i;
-      set({ ...st, answers: Z.clean(st.answers) });
+      const id = opt.closest('[data-id]').dataset.id, value = opt.dataset.opt, find = () => box.querySelector(`[data-id="${id}"] [data-opt="${value}"]`), y = opt.getBoundingClientRect().top;
+      answer(id, BY[id].num ? Number(value) : value);
       render();
-      box.querySelector(`[data-id="${id}"] [data-opt="${i}"]`)?.focus({ preventScroll: true });
-    } else if (topic) go('quiz', { ...st, pos: Number(topic.dataset.topic) });
-    else if (act === 'next') go('quiz', { ...st, pos: Math.min(Z.TOPICS.length - 1, st.pos + 1) });
-    else if (act === 'prev') go('quiz', { ...st, pos: Math.max(0, st.pos - 1) });
-    else if (act === 'quiz' || act === 'result') go(act);
-    else if (act === 'finish') {
-      const { score } = Z.result(st.answers), date = new Date().toLocaleDateString('sv');
-      go('result', score === null ? st : { ...st, done: date, history: [...st.history.filter(h => h.date !== date), { date, score }].slice(-24) });
-    } else if (act === 'restart' && await ask('למחוק את כל התשובות ולהתחיל מחדש? הציונים הקודמים נשמרים.', { yes: 'התחלה מחדש', danger: true })) go('quiz', { ...st, answers: {}, pos: 0, done: null });
+      // Questions that come or go by this answer do not move it from under the finger.
+      const now = find(), moved = now.getBoundingClientRect().top - y;
+      if (Math.abs(moved) > 1) { const s = box.querySelector('.q-scroll'); if (s.scrollHeight > s.clientHeight + 1) s.scrollTop += moved; else scrollBy({ top: moved, behavior: 'instant' }); }
+      now.focus({ preventScroll: true });
+    } else if (topic) to(Number(topic.dataset.topic));
+    else if (what === 'new') create();
+    else if (what === 'next') to(item().pos + 1);
+    else if (what === 'prev') to(item().pos - 1);
+    else if (what === 'result') toResults();
+    else if (what === 'list' || what === 'quiz') go(what);
+    else if (what === 'carry') act('carry', item());
+    else if (what === 'open') act('open', S.find(state(), button.closest('[data-item]').dataset.item));
+    else if (what === 'menu') {
+      const x = S.find(state(), button.closest('[data-item]').dataset.item);
+      openMenu(button, `${pick('open', 'list-checks', 'פתיחה')}${pick('rename', 'pencil', 'שינוי שם')}${x.method === 1 ? pick('carry', 'copy', 'שאלון חדש מהתשובות האלה') : pick('copy', 'copy', 'שכפול')}<hr />${pick('drop', 'trash-2', 'מחיקה')}`, value => act(value, x));
+    }
   });
   // The arrows move between the options of a question.
   box.addEventListener('keydown', e => {
@@ -82,5 +154,5 @@ export function createQuiz({ get, set }) {
     const all = [...opt.parentNode.children];
     all[(all.indexOf(opt) + step + all.length) % all.length].focus();
   });
-  return { render: () => render(), reset: () => { view = ''; } };
+  return { render: () => render(), reset: () => { if (!item()) { view = 'list'; open = ''; } } };
 }

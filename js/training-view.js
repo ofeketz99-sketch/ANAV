@@ -643,7 +643,7 @@ export function createTraining({ get, set, onTab }) {
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
   function cards(st) {
-    return `<section class="kpis">${kpi('ציון החלטות', scoreText(st), st.decided ? `לפי ${st.decided} החלטות, מתוך 100` : 'אין עדיין החלטות לספירה')}
+    return `<section class="kpis">${kpi('ציון החלטות', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, st.decided ? `מבוסס על ${st.decided === 1 ? 'עסקה אחת' : st.decided + ' עסקאות'}` : 'אין עדיין עסקאות לספירה')}
       ${kpi('סך הכול', st.entered ? R(st.total) : '–', `${st.entered} כניסות, ${st.passed} ויתורים`, tone(st.total))}
       ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
       ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : 'מתוך הכניסות')}</section>`;

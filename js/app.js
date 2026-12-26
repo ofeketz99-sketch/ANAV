@@ -1732,5 +1732,3 @@ async function siteFileClick() {
   else if (st === 'bad') { if (await ask('הקובץ בתיקייה לא נקרא. לשמור אותו בצד בשם אחר ולכתוב קובץ חדש מהנתונים שכאן?', { yes: 'כתיבת קובץ חדש' })) await siteFile.rewrite(); }
   else await siteFile.sync();
 }
-// The trial of another style, only when it is asked for by ?style.
-if (new URLSearchParams(location.search).has('style')) import('./style-demo.js').catch(() => {});

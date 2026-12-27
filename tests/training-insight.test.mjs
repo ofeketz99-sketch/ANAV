@@ -72,7 +72,7 @@ test('a gain on ten entries is named before a higher average on a few, and a los
   assert.equal(helper([q(2, 3), q(1, 10)]).gap, 1); assert.equal(helper([q(2, 3), q(-1, 10)]).gap, 2); assert.equal(helper([q(-1, 10), q(null, 0)]), null);
 });
 test('what an entry brought in R, percent and dollars; a pass and an entry that never happened brought nothing', () => {
-  const y = T.yieldOf(round(2)); assert.deepEqual([y.r, y.pct, y.usd], [2, 10, 1000]);   // a risk of 5 out of 100, twice
+  const y = T.yieldOf(round(2)); assert.deepEqual([y.r, y.pct, y.usd], [2, 10, 10]);   // a risk of 5 out of 100, twice
   assert.equal(T.yieldOf(round(-1, { side: -1, entry: 100, stop: 110, out: { kind: 'stop', r: -1, at: 1, fill: 80 } })).pct, -12.5);
   assert.equal(T.yieldOf(round(0, { act: 'pass' })), null); assert.equal(T.yieldOf(round(0, { out: { kind: 'void', r: 0, at: 0 } })), null);
   assert.equal(T.readTraining(null).prefs.tally, true); assert.equal(T.readTraining({ prefs: { tally: false } }).prefs.tally, false);

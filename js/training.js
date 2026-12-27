@@ -318,7 +318,7 @@ export function readTraining(v) {
     open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
 }
-export const STAKE = 10000;   // dollars put into each entry, only to say a result in money
+export const STAKE = 100;   // dollars put into each entry, only to say a result in money
 /** What a decision brought: { r, pct, usd } of the sum that was put in, or null when nothing was bought. R is of the planned risk, so
  *  the percent is R times the distance of the first stop from the price really paid. */
 export function yieldOf(r) {

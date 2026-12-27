@@ -553,12 +553,12 @@ export function createTraining({ get, set, onTab }) {
     return `<ul>${list.map(x => `<li><span>${esc(x.name)}</span>${x.n ? `<span class="tr-track"><i style="--w:${Math.round(100 * x.good / x.n)}%"></i></span><b class="${x.pass ? '' : tone(x.avg)}">${x.pass ? ltr(Math.round(100 * x.good / x.n) + '%') : R(x.avg)}</b><small>${x.good} מתוך ${x.n} ${x.pass ? 'היו נכונים' : 'הרוויחו'}${x.n < FEW ? ', עדיין מעט' : ''}</small>` : '<small>עוד לא היה</small>'}</li>`).join('')}</ul>`;
   }
   // The entries of the open test so far. Only what they brought: the papers and the reasons are told when it ends.
-  const usd = v => ltr((v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US'));
+  const usd = v => ltr((v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(2));
   function tallyRows() {
     const list = s.rounds.filter(r => r.test === s.test.id).map((r, i) => ({ r, n: i + 1, y: T.yieldOf(r) })), made = list.filter(x => x.y), sum = k => made.reduce((a, x) => a + x.y[k], 0);
     if (!list.length) return '<p class="sub">אחרי ההחלטה הראשונה יופיעו כאן העסקאות של הבחינה.</p>';
     const cells = y => `<td class="${tone(y.usd)}">${usd(y.usd)}</td><td class="${tone(y.pct)}">${ltr(signed(y.pct) + '%')}</td><td class="${tone(y.r)}">${R(y.r)}</td>`;
-    return `<table class="tr-tally"><thead><tr><th>גרף</th><th>החלטה</th><th>דולר</th><th>אחוז</th><th>R</th></tr></thead><tbody>${made.length ? `<tr class="is-sum"><td colspan="2">סך הכול</td>${cells({ usd: sum('usd'), pct: sum('pct'), r: sum('r') })}</tr>` : ''}${list.reverse().map(({ r, n, y }) => `<tr><td>${n}</td><td>${r.act === 'pass' ? 'ויתור' : r.side > 0 ? 'לונג' : 'שורט'}</td>${y ? cells(y) : `<td colspan="3" class="sub">${r.act === 'pass' ? 'בלי עסקה' : 'לא נכנסת'}</td>`}</tr>`).join('')}</tbody></table><p class="sub">לפי ${ltr('$' + T.STAKE.toLocaleString('en-US'))} בכל כניסה.</p>`;
+    return `<table class="tr-tally"><thead><tr><th>גרף</th><th>החלטה</th><th>דולר</th><th>אחוז</th><th>R</th></tr></thead><tbody>${made.length ? `<tr class="is-sum"><td colspan="2">סך הכול</td>${cells({ usd: sum('usd'), pct: sum('pct'), r: sum('r') })}</tr>` : ''}${list.reverse().map(({ r, n, y }) => `<tr><td>${n}</td><td>${r.act === 'pass' ? 'ויתור' : r.side > 0 ? 'לונג' : 'שורט'}</td>${y ? cells(y) : `<td colspan="3" class="sub">${r.act === 'pass' ? 'בלי עסקה' : 'לא נכנסת'}</td>`}</tr>`).join('')}</tbody></table><p class="sub">לפי ${ltr('$' + T.STAKE)} בכל כניסה.</p>`;
   }
   const tallied = c => c.mode === 'test' && !!s.test && s.prefs.tally;
   const pastBody = c => (tallied(c) ? tallyRows() : pastRows(c));

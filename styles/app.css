@@ -1623,7 +1623,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* On a phone the button comes after what it acts on; beside the chart it has one fixed place, below the choices. */
 .tr-head { display: grid; gap: 10px; min-width: 0; } .tr-head > * { margin: 0; } :is(.tr-panel, .tr-low) > .form-actions { order: 3; } .tr-panel > .note { order: 2; } :is(.tr-recap, .tr-past) { order: 6; } .tr-first { display: none; }
 /* How the same choice went before: a line for each reason, the share that did well, and the average result. */
-.tr-past { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } .tr-low > .tr-past:first-child, .tr-step[hidden] + .tr-past { padding-top: 0; border-top: 0; } .tr-panel .tr-past :is(h3, p) { margin: 0; }
+.tr-past { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } .tr-panel .tr-past :is(h3, p) { margin: 0; }
 .tr-past ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font-size: 13px; } .tr-past li { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr 4em; align-items: center; gap: 1px 10px; } .tr-past li b { text-align: end; font-variant-numeric: tabular-nums; } .tr-past small { grid-column: 2 / -1; color: var(--ink-2); font-size: 12px; } .tr-past .tr-track { height: 7px; }
 .tr-past .seg { display: flex; } .tr-past .seg button { flex: 1; }
 .tr-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; } .tr-tally :is(th, td) { padding: 5px 2px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; } .tr-tally th { color: var(--ink-2); font-size: 12px; font-weight: 400; } .tr-tally td.sub { color: var(--ink-2); } .tr-tally .is-sum td { background: var(--hover); font-weight: 800; } .tr-tally + .sub { margin-top: 8px !important; font-size: 12px !important; }
@@ -1751,6 +1751,8 @@ button.tr-signs { display: flex; align-items: center; justify-content: center; g
   .tr-head > h2 { line-height: 1.3; } .tr-head .tr-paper { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; } .tr-head .tr-paper > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
   .tr-first { display: block; margin: auto; text-align: center; }
   .tr-panel > .tr-mid { flex: none; height: clamp(150px, var(--fit, 600px) - 290px, 284px); } .tr-panel > .tr-low { flex: 1 1 0; }
+  /* A faint line, short of the edges, between the button and what is under it; it stays when the part scrolls. */
+  .tr-panel > .tr-low { margin-top: 4px; padding-top: 14px; background: linear-gradient(var(--line), var(--line)) center top / 70% 1px no-repeat; } .tr-low > .tr-past:first-child, .tr-step[hidden] + .tr-past { padding-top: 0; border-top: 0; }
   .tr-panel > .tr-scroll { display: grid; gap: 9px; align-content: start; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -4px; padding-inline: 4px; }
   .tr-panel > :is(.tr-play, .form-actions, .seg, .sub) { flex: none; }
   .tr-play { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tr-play > * { justify-content: center; } .tr-play > :first-child { grid-column: 1 / -1; }

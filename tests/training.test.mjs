@@ -379,3 +379,8 @@ test('a test is summed in money, with the same sum in each entry, and a pass bri
   const l = [saved(), saved({ act: 'pass', why: { verdict: 'right' } }), saved()], one = T.yieldOf(l[0]), y = T.yieldSum(l);
   assert.equal(y.n, 2); near(y.usd, 2 * one.usd); near(y.r, 2 * one.r); near(one.usd, T.STAKE * one.pct / 100); assert.deepEqual(T.yieldSum([l[1]]), { n: 0, r: 0, pct: 0, usd: 0 });
 });
+test('the largest gain and loss are by money, and a pass or a list with none of them gives nothing', () => {
+  const far = saved({ id: 'far', stop: 80, out: { kind: 'left', r: 1, at: 3 } }), near1 = saved({ id: 'near' }), lost = saved({ id: 'lost', out: { kind: 'stop', r: -1, at: 1 } }), x = T.extremes([near1, far, lost, saved({ act: 'pass' })]);
+  assert.deepEqual([x.best.r.id, x.worst.r.id], ['far', 'lost'], 'one R of a far stop is more money than two of a near one');
+  assert.deepEqual([T.extremes([lost]).best, T.extremes([near1]).worst, T.extremes([]).best], [null, null, null]);
+});

@@ -340,6 +340,11 @@ export function yieldOf(r) {
   const pct = 100 * r.out.r * Math.abs(r.entry - r.stop) / (r.out.fill || r.entry);
   return { r: r.out.r, pct, usd: STAKE * pct / 100 };
 }
+/** The entry that gained the most money and the one that lost the most: { best, worst }, each { r, y } or null. */
+export function extremes(rounds) {
+  const l = rounds.map(r => ({ r, y: yieldOf(r) })).filter(x => x.y).sort((a, b) => a.y.usd - b.y.usd), top = l.at(-1), low = l[0];
+  return { best: top?.y.usd > 0 ? top : null, worst: low?.y.usd < 0 ? low : null };
+}
 /** What a list of decisions brought together, with the same sum in each entry: { n, r, pct, usd }. A pass brings nothing. */
 export function yieldSum(rounds) {
   const sum = { n: 0, r: 0, pct: 0, usd: 0 };

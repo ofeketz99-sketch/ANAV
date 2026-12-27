@@ -3,9 +3,11 @@ import { CALCS, BUDGET_PARTS, YEARLY_PART, unitIn } from './calculators.js';
 import { createHome } from './home-view.js';
 import { createQuiz } from './quiz-view.js';
 import { factsOf, incomeNow } from './quiz-facts.js';
-import { loadSaved, saveSaved, buildData, siteBackupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
+import { STORAGE_KEY, loadSaved, buildData, siteBackupText, parseBackup, clampValues, mergeRestore, adoptOldKeys } from './backup.js';
 import { createFolderFile, folder, database } from './folder-file.js';
 import { NAME as SITE_FILE, DAMAGED, SITE, sameSite, siteText, parseSite } from './site-file.js';
+import { createTabSave, partsChanged } from './tab-save.js';
+import { HISTORY_KEY } from './history.js';
 import { evaluate } from './pocket.js';
 import { calculatorSheets, xlsxOf } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
@@ -170,6 +172,9 @@ const values = {};
 for (const [key, c] of Object.entries(CALCS)) {
   values[key] = { ...defaultsOf(c), ...(store.values?.[key] || {}) };
 }
+// Another tab may have the site open too: a save joins what each of them changed (tab-save.js). The prices of the past can be loaded again.
+const tabSave = createTabSave({ free: () => localStorage.removeItem(HISTORY_KEY) });
+tabSave.start(buildData(values, store));
 let persistTimer = 0, ringTimer = 0;
 // While a slider moves, the state is saved once it rests (it holds the whole budget too, so it is large).
 function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(() => persist(), 250); }
@@ -179,8 +184,49 @@ function persist(what) {
   clearTimeout(persistTimer); persistTimer = 0;
   const { version, values: stored, ...preserved } = store;
   store = buildData(Object.fromEntries(Object.keys(CALCS).map(k => [k, values[k]])), preserved);
-  saveSaved(store);
+  const kept = tabSave.save(store);
+  if (kept.state) takeFromTab(kept.state);
+  sayUnsaved(!kept.ok);
   if (what !== 'prices') { siteFile?.save(); clearTimeout(ringTimer); ringTimer = setTimeout(() => budgetView.live.sync(), 300); }
+}
+
+// What another tab changed is taken in here. The screen is drawn again once the action that saved is over.
+let tabParts = null;
+function takeFromTab(next) {
+  const parts = partsChanged(next, buildData(values, store)), { version, values: theirs, ...rest } = next;
+  if (parts.includes('values')) for (const [key, c] of Object.entries(CALCS)) values[key] = { ...defaultsOf(c), ...(theirs[key] || {}) };
+  store = buildData(theirs, rest);
+  if (!tabParts) { tabParts = new Set(); setTimeout(() => { const all = tabParts; tabParts = null; redrawParts(all); }); }
+  for (const p of parts) tabParts.add(p);
+}
+// When this tab is returned to, or is seen beside the other one; not in the middle of typing or of an open window.
+let lookTimer = 0;
+function lookAtTabs() {
+  clearTimeout(lookTimer);
+  if (document.visibilityState === 'hidden') return;
+  if (inTheMiddle()) { lookTimer = setTimeout(lookAtTabs, 3000); return; }
+  const next = tabSave.pull(buildData(values, store));
+  if (next) takeFromTab(next);
+}
+let typed = 0;
+document.addEventListener('input', () => { typed = Date.now(); }, true);
+const inTheMiddle = () => !!document.querySelector('dialog[open], :is(.float-panel, #txPanel):not([hidden]) form, #txForm:not([hidden]):focus-within') || Date.now() - typed < 8000;
+window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) lookAtTabs(); });
+document.addEventListener('visibilitychange', lookAtTabs);
+window.addEventListener('pageshow', e => { if (e.persisted) lookAtTabs(); });
+// The browser did not keep the last change: it is said at once and stays until a save succeeds.
+function sayUnsaved(on) {
+  let el = $('unsaved');
+  if (!on) { el?.classList.remove('is-on'); return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'unsaved'; el.className = 'quick-toast'; el.setAttribute('role', 'alert');
+    el.innerHTML = '<span></span><button type="button" data-copy>הורדת גיבוי</button><button type="button" data-again>ניסיון נוסף</button>';
+    el.addEventListener('click', e => { if (e.target.closest('[data-copy]')) downloadBackup(); else if (e.target.closest('[data-again]')) persist(); });
+    document.body.append(el);
+  }
+  const says = siteFile?.status().state === 'ok' ? `הדפדפן לא שומר את השינויים. הם נכתבים רק לקובץ ${SITE_FILE}.` : 'השינויים האחרונים לא נשמרו בדפדפן. סגירת הדף תמחק אותם.';
+  if (el.firstChild.textContent !== says) el.firstChild.textContent = says;
+  el.classList.add('is-on');
 }
 
 // ── The sliders. Each value has a default (its own, or one the user kept: store.resetPoints, the old site's key) ──
@@ -1575,10 +1621,18 @@ function takeState(incoming, rest) {
   }
   store = adoptGoalLocks(buildData({}, rest));
   persist();
-  undoStack.length = 0; updateUndo();
-  budgetView.replaced(); quiz.reset(); training.reset(); portfolioView.plan.reset();
-  applySettings();
-  redoLayouts();
+  redrawParts();
+}
+// Views that hold a copy or steps of their own start again from the state. parts: only what changed; without it, everything.
+function redrawParts(parts) {
+  const has = (...names) => !parts || names.some(n => parts.has(n));
+  if (has('values', 'allocation', 'budgetSplits', ...LOCK_PARTS)) { undoStack.length = 0; updateUndo(); }
+  if (has('budget', 'incomes')) budgetView.replaced();
+  if (has('quiz')) quiz.reset();
+  if (has('training')) training.reset();
+  if (has('portfolioPlans')) portfolioView.plan.reset();
+  if (has('settings')) applySettings();
+  if (has('layouts')) redoLayouts();
   renderNotes();
   route();
 }
@@ -1641,7 +1695,7 @@ $('workFile').addEventListener('change', e => { const file = e.target.files?.[0]
 // ── One file: everything on the site, in one file that keeps itself up to date in a folder the user chose (folder-file.js, site-file.js) ──
 if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined') {
   siteFile = createFolderFile({
-    name: SITE_FILE, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, db: database('anav-site-file'), delay: 2000,
+    name: SITE_FILE, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, db: database('anav-site-file'), delay: 2000, kept: () => tabSave.ok(),
     get: () => buildData(values, store),
     use(next) { const { version, values: incoming, ...rest } = next; takeState(incoming, rest); },
     status: drawSiteFile,
@@ -1666,10 +1720,7 @@ if (typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'un
   });
   // The file may be written to while the site is open: by the cloud, by another computer. It is looked at whenever the window is
   // returned to, and every few seconds while it is in view; not in the middle of typing or of an open window.
-  let typed = 0;
-  document.addEventListener('input', () => { typed = Date.now(); }, true);
-  const busy = () => !!document.querySelector('dialog[open], :is(.float-panel, #txPanel):not([hidden]) form, #txForm:not([hidden]):focus-within') || Date.now() - typed < 8000;
-  const look = () => { if (document.visibilityState === 'visible' && !busy() && ['ok', 'missing', 'error', 'bad', 'newer', 'ask'].includes(siteFile.status().state)) siteFile.check().catch(() => {}); };
+  const look = () => { if (document.visibilityState === 'visible' && !inTheMiddle() && ['ok', 'missing', 'error', 'bad', 'newer', 'ask'].includes(siteFile.status().state)) siteFile.check().catch(() => {}); };
   addEventListener('focus', look);
   addEventListener('pageshow', e => { if (e.persisted) look(); });
   setInterval(look, 10000);

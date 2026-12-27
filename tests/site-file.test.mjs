@@ -127,3 +127,14 @@ test('what a phone sent into the folder is taken in once', async () => {
   await a.file.check(); await a.file.check();
   assert.deepEqual(took, ['phone-1']); assert.equal(parseSite(dir.files[NAME]).notes, 'מהטלפון');
 });
+
+test('a browser that did not keep its copy does not write its older one over the file on the next visit', async () => {
+  const dir = folderOf(), a = computer(site()), old = copy(a.state);
+  let kept = true;
+  a.open = () => (a.file = createFolderFile({ name: NAME, damaged: DAMAGED, parse: parseSite, text: siteText, same: sameSite, B: SITE, delay: 1, kept: () => kept,
+    db: { get: async k => a.kv.get(k), set: async (k, v) => { a.kv.set(k, k === 'base' ? copy(v) : v); }, del: async k => { a.kv.delete(k); } }, get: () => a.state, use: s => { a.state = s; } }));
+  dir.handle = dir; a.open(); await a.file.choose(dir);
+  kept = false; a.state = { ...a.state, notes: 'חדש' }; await a.file.sync();
+  kept = true; a.state = old; a.open(); await a.file.start(true);
+  assert.equal(a.state.notes, 'חדש'); assert.equal(parseSite(dir.files[NAME]).notes, 'חדש');
+});

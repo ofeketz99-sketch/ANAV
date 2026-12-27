@@ -38,15 +38,16 @@ export function database(name) {
  * format (parse throws a FileError 'bad' or 'newer') · B: normalize, merge(base, here, there), empty(), count · same: are two
  * states equal · get() the state on screen, use(state) replaces and stores it in the browser · status(s) is told of every change:
  * off, ok, ask, missing, bad, newer, error. inbox: { fresh(name), take(text, name) }: other files of the folder that are read into
- * the state once.
+ * the state once. kept(): did the browser keep its own copy.
  */
-export function createFolderFile({ name, damaged, parse, text, db, B, get, use, same = sameText, status = () => {}, inbox = null, exclusive = f => f(), now = () => new Date(), delay = 1200 }) {
+export function createFolderFile({ name, damaged, parse, text, db, B, get, use, same = sameText, status = () => {}, inbox = null, kept = () => true, exclusive = f => f(), now = () => new Date(), delay = 1200 }) {
   const clean = x => B.normalize(JSON.parse(JSON.stringify(x)));
   // base: what the file held the last time this browser saw it. null: not known, so nothing counts as deleted.
   let dir = null, base = null, last = null, seen = '', met = false, timer = null, busy = 0, queue = Promise.resolve();
   const st = { state: 'off', folder: '', savedAt: null, pending: false };
   const tell = p => { Object.assign(st, p); st.pending = busy > 0 || !!timer; status({ ...st }); };
-  async function remember(b) { base = b; await db.set('base', b); }
+  // A browser that did not keep its copy opens next time with an older one, which must not pass for changes: then the file decides.
+  async function remember(b) { base = b; if (kept()) await db.set('base', b); else await db.del('base'); }
   function join(theirs) {
     const mine = clean(get());
     if (same(mine, theirs)) return;

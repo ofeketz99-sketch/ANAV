@@ -846,7 +846,7 @@ export function createTraining({ get, set, onTab }) {
     return `<section class="kpis">${kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.made.parts.length ? `החלטות ${Math.round(st.made.care)}, תוצאות ${Math.round(st.made.results)}` : 'אין כניסות, ולכן הציון מודד זהירות בלבד')}
       ${kpi(made.usd < 0 ? 'הפסד בכסף' : 'רווח בכסף', made.n ? usd(made.usd) : '–', made.n ? `${R(made.r)}, לפי ${ltr('$' + T.STAKE)} בכל כניסה` : 'לא הייתה כניסה', tone(made.usd))}
       ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
-      ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : `${st.entered} כניסות, ${st.passed} ויתורים`)}</section>`;
+      ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : `${st.entered === 1 ? 'כניסה אחת' : `${st.entered} כניסות`}, ${st.passed === 1 ? 'ויתור אחד' : `${st.passed} ויתורים`}`)}</section>`;
   }
   // The entry and the management are judged apart: a good entry can be managed badly, and the other way round.
   function manageCard(list) {

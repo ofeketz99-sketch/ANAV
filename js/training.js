@@ -372,6 +372,8 @@ export function yieldSum(rounds) {
   for (const y of rounds.map(yieldOf)) if (y) { sum.n++; for (const k of ['r', 'pct', 'usd']) sum[k] += y[k]; }
   return sum;
 }
+/** The same sum beside all the money that was put in, one stake in each entry: { put, pct }, or null when nothing was bought. */
+export const onPut = y => (y.n ? { put: y.n * STAKE, pct: 100 * y.usd / (y.n * STAKE) } : null);
 /** The rounds of practice, from when there was one beside the tests; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
 export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {

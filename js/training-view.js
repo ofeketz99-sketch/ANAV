@@ -488,11 +488,14 @@ export function createTraining({ get, set, onTab }) {
     pull(performance.now());   // the last place of the pointer, also when it was let go between two frames
     if (!grab) return;
     cancelAnimationFrame(grab.frame);
-    const { of: c, moved, ran } = grab;
+    const { of: c, moved, ran, line } = grab, stay = c.live?.stop === c.was?.stop;
     grab = null;
     $('trainChart')?.classList.remove('is-pulling');
-    // Only a press near a line, with nothing moved: the days go on as if it was not there.
-    if (!moved && ran && c.phase === 'manage' && c.asking) { hold = null; byHand = true; c.asking = null; onward(c); side(); draw(); run(true); return; }
+    // A stop that was moved while the days went by is done as it is let go, and they go on by themselves. Everything else that is marked
+    // waits for the main button, and so does a drag that the device broke off.
+    if (moved && ran && line === 'stop' && !stay && e.type === 'pointerup' && c.phase === 'manage' && c.asking && !problem(c)) { hold = null; cam.goal = null; manage(); return; }
+    // Only a press near a line, or a stop that was let go where it was: the days go on as if nothing happened.
+    if ((!moved || line === 'stop' && stay) && ran && c.phase === 'manage' && c.asking) { hold = null; byHand = true; c.asking = null; onward(c); side(); draw(); run(true); return; }
     ease(c, hold);
   };
   root.addEventListener('pointerup', drop);
@@ -843,8 +846,9 @@ export function createTraining({ get, set, onTab }) {
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
   function cards(st, made) {
+    const all = T.onPut(made);
     return `<section class="kpis">${kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.made.parts.length ? `החלטות ${Math.round(st.made.care)}, תוצאות ${Math.round(st.made.results)}` : 'אין כניסות, ולכן הציון מודד זהירות בלבד')}
-      ${kpi(made.usd < 0 ? 'הפסד בכסף' : 'רווח בכסף', made.n ? usd(made.usd) : '–', made.n ? `${R(made.r)}, לפי ${ltr('$' + T.STAKE)} בכל כניסה` : 'לא הייתה כניסה', tone(made.usd))}
+      ${kpi(made.usd < 0 ? 'הפסד בכסף' : 'רווח בכסף', made.n ? usd(made.usd) : '–', all ? `<b class="${tone(all.pct)}">${ltr(signed(all.pct) + '%')}</b> על ${ltr('$' + all.put.toLocaleString('en-US'))}<br>${made.n === 1 ? 'פוזיציה אחת' : `${made.n} פוזיציות`}, כל עסקה ${ltr('$' + T.STAKE)}` : 'לא הייתה כניסה', tone(made.usd))}
       ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
       ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : `${st.entered === 1 ? 'כניסה אחת' : `${st.entered} כניסות`}, ${st.passed === 1 ? 'ויתור אחד' : `${st.passed} ויתורים`}`)}</section>`;
   }

@@ -1,8 +1,8 @@
-// A deeper look at the decisions of the training: which strategies worked, in which sectors, and whether going with the market
-// did better than going against it. Pure. A strategy is a side with one or two of the reasons that were chosen for it.
-import { whysOf, SIGNALS, signalTag, pointsOf } from './training.js';
+// A deeper look at the decisions of the training: the first stop, the indicators, the sectors, and whether going with the market
+// did better than going against it. Pure.
+import { pointsOf } from './training.js';
 import { sma, closes } from './indicators.js';
-import { study, entryR, randomR } from './training-plans.js';
+import { entryR, randomR } from './training-plans.js';
 
 export const LEAST = 3, FEW = 10;   // fewer entries than LEAST are not shown, and fewer than FEW are only a direction to look in
 const SECTORS = {
@@ -31,17 +31,6 @@ function group(list, nameOf) {
   const by = new Map();
   for (const r of list) for (const name of [nameOf(r)].flat()) if (name) by.set(name, [...(by.get(name) || []), r]);
   return by;
-}
-/** The reasons and the pairs of them with enough entries, the best against a random entry first. sure: over what the best of dozens gives by chance. Two that hold the very same entries are one: the fuller name stays. */
-export function strategies(list) {
-  const by = group(list, r => {
-    const side = r.side > 0 ? 'לונג' : 'שורט', all = whysOf(r.side).enter, tags = all.filter(t => (r.tags || []).includes(t)), out = tags.map(t => `${side}: ${t}`);
-    for (let i = 0; i < tags.length; i++) for (let k = i + 1; k < tags.length; k++) out.push(`${side}: ${tags[i]} + ${tags[k]}`);
-    return out;
-  });
-  const same = new Map();
-  for (const [name, l] of by) if (l.length >= LEAST) { const key = l.map(r => r.id).join(), was = same.get(key); if (!was || name.length > was.length) same.set(key, name); }
-  return [...same.values()].map(name => { const x = study(by.get(name), true); return { ...measure(name, by.get(name)), avg: x.avg, edge: x.edge, sure: x.state === 'holds' }; }).sort((a, b) => b.edge - a.edge || b.n - a.n);
 }
 // ── The first stop ──
 const range = t => `\u2066${t}%\u2069`;   // a range of numbers reads from left to right also inside Hebrew
@@ -72,27 +61,26 @@ export function stopStudy(list) {
 }
 
 // ── The indicators ──
-// The signs of the day of the decision, as judge() words them; and the reason that says that the user leaned on it.
+// The signs of the day of the decision, as judge() words them.
 const SIGNS = [['ממוצע 50', /^המחיר.*ממוצע 50$/], ['ממוצע 20 מול 50', /^ממוצע 20 /], ['ממוצע 200', /^המחיר.*ממוצע 200$/], ['ממוצע 50 מול 200', /^צלב/], ['RSI', /^RSI/], ['MACD', /MACD/], ['Stoch RSI', /^Stoch RSI/]];
-/** For each indicator: the entries it supported (yes), those it was against (no), the gap between their averages, and those where
- *  the user chose it as a reason (marked, null when it is not one of the reasons). The most helpful first. */
+/** For each indicator: the entries it supported (yes), those it was against (no), and the gap between their averages.
+ *  The most helpful first. */
 export function indicators(list) {
   return SIGNS.map(([name, re]) => {
     const said = r => r.why?.signs?.find(([t]) => re.test(t))?.[1], yes = list.filter(r => said(r) === 1 || said(r) === true), no = list.filter(r => said(r) === 0 || said(r) === false);
     const a = measure('בעד', yes), b = measure('נגד', no), ok = a.n >= LEAST && b.n >= LEAST;
-    return { name, yes: a, no: b, gap: ok ? a.avg - b.avg : null, sure: ok && sure(rs(yes), rs(no)), marked: SIGNALS.includes(name) ? measure('סומן', list.filter(r => (r.tags || []).includes(signalTag(name, 'enter')))) : null };
+    return { name, yes: a, no: b, gap: ok ? a.avg - b.avg : null, sure: ok && sure(rs(yes), rs(no)) };
   }).sort((a, b) => (b.gap ?? -Infinity) - (a.gap ?? -Infinity) || b.yes.n - a.yes.n);
 }
 /** The indicator to name as the most helpful: with enough entries on both sides if there is one. */
 export const helper = list => list.find(q => q.gap > 0 && Math.min(q.yes.n, q.no.n) >= FEW) || list.find(q => q.gap > 0) || null;
 /** on(date): marketOn, or null while the prices of the index are not here. */
 export function insight(rounds, on = null) {
-  const list = rounds.filter(entered), all = strategies(list), rows = (names, nameOf) => { const by = group(list, nameOf); return names.map(n => measure(n, by.get(n) || [])); };
+  const list = rounds.filter(entered), rows = (names, nameOf) => { const by = group(list, nameOf); return names.map(n => measure(n, by.get(n) || [])); };
   const trend = r => r.why?.signs?.find(([t]) => t.endsWith('ממוצע 200'))?.[1];   // is the paper itself on the side of the plan
   const side = r => { const m = on?.(r.date); return m && ((m === 'up') === (r.side > 0) ? 'עם השוק' : 'נגד השוק'); };
   return {
     n: list.length, all: measure('הכול', list), stops: stopStudy(list), signs: indicators(list),
-    worked: all.filter(x => x.edge > 0), failed: all.filter(x => x.edge <= 0).reverse(),
     sectors: [...group(list, r => sectorOf(r.symbol))].map(([n, l]) => measure(n, l)).sort((a, b) => (b.n >= LEAST) - (a.n >= LEAST) || b.avg - a.avg),
     sides: rows(['לונג', 'שורט'], r => (r.side > 0 ? 'לונג' : 'שורט')),
     market: on ? rows(['שוק עולה', 'שוק יורד'], r => { const m = on(r.date); return m && (m === 'up' ? 'שוק עולה' : 'שוק יורד'); }) : null,

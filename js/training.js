@@ -209,17 +209,7 @@ export const spared = r => !shortMiss && r.act === 'pass' && r.side < 0 && !r.mi
 export const verdictOf = r => r.mine || (spared(r) ? 'right' : r.why?.verdict) || null;
 
 // ── Reasons ──
-// Every reason to enter has its opposite, a reason to pass, and both are worded for the side: [to enter long, to pass on it, to enter short, to pass on it].
-const REASONS = [
-  ['מגמת עלייה', 'אין מגמה', 'מגמת ירידה', 'אין מגמה'],
-  ['פריצה', 'אין פריצה', 'שבירה', 'אין שבירה'],
-  ['צלב זהב', 'צלב מוות', 'צלב מוות', 'צלב זהב'],
-  ['מחיר חזק', 'מחיר חלש', 'מחיר חלש', 'מחיר חזק'],
-  ['תמיכה', 'התנגדות', 'התנגדות', 'תמיכה'],
-  ['היפוך', 'אין היפוך', 'היפוך', 'אין היפוך'],
-  ['תיקון', 'מתוח', 'קפיצה', 'מתוח'],
-  ['יחס טוב', 'יחס חלש', 'יחס טוב', 'יחס חלש'],
-];
+// Reasons are chosen only for a pass. An entry is chosen by its strategy (27.12.2026); the reasons of older entries are kept and shown with them.
 // The names these reasons had before, so that the statistics count them as one. A list: for a long, and for a short.
 const WERE = {
   'מגמה ברורה': ['מגמת עלייה', 'מגמת ירידה'], 'מגמת עלייה ברורה': 'מגמת עלייה', 'מגמת ירידה ברורה': 'מגמת ירידה', 'מגמה לא ברורה': 'אין מגמה', 'אין מגמת עלייה': 'אין מגמה', 'אין מגמת ירידה': 'אין מגמה',
@@ -230,12 +220,9 @@ const WERE = {
 };
 export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(WERE, t) ? [WERE[t]].flat().at(side > 0 ? 0 : -1) : t)))];
 // One reason, "indicators", opens to these three. Each is kept as a reason of its own.
-export const SIGNALS = ['RSI', 'Stoch RSI', 'MACD'], signalTag = (name, act) => `${name} ${act === 'enter' ? 'בעד' : 'נגד'}`;
-export const whysOf = side => { const k = side > 0 ? 0 : 2, own = act => SIGNALS.map(n => signalTag(n, act)); return { enter: [...REASONS.map(r => r[k]), ...own('enter')], pass: [...REASONS.map(r => r[k + 1]), ...own('pass')] }; };
+export const SIGNALS = ['RSI', 'Stoch RSI', 'MACD'], signalTag = name => `${name} נגד`;
 // Passing on a chart is not passing on a long or on a short, so its reasons are those of both sides together.
-export const PASSES = ['אין מגמה', 'אין פריצה', 'אין היפוך', 'מתוח', 'יחס חלש', 'צלב מוות', 'צלב זהב', 'מחיר חלש', 'מחיר חזק', 'התנגדות', 'תמיכה', ...SIGNALS.map(n => signalTag(n, 'pass'))];
-/** The reasons that were chosen, in the words of the other side. */
-export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf(to); return tags.map(t => b.enter[a.enter.indexOf(t)] ?? b.pass[a.pass.indexOf(t)] ?? t); };
+export const PASSES = ['אין מגמה', 'אין פריצה', 'אין היפוך', 'מתוח', 'יחס חלש', 'צלב מוות', 'צלב זהב', 'מחיר חלש', 'מחיר חזק', 'התנגדות', 'תמיכה', ...SIGNALS.map(signalTag)];
 
 // ── Statistics ──
 // Half of the points of a decision are for care and half for how it ended, so that neither a lucky risk nor a careful loss is all or
@@ -288,8 +275,6 @@ export function stats(rounds) {
   const made = scoreOf(rounds);
   let run = 0;
   const curve = inn.map(r => round(run += r.out.r, 2));
-  const by = new Map();
-  for (const r of inn) for (const t of r.tags || []) { if (!by.has(t)) by.set(t, []); by.get(t).push(r.out.r); }
   return {
     n: rounds.length, entered: inn.length, passed: out.length, idle: rounds.length - inn.length - out.length,
     total: round(rs.reduce((a, b) => a + b, 0), 2), avg: mean(rs), winRate: inn.length ? wins.length / inn.length : null, avgWin: mean(wins), avgLoss: mean(losses),
@@ -297,7 +282,6 @@ export function stats(rounds) {
     pass: { right: count('right'), small: count('small'), luck: count('luck'), missed: count('missed'), unclear: count('unclear') },
     badLuck: inn.filter(r => r.why?.luck && r.out.r < 0).length, goodLuck: inn.filter(r => r.why?.luck && r.out.r > 0).length, curve,
     sides: [1, -1].map(s => { const l = inn.filter(r => r.side === s).map(r => r.out.r); return { side: s, n: l.length, avg: mean(l) }; }),
-    tags: [...by].map(([tag, l]) => ({ tag, n: l.length, avg: mean(l), win: l.filter(x => x > 0).length / l.length })).sort((a, b) => b.n - a.n || b.avg - a.avg),
   };
 }
 
@@ -322,8 +306,6 @@ export function conclusions(rounds) {
   compare('signs', ['רוב הסימנים בעד', inn.filter(r => leanOf(r) > 0)], ['רוב הסימנים נגד', inn.filter(r => leanOf(r) < 0)],
     (x, y) => (x > y ? { tone: 'good', title: 'עם הסימנים שבגרף הלך טוב יותר' } : { tone: 'info', title: 'הסימנים שבגרף לא עזרו הפעם' }), `תוצאה ממוצעת לכניסה, לפי ממוצעים, RSI, MACD ו־Stoch RSI ביום ההחלטה.${even ? ` ${even === 1 ? 'כניסה אחת שבה' : `${even} כניסות שבהן`} חצי מהסימנים בעד וחצי נגד לא ${even === 1 ? 'נספרת' : 'נספרות'} כאן.` : ''}`);
   compare('sides', ['לונג', inn.filter(r => r.side > 0)], ['שורט', inn.filter(r => r.side < 0)], (x, y) => ({ tone: 'info', title: Math.abs(x - y) < 0.1 ? 'לונג ושורט הצליחו באותה מידה' : x > y ? 'בלונג הלך טוב יותר' : 'בשורט הלך טוב יותר' }), 'תוצאה ממוצעת לכניסה בכל כיוון.');
-  const tags = s.tags.filter(t => t.n >= LEAST).sort((a, b) => b.avg - a.avg), best = tags[0], last = tags.at(-1);
-  if (tags.length > 1 && best.avg - last.avg >= 0.1) out.push({ key: 'tags', tone: 'info', unit: 'R', title: `הסיבה החזקה: ${best.tag}. החלשה: ${last.tag}`, text: 'תוצאה ממוצעת לכניסה לפי הסיבה שנבחרה.', bars: [best, last].map(t => [t.tag, t.avg, t.n]) });
   const lost = s.pass.missed + s.pass.unclear;
   if (lost) out.push({ key: 'missed', tone: 'info', unit: 'n', title: lost === 1 ? 'ויתור אחד היה על מהלך טוב' : `${lost} ויתורים היו על מהלך טוב`, text: 'לא הפסדת בהם כסף. בכמה מהם רוב הסימנים בגרף כבר תמכו במהלך, ובכמה לא.', bars: [['היו סימנים', s.pass.missed, null], ['לא היו סימנים', s.pass.unclear, null]] });
   if (s.badLuck + s.goodLuck) out.push({ key: 'luck', tone: 'info', unit: 'n', title: 'חלק מהתוצאות נקבעו ביום חריג', text: 'כניסות שהתוצאה שלהן הייתה מתהפכת בלי הימים החריגים.', bars: [['מזל טוב', s.goodLuck, null], ['מזל רע', s.badLuck, null]] });

@@ -2,24 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
 import { PAPERS } from '../js/training-papers.js';
-import { insight, strategies, sectorOf, marketOn, better, stopStudy, indicators, sure, helper, past } from '../js/training-insight.js';
+import { insight, sectorOf, marketOn, better, stopStudy, indicators, sure, helper, past } from '../js/training-insight.js';
 import { memoryOf, without } from '../js/training-memory.js';
 
 let n = 0;
 const round = (r, o = {}) => ({ id: 'r' + ++n, at: '2026-12-23T10:00:00.000Z', symbol: 'AAPL', date: '2015-05-05', act: 'enter', side: 1, entry: 100, stop: 95, target: 110, tags: [], out: { kind: r > 0 ? 'target' : 'stop', r, at: 3 }, ...o });
-const names = side => T.whysOf(side).enter;
 
-test('the three indicators are reasons of their own, in both lists', () => {
-  for (const side of [1, -1]) for (const act of ['enter', 'pass']) for (const x of T.SIGNALS) assert.ok(T.whysOf(side)[act].includes(T.signalTag(x, act)));
-  assert.deepEqual(T.SIGNALS, ['RSI', 'Stoch RSI', 'MACD']);
+test('the three indicators are reasons of their own to pass', () => {
+  assert.deepEqual(T.SIGNALS, ['RSI', 'Stoch RSI', 'MACD']); for (const x of T.SIGNALS) assert.ok(T.PASSES.includes(T.signalTag(x)));
 });
 test('every paper of the training has a sector', () => assert.deepEqual(PAPERS.filter(p => sectorOf(p.symbol) === 'אחר').map(p => p.symbol), []));
-test('a strategy is a side with one or two reasons; worked and failed are told apart; few entries are left out', () => {
-  const [a, b, c] = names(1), x = insight([...[2, 2, -1].map(r => round(r, { tags: [a, b] })), ...[-1, -1, 2, -1].map(r => round(r, { tags: [c] })), round(2, { tags: [names(1)[4]] })]);
-  assert.deepEqual(x.worked.map(s => [s.name, s.n]), [[`לונג: ${a} + ${b}`, 3]]);   // the same three entries under each reason alone are not said again
-  assert.deepEqual(x.failed.map(s => [s.name, s.n, s.avg]), [[`לונג: ${c}`, 4, -0.25]]);
-  assert.equal(strategies([round(1, { tags: [a] })]).length, 0);
-});
 test('a pass, and an entry that never happened, are not counted', () => assert.equal(insight([round(1, { act: 'pass' }), round(0, { out: { kind: 'unfilled', r: 0, at: 0 } })]).n, 0));
 test('the market: over or under the 200 day average, unknown before there are 200 days', () => {
   const bars = Array.from({ length: 260 }, (_, i) => { const p = i < 230 ? 100 + i : 50; return ['d' + i, p, p, p, p]; }), on = marketOn(bars);
@@ -60,9 +52,9 @@ test('the room that gaining entries needed is in % of the price, and entries tha
 test('an indicator is measured by the gap between the entries it supported and those it was against', () => {
   const f = { bars: Array.from({ length: 400 }, (_, i) => { const p = 60 + i / 10; return ['d' + i, p, p + 1, p - 1, p]; }), at: 399 }, all = T.signs(f, 1);
   const why = ok => ({ signs: all.map(([t]) => [t, t.includes('MACD') ? ok : 1]) });
-  const x = indicators([...[2, 2, 2].map(r => round(r, { why: why(1), tags: ['MACD בעד'] })), ...[-1, -1, 2].map(r => round(r, { why: why(0) }))]);
+  const x = indicators([...[2, 2, 2].map(r => round(r, { why: why(1) })), ...[-1, -1, 2].map(r => round(r, { why: why(0) }))]);
   assert.equal(x.length, all.length); assert.deepEqual(x.map(q => q.yes.n + q.no.n), all.map(() => 6));   // every sign of the chart is found
-  assert.deepEqual([x[0].name, x[0].gap, x[0].marked.n], ['MACD', 2, 3]);
+  assert.deepEqual([x[0].name, x[0].gap], ['MACD', 2]);
   assert.equal(x[1].gap, null);
 });
 test('a gap is sure only with enough entries and when it is far over chance', () => {

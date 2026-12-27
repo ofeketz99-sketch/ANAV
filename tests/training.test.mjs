@@ -126,7 +126,7 @@ test('statistics count each kind of decision, and luck stays out of the score', 
   const s = T.stats(list);
   assert.equal(s.entered, 2); assert.equal(s.idle, 1); assert.equal(s.passed, 6); assert.equal(s.total, 1); assert.equal(s.winRate, 0.5); assert.equal(s.badLuck, 1);
   assert.deepEqual(s.pass, { right: 1, small: 1, luck: 2, missed: 1, unclear: 1 });
-  assert.equal(s.decided, 4); assert.equal(s.made.care, 75); assert.equal(s.score, 74); assert.deepEqual(s.curve, [2, 1]); assert.deepEqual(s.tags, [{ tag: 'מגמה', n: 2, avg: 0.5, win: 0.5 }]);
+  assert.equal(s.decided, 4); assert.equal(s.made.care, 75); assert.equal(s.score, 74); assert.deepEqual(s.curve, [2, 1]); assert.equal(s.tags, undefined);
   assert.equal(T.stats([]).score, null);
 });
 test('a position is held for as long as was chosen, and 60 days when nothing was', () => {
@@ -197,10 +197,10 @@ test('conclusions compare only what has enough decisions, and say which way it w
   assert.deepEqual(T.conclusions([]), []); assert.deepEqual(T.conclusions([one(2)]), []);
   const against = { why: { signs: signs(1) }, side: -1, tags: ['היפוך'] }, list = [one(2), one(2), one(-1, against), one(-1, against), ...['right', 'missed'].map(v => saved({ act: 'pass', why: { verdict: v, signs: [] } }))];
   const by = Object.fromEntries(T.conclusions(list).map(c => [c.key, c]));
-  assert.deepEqual(Object.keys(by), ['risk', 'edge', 'signs', 'sides', 'tags', 'missed']);
+  assert.deepEqual(Object.keys(by), ['risk', 'edge', 'signs', 'sides', 'missed']);
   assert.deepEqual(by.risk.bars, [['רוב הסימנים נגד', 2, null]]);
   assert.equal(by.edge.tone, 'good'); near(by.edge.bars[1][1], 100 / 3); assert.deepEqual(by.signs.bars.map(b => b[1]), [2, -1]); assert.equal(by.signs.tone, 'good');
-  assert.match(by.tags.title, /מגמה.*היפוך/); assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
+  assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
 });
 test('signs that are even are neither for nor against, and the two cards that count "most signs against" agree', () => {
   const one = (n, r) => saved({ out: { kind: 'stop', r, at: 3 }, why: { signs: Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]) } }), l = [one(5, 2), one(4, 1), one(3, 2), one(1, -1), one(2, -1)], by = Object.fromEntries(T.conclusions(l).map(c => [c.key, c]));
@@ -283,9 +283,7 @@ test('the target after one that was reached is ahead of the price, on both sides
   assert.ok(M.nextTarget(managed, 1990, 2000) >= 2100);   // after a big move it is as far, as a part of the price
   assert.equal(M.nextTarget({ side: -1, entry: 100, stop: 105, target: 90 }, 90, 88), 81.2); assert.ok(M.nextTarget({ side: -1, entry: 100, stop: 130, target: 40 }, 40, 38) > 0);
 });
-test('each reason to pass is the opposite of one to enter, in the words of the side', () => {
-  for (const side of [1, -1]) { const w = T.whysOf(side), all = [...w.enter, ...w.pass]; assert.equal(w.enter.length, w.pass.length); assert.equal(new Set(all).size, all.length); assert.deepEqual(T.turnTags(T.turnTags(all, side, -side), -side, side), all); }
-  assert.deepEqual(T.turnTags(['צלב זהב', 'התנגדות', 'אחר'], 1, -1), ['צלב מוות', 'תמיכה', 'אחר']);
+test('the names that reasons had before are read as the names of now, also on older entries', () => {
   // The names of before are read as the names of now.
   assert.deepEqual(T.nowTags(['מגמה ברורה', 'RSI', 'RSI תומך בירידה', 'תנועה חריגה'], -1), ['מגמת ירידה', 'RSI בעד', 'תנועה חריגה']);
 });
@@ -337,7 +335,7 @@ test('a pass needs no side: it is checked against the side the chart supported, 
   T.setShortMiss(true);
   for (const [f, side] of [[up, 1], [down, -1]]) { const p = T.passPlan(f); assert.equal(p.side, side); assert.equal(T.planError(p), ''); }
   assert.equal(new Set(T.PASSES).size, T.PASSES.length);
-  const all = [1, -1].flatMap(s => T.whysOf(s).pass); assert.deepEqual(all.filter(t => !T.PASSES.includes(t) && t !== 'אין שבירה'), []);
+  for (const t of ['אין מגמה', 'צלב מוות', 'צלב זהב', 'תמיכה', 'התנגדות']) assert.ok(T.PASSES.includes(t));
   T.setShortMiss(false);
 });
 test('a short that was not taken is a miss only when the user asked for it, also in what was decided before', () => {

@@ -1594,7 +1594,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* A round is decided in steps: each one appears in its turn, and stays. */
 .tr-step { display: grid; gap: 10px; min-width: 0; } .tr-step > * { margin: 0; } .tr-step ~ .tr-step { margin-top: 8px; } .tr-go .btn-primary:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .tr-panel .tr-step h3 { display: flex; align-items: center; gap: 8px; margin-top: 2px; } .tr-step h3 > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 12px; font-style: normal; } .tr-step h3 .sub { font-weight: 400; }
-.phone :is(.tr-go, .tr-step) { scroll-margin-bottom: calc(var(--nav) + 20px); }
+.phone :is(.tr-go, .tr-step) { scroll-margin-bottom: calc(var(--nav) + 20px); } .phone .tr-panel > .is-ask { position: sticky; bottom: calc(var(--nav) + 8px); z-index: 2; }
 /* Long or short: the first choice of a round, filled in the colour of its side. */
 .tr-panel .tr-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; } .tr-side .slide-mark { display: none; } .tr-side svg { width: 18px; height: 18px; }
 .tr-panel .tr-side.seg button { --c: var(--gain); display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1.5px solid color-mix(in srgb, var(--c) 45%, var(--line)); border-radius: var(--r-ctl); background: var(--surface); color: var(--c); font-size: 15px; font-weight: 800; } .tr-panel .tr-side.seg button[data-side="-1"] { --c: var(--loss); } .tr-panel .tr-side.seg button[data-side="0"] { --c: var(--ink-2); }
@@ -1630,6 +1630,11 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-past .seg { display: flex; } .tr-past .seg button { flex: 1; }
 .tr-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; } .tr-tally :is(th, td) { padding: 5px 2px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; } .tr-tally th { color: var(--ink-2); font-size: 12px; font-weight: 400; } .tr-tally td.sub { color: var(--ink-2); } .tr-tally .is-sum td { background: var(--hover); font-weight: 800; } .tr-tally + .sub { margin-top: 8px !important; font-size: 12px !important; }
  .tr-go.is-early { display: none !important; }
+/* A held position: one panel for the days that go by and for a stop, so what cannot be pressed now only fades in its place. */
+.tr-pace { display: grid; gap: 7px; } .tr-pace > * { margin: 0; } .tr-pace .tr-hold > span { min-width: 82px; } .tr-panel .tr-pace .sub { font-size: 12px; } .tr-panel .tr-next { min-height: 1.5em; font-size: 12.5px; }
+.tr-by { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .tr-by > * { justify-content: center; } .tr-by svg { width: 14px; height: 14px; } .tr-by button:disabled { opacity: .4; cursor: default; }
+.tr-panel .tr-mid > :is(.tr-nums, .tr-hold) { transition: opacity .2s ease; } .tr-panel.is-running .tr-mid > :is(.tr-nums, .tr-hold) { opacity: .5; } .is-running .tr-mid :disabled { cursor: default; }
+.tr-panel .tr-keys { margin: 0; font-size: 12px; } .tr-keys kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; font: inherit; } .tr-keys kbd + kbd, .tr-keys kbd:last-of-type { margin-inline-start: 8px; } @media (hover: none), (max-width: 640px) { .tr-panel .tr-keys { display: none; } }
 .tr-play { display: flex; flex-wrap: wrap; gap: 8px; } .tr-play svg { width: 14px; height: 14px; }
 .tr-paper { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .tr-paper b { font-size: 16px; } .tr-paper .sub { margin: 0; }
 .tr-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .tr-verdict .tr-result { margin: 0; }
@@ -1784,7 +1789,7 @@ button.tr-signs { display: flex; align-items: center; justify-content: center; g
 @media (max-width: 640px) {
   .tr-line { flex-wrap: wrap; } .tr-line > .tr-read { flex-basis: 100%; min-height: 0; gap: 0 10px; font-size: 12px; } .tr-read > span[style] { display: none; } .tr-days { flex: 1; } .tr-days button { flex: 1; }
   .tr-foot { display: none; } .tr-board { padding: 12px; }
-  .tr-panel:has(.tr-live) h2:not(.is-why) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-panel:has(.tr-live) .tr-low > .seg:not(.tr-hold) { order: 5; }
+  .tr-panel:has(.tr-live) h2:not(.is-why, #trainWhy) { display: none; } .tr-panel { scroll-margin-block: 120px 76px; } .tr-nums.is-two + .sub { display: none; } .tr-low > :is(.tr-pace, .tr-by, .tr-next) { order: 5; }
 }
 
 /* ── The kind of a trade, and the settings of papers ── */

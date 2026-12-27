@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFolderFile } from '../js/folder-file.js';
-import { NAME, DAMAGED, SITE, sameSite, siteText, parseSite, mergeSite, equal } from '../js/site-file.js';
+import { NAME, DAMAGED, SITE, sameSite, siteText, parseSite, mergeSite, normalizeSite, equal } from '../js/site-file.js';
 import { buildData } from '../js/backup.js';
 import { BudgetEngine as B } from '../js/budget-engine.js';
 
@@ -137,4 +137,10 @@ test('a browser that did not keep its copy does not write its older one over the
   kept = false; a.state = { ...a.state, notes: 'חדש' }; await a.file.sync();
   kept = true; a.state = old; a.open(); await a.file.start(true);
   assert.equal(a.state.notes, 'חדש'); assert.equal(parseSite(dir.files[NAME]).notes, 'חדש');
+});
+
+test('two open charts of the training are not mixed: one chart is kept whole, with its own position', () => {
+  const site = open => normalizeSite({ calculators: { version: 1, training: { version: 1, rounds: [], open } } }), pos = { side: 1, entry: 100, stop: 95, target: 110, hold: 60, tags: [], note: '', acts: [], shown: 9 };
+  const mine = { symbol: 'AAPL', date: '2019-01-17' }, theirs = { symbol: 'MSFT', date: '2012-05-02', pos };
+  const got = mergeSite(site(null), site(mine), site(theirs)); assert.deepEqual(JSON.parse(JSON.stringify(got)).calculators.training.open, mine);
 });

@@ -38,6 +38,8 @@ const size = v => (Array.isArray(v) ? v.length : 0);
 /** The records that took work to put in: none here, while the file had some, means the browser lost them. */
 export const countSite = s => B.countRows(s?.budget) + size(s?.portfolio?.transactions) + size(s?.portfolio?.snapshots) + size(s?.incomes?.sources);
 
+// The chart that is open in the training, with the position on it: the prices of one do not fit the position of another.
+const openChart = x => isObj(x) && x.id === undefined && typeof x.symbol === 'string' && typeof x.date === 'string';
 const records = list => Array.isArray(list) && list.every(x => isObj(x) && x.id !== undefined);
 // Three ways: what changed on one side only is taken from it; what changed on both is joined part by part, and in the end mine wins.
 function join(base, mine, theirs) {
@@ -45,6 +47,7 @@ function join(base, mine, theirs) {
   if (equal(mine, base)) return theirs;
   if (mine === undefined) return theirs;   // removed here, changed there
   if (theirs === undefined) return mine;
+  if (openChart(mine) && openChart(theirs)) return mine;
   if (isObj(mine) && isObj(theirs)) {
     // Two formats of one part are not mixed: the newer one is kept whole.
     if (Number.isFinite(mine.version) && Number.isFinite(theirs.version) && mine.version !== theirs.version) return mine.version > theirs.version ? mine : theirs;

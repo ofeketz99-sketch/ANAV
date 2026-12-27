@@ -7,6 +7,7 @@ import { goodPosition, goodActs } from './training-manage.js';
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
 export const FAR = 1000;                     // and the most days that are kept after the decision, for a position that is held on past its time
+export const PACES = [2, 1, 0.5, 0.25, 0.1], BEATS = [5, 10, 20, 0];   // seconds for a day that is played; and days between two stops of a held position (0: only events)
 const ORDER_DAYS = 10;                       // how long an order away from the price waits
 const LIMIT = 1000;                          // rounds kept
 const round = (v, d = 2) => Number(v.toFixed(d));
@@ -326,7 +327,7 @@ export function readTraining(v) {
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, speed: [1, 2, 4].includes(p.speed) ? p.speed : 1, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
+    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
     open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
 }

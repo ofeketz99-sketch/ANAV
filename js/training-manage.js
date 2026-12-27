@@ -70,8 +70,9 @@ export function cleanEntry(plan, days, { start, fill }) {
  *  out is as of play(), and also peak and low (the most and the least the whole position showed, with its sales and purchases), clean (the entry), held (R of the same entry held to the end) and fixed (R of a sale at the target).
  *  An act may also carry trail: a kind of TRAILS, or 0 to stop following. The last day of the plan is a question too ('time'), and a position that is held on goes to the end of the prices.
  *  moves: [{ i, stop }], the stop from the day after i. out.wide: when the stop was moved away, { n: how many times, r: the result had it stayed }.
- *  acts null: nobody decides, and the position is held to its stop or the last day of the plan. firm: the same decisions, with a stop that never moves away. */
-export function manage(plan, f, acts = [], firm = false) {
+ *  acts null: nobody decides, and the position is held to its stop or the last day of the plan. firm: the same decisions, with a stop that never moves away.
+ *  ask(i, alerts): which of the things that happened on day i stop the days; all of them when it is not given. */
+export function manage(plan, f, acts = [], firm = false, ask = (_, alerts) => alerts) {
   const days = f.bars.slice(f.at + 1), limit = Math.min(holdOf(plan), days.length) - 1, first = play(plan, days), moves = [];
   if (AFTER_ENTRY.includes(first.kind)) return { over: true, out: first, moves };
   const { side } = plan, { start, fill } = first, risk = Math.abs(plan.entry - plan.stop), r = price => (price - fill) * side / risk;
@@ -113,8 +114,18 @@ export function manage(plan, f, acts = [], firm = false) {
     const to = trail ? trailAt(trail, plan, f, i, first) : null;
     if (to !== null && (to - stop) * side > 0) stop = to;
     if (stop !== was) moves.push({ i, stop });
-    if (!act && alerts.length && !firm) return { over: false, at: i, alerts, start, fill, moves };
+    const on = act || firm ? [] : ask(i, alerts);
+    if (on.length) return { over: false, at: i, alerts: on, start, fill, moves };
   }
+}
+export const ALWAYS = ['target', 'time'];   // these stop the days also when the other events do not
+/** Where the days stop next, counted in days shown: { until, beat }. beat: the stop of the pace the user chose, so many days after the
+ *  entry, the last decision, or the day the pace was changed (since); null without one. An event, or the end, may come before it. */
+export function nextStop(sim, acts, shown, every, since = 0) {
+  const start = sim.over ? sim.out.start : sim.start, end = (sim.over ? sim.out.at : sim.at) + 1;
+  if (!every || start < 0) return { until: end, beat: null };
+  const beat = Math.max(shown, Math.max(start + 1, since, (acts.at(-1)?.i ?? -1) + 1) + every);
+  return { until: Math.min(end, beat), beat };
 }
 /** The stop and the target after the decisions made so far. */
 export const levels = (plan, acts) => acts.reduce((p, a) => ({ ...p, ...(Number.isFinite(a.stop) ? { stop: a.stop } : {}), ...(Number.isFinite(a.target) ? { target: a.target } : {}) }), { ...plan });

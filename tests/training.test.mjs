@@ -330,3 +330,22 @@ test('a stretched move supports neither side, the averages of 50 and 200 are a s
   const n = (yes, all) => Array.from({ length: all }, (_, i) => ['x', i < yes ? 1 : 0]);
   assert.deepEqual([[3, 6], [4, 6], [4, 7], [5, 7], [0, 0]].map(([a, b]) => T.clearly(n(a, b))), [false, true, false, true, false]);   // rounds from before have six
 });
+
+test('a held position stops by the pace that was chosen, by events, or by both, and the result does not depend on it', () => {
+  const f = ahead([103, 109.2, 112, 118, 112, 108]), only = (_, l) => l.filter(k => M.ALWAYS.includes(k)), hold = [2, 3].map(i => ({ i, do: 'hold' }));
+  assert.deepEqual([M.manage(managed, f).at, M.manage(managed, f, [], false, only).at], [1, 2]);   // close to the target, and the target itself
+  const all = M.manage(managed, f, hold, false, () => []); assert.equal(all.over, true);
+  const sim = { over: false, at: 30, start: 0 };
+  assert.deepEqual(M.nextStop(sim, [], 0, 10), { until: 11, beat: 11 });
+  assert.deepEqual(M.nextStop(sim, [{ i: 10 }], 11, 10), { until: 21, beat: 21 });
+  assert.deepEqual(M.nextStop(sim, [{ i: 20 }], 22, 10), { until: 31, beat: 31 }); assert.equal(M.nextStop(sim, [{ i: 25 }], 26, 10).until, 31);
+  assert.equal(M.nextStop(sim, [], 14, 5, 14).until, 19);   // changed on the way: it counts from there
+  assert.deepEqual(M.nextStop(sim, [], 0, 0), { until: 31, beat: null });
+  assert.deepEqual(M.nextStop({ over: true, out: { start: -1, at: 9 } }, [], 0, 5), { until: 10, beat: null });
+  assert.equal(M.nextStop({ over: true, out: { start: 0, at: 3 } }, [], 0, 10).until, 4);
+  const p = v => T.readTraining({ prefs: v }).prefs; assert.deepEqual([p({}).pace, p({}).every, p({}).events], [1, 10, true]); assert.deepEqual([p({ pace: 0.25, every: 0, events: false }), p({ pace: 3, every: 7 })].map(x => [x.pace, x.every, x.events]), [[0.25, 0, false], [1, 10, true]]);
+});
+test('the chart can stand between two days, so that it slides', () => {
+  const o = { bars: made(100), first: 10, slots: 160, width: 800, height: 500, plan: long, show: [] }, a = layout(o), b = layout({ ...o, off: 0.5 });
+  assert.ok(Math.abs(a.x(20) - b.x(20) - a.step / 2) < 1e-9);
+});

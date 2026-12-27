@@ -71,7 +71,7 @@ export function stopStudy(list) {
 
 // ── The indicators ──
 // The signs of the day of the decision, as judge() words them; and the reason that says that the user leaned on it.
-const SIGNS = [['ממוצע 50', /^המחיר.*ממוצע 50$/], ['ממוצע 20 מול 50', /^ממוצע 20 /], ['ממוצע 200', /ממוצע 200$/], ['RSI', /^RSI/], ['MACD', /MACD/], ['Stoch RSI', /^Stoch RSI/]];
+const SIGNS = [['ממוצע 50', /^המחיר.*ממוצע 50$/], ['ממוצע 20 מול 50', /^ממוצע 20 /], ['ממוצע 200', /^המחיר.*ממוצע 200$/], ['ממוצע 50 מול 200', /^צלב/], ['RSI', /^RSI/], ['MACD', /MACD/], ['Stoch RSI', /^Stoch RSI/]];
 /** For each indicator: the entries it supported (yes), those it was against (no), the gap between their averages, and those where
  *  the user chose it as a reason (marked, null when it is not one of the reasons). The most helpful first. */
 export function indicators(list) {

@@ -118,19 +118,31 @@ export function without(f, list, count = AFTER) {
   }
   return out;
 }
-// What the chart said on the day of the decision, for the side of the plan: [text, supports].
+// The MACD line is stretched when, as a part of the price, it is among the STRETCHED furthest days of the chart on its side. Stoch RSI
+// is stretched at the lines drawn on its chart, 80 and 20.
+const STRETCHED = 0.1;
+function macdStretch(v, line) {
+  const part = line.map((x, i) => (x === null ? null : x / v[i])).filter(x => x !== null), now = part.at(-1), to = Math.sign(now);
+  return to && part.filter(x => x * to >= now * to).length <= STRETCHED * part.length ? to : 0;
+}
+// What the chart said on the day of the decision, for the side of the plan: [text, supports]. A move that goes on and is already
+// stretched supports neither side.
 export function signs(f, side) {
   const bars = f.bars.slice(0, f.at + 1), v = closes(bars), last = v.at(-1), s20 = sma(v, 20).at(-1), s50 = sma(v, 50).at(-1), s200 = sma(v, 200).at(-1);
-  const x = rsi(v).at(-1), h = macd(v).hist, st = stochRsi(v), up = side > 0, is = b => (up ? b : !b);
+  const x = rsi(v).at(-1), { line, hist: h } = macd(v), st = stochRsi(v), k = st.k.at(-1), up = side > 0, is = b => (up ? b : !b);
+  const mUp = h.at(-1) > h.at(-2), mFar = macdStretch(v, line) === (mUp ? 1 : -1), kUp = k > st.d.at(-1), kFar = kUp ? k >= 80 : k <= 20;
   return [
     [last > s50 ? 'המחיר מעל ממוצע 50' : 'המחיר מתחת לממוצע 50', is(last > s50)],
     [s20 > s50 ? 'ממוצע 20 מעל ממוצע 50' : 'ממוצע 20 מתחת לממוצע 50', is(s20 > s50)],
     [last > s200 ? 'המחיר מעל ממוצע 200' : 'המחיר מתחת לממוצע 200', is(last > s200)],
+    [s50 > s200 ? 'צלב זהב: ממוצע 50 מעל 200' : 'צלב מוות: ממוצע 50 מתחת ל־200', is(s50 > s200)],
     [`RSI ${Math.round(x)}`, up ? x >= 45 && x <= 70 : x >= 30 && x <= 55],
-    [h.at(-1) > h.at(-2) ? 'המומנטום ב־MACD מתחזק' : 'המומנטום ב־MACD נחלש', is(h.at(-1) > h.at(-2))],
-    [st.k.at(-1) > st.d.at(-1) ? 'Stoch RSI פונה למעלה' : 'Stoch RSI פונה למטה', is(st.k.at(-1) > st.d.at(-1))],
+    [mFar ? `MACD מתוח ${mUp ? 'למעלה' : 'למטה'}` : mUp ? 'המומנטום ב־MACD מתחזק' : 'המומנטום ב־MACD נחלש', !mFar && is(mUp)],
+    [kFar ? `Stoch RSI מתוח ${kUp ? 'למעלה' : 'למטה'} (${Math.round(k)})` : kUp ? 'Stoch RSI פונה למעלה' : 'Stoch RSI פונה למטה', !kFar && is(kUp)],
   ];
 }
+/** Did the signs clearly support the plan: two thirds of them. (Rounds that were judged before 27.12.2026 have six signs, now seven.) */
+export const clearly = list => list.length > 0 && list.filter(x => x[1]).length * 3 >= list.length * 2;
 /** What a pass is checked against: the first plan, for the side that more of the signs supported (a long when they are even). */
 export function passPlan(f) {
   const n = side => signs(f, side).filter(x => x[1]).length;
@@ -183,7 +195,7 @@ export function judge(f, r, spy = null, events = null) {
   if (out.r <= 0) return { ...base, verdict: 'right' };
   if (out.r < 1) return { ...base, verdict: 'small' };
   if (top && calm.r < 1) return { ...base, ...shown, verdict: 'luck', luck: true };
-  return { ...base, verdict: said.filter(x => x[1]).length >= 4 ? 'missed' : 'unclear' };
+  return { ...base, verdict: clearly(said) ? 'missed' : 'unclear' };
 }
 export const verdictOf = r => r.mine || r.why?.verdict || null;
 
@@ -275,7 +287,7 @@ export function stats(rounds) {
 
 // ── Conclusions ──
 const LEAST = 2;   // each side of a comparison needs this many decisions, or nothing is said about it
-const sided = r => (r.why?.signs?.length ? r.why.signs.filter(x => x[1]).length >= 4 : null);   // most signs were for the plan
+const sided = r => (r.why?.signs?.length ? r.why.signs.filter(x => x[1]).length > r.why.signs.length / 2 : null);   // most signs were for the plan
 /** What a set of decisions shows: [{ key, tone: 'good' | 'bad' | 'info', title, text, unit: '%' | 'R' | 'n' | 'p' (points of 100), bars: [[name, value, count]] }]. */
 export function conclusions(rounds) {
   const s = stats(rounds), out = [], inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), rs = l => l.map(r => r.out.r);

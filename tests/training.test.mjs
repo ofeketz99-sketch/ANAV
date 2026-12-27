@@ -313,3 +313,20 @@ test('a pass that was checked against a side of the site\'s choosing says so aft
   const back = T.readTraining({ version: 1, rounds: [r], prefs: {} }).rounds[0];
   assert.equal(back.auto, true); assert.deepEqual(back.tags, ['מתוח']); for (const s of [1, -1]) assert.deepEqual(T.nowTags(T.PASSES, s), T.PASSES);
 });
+
+test('a stretched move supports neither side, the averages of 50 and 200 are a sign, and four of seven are not clear', () => {
+  const of = (list, side) => Object.fromEntries(T.signs({ bars: list.map((p, i) => ['d' + i, p, p + 1, p - 1, p]), at: list.length - 1 }, side));
+  // A long fall, and a steep rise that gathers speed at its end.
+  const v = Array.from({ length: 400 }, (_, i) => (i < 370 ? 200 - i * 0.25 : 107.5 * 1.0004 ** ((i - 369) ** 2))), flip = v.map(p => 300 - p);
+  for (const [list, side, far, cross] of [[v, 1, 'למעלה', 'צלב מוות'], [flip, -1, 'למטה', 'צלב זהב']]) {
+    for (const s of [side, -side]) {
+      const got = of(list, s), macd = Object.entries(got).find(([t]) => t.startsWith('MACD מתוח')), stoch = Object.entries(got).find(([t]) => t.startsWith('Stoch RSI מתוח'));
+      assert.equal(Object.keys(got).length, 7);
+      assert.ok(macd[0].includes(far)); assert.equal(macd[1], false);
+      if (stoch) { assert.ok(stoch[0].includes(far)); assert.equal(stoch[1], false); }
+      assert.equal(Object.entries(got).find(([t]) => t.startsWith(cross))[1], s !== side);
+    }
+  }
+  const n = (yes, all) => Array.from({ length: all }, (_, i) => ['x', i < yes ? 1 : 0]);
+  assert.deepEqual([[3, 6], [4, 6], [4, 7], [5, 7], [0, 0]].map(([a, b]) => T.clearly(n(a, b))), [false, true, false, true, false]);   // rounds from before have six
+});

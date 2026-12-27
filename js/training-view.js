@@ -649,12 +649,12 @@ export function createTraining({ get, set, onTab }) {
   const wideText = v => (Math.abs(v) < 0.005 ? 'לא שינה את התוצאה' : v < 0 ? `עלה לך ${R(v)}` : `הוסיף ${R(v)}, הפעם`);
   /** Could it be known on the day of the decision, by the chart? [answer, why], or null when there is nothing to ask. */
   function known(r) {
-    const w = r.why, n = w.signs.filter(x => x[1]).length, all = w.signs.length, to = r.side > 0 ? 'לונג' : 'שורט', count = `${n} מתוך ${all} סימנים בגרף תמכו ב${to}`, few = n ? `רק ${count}` : `אף סימן בגרף לא תמך ב${to}`, v = T.verdictOf(r);
+    const w = r.why, n = w.signs.filter(x => x[1]).length, all = w.signs.length, to = r.side > 0 ? 'לונג' : 'שורט', count = `${n} מתוך ${all} סימנים בגרף תמכו ב${to}`, few = n ? `רק ${count}` : `אף סימן בגרף לא תמך ב${to}`, v = T.verdictOf(r), clear = T.clearly(w.signs);
     if (w.luck || v === 'luck') return ['לא', w.luck ? 'התוצאה נקבעה ביום חריג' : 'כך סיווגת את המהלך'];
     if (r.act === 'pass' && !['missed', 'unclear'].includes(v)) return null;
     if (none(r) && r.act === 'enter') return null;
-    if (r.act === 'pass' || r.out.r > 0) return [n >= 4 ? 'כן' : n >= 2 ? 'בקושי' : 'לא', n >= 4 ? count : few];
-    return n >= 4 ? ['לא', count] : ['כן, היו סימני אזהרה', few];
+    if (r.act === 'pass' || r.out.r > 0) return [clear && v !== 'unclear' ? 'כן' : n >= 2 ? 'בקושי' : 'לא', clear ? count : few];
+    return clear ? ['לא', count] : ['כן, היו סימני אזהרה', few];
   }
   function facts(c) {
     const r = c.round, o = r.out, w = r.why, passed = r.act === 'pass', out = [], ask1 = w && known(r), j = w?.jump, open = !passed && !none(r);

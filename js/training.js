@@ -317,13 +317,14 @@ const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/, SYMBOL = /^[A-Z0-9.\-]{1,12}$/;
 const goodOpen = o => (obj(o) && SYMBOL.test(o.symbol) && DATE.test(o.date) ? { symbol: o.symbol, date: o.date } : null);
 const openOf = t => { const o = goodOpen(t.open), pos = o && goodPosition(t.open.pos); return pos ? { ...o, pos } : o; };
+const words = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(({ idea, ...r }) => ({ ...r, ...(goodIdea(idea) ? { idea: goodIdea(idea) } : {}), ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, plans: goodPlans(o.plans), prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, stops: STOPS.includes(p.stops) ? p.stops : 'events', hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false },
+    version: 1, rounds, plans: goodPlans(o.plans), prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, stops: STOPS.includes(p.stops) ? p.stops : 'events', hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false, ...(obj(p.layout) ? { layout: { order: words(p.layout.order), off: words(p.layout.off) } } : {}) },
     test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: openOf(t) } : null,
   };
 }

@@ -1637,7 +1637,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; } .tr-tally :is(th, td) { padding: 5px 2px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; } .tr-tally th { color: var(--ink-2); font-size: 12px; font-weight: 400; } .tr-tally td.sub { color: var(--ink-2); } .tr-tally .is-sum td { background: var(--hover); font-weight: 800; } .tr-tally + .sub { margin-top: 8px !important; font-size: 12px !important; }
  .tr-go.is-early { display: none !important; }
 /* The statistics: what is counted, on top, and the charts over time. */
-.tr-look { display: grid; gap: 10px; } .tr-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .tr-looks select { width: auto; max-width: 220px; min-height: 0; padding-block: 7px; font-size: 13.5px; } .tr-looks > .btn-ghost { margin-inline-start: auto; } .tr-look > .inv-chips { margin: 0; } .phone .tr-look > .inv-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .phone .tr-look > .inv-chips > * { flex: none; }
+.tr-look { display: grid; gap: 10px; } .tr-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .tr-looks select { width: auto; max-width: 220px; min-height: 0; padding-block: 7px; font-size: 13.5px; } .tr-looks > .btn-ghost { margin-inline-start: auto; } .tr-looks > .btn-ghost + .btn-ghost { margin-inline-start: 0; } .tr-look > .inv-chips { margin: 0; } .phone .tr-look > .inv-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .phone .tr-look > .inv-chips > * { flex: none; }
 .tr-chapter { margin: 14px 2px 0; font-size: 18px; scroll-margin-top: 84px; outline: none; } .tr-chapter + .sub { margin: -8px 2px 0; } .phone .tr-chapter { scroll-margin-top: 8px; }
 #trainingBody .q-cols + :is(.card, details) { margin-top: 0; } .tr-plot { min-height: 262px; } .tr-plot[data-plot="trades"] { min-height: 372px; } .ch-hit.is-link { cursor: pointer; } @media (min-width: 1500px) { #trainingBody .q-cols.tr-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 1499px) { .tr-three > :last-child { grid-column: 1 / -1; } } .tr-plot .ch-legend { min-height: 20px; } .ch-legend .is-line { height: 3px; border-radius: 2px; width: 16px; }
 /* The strategies: the choice in the plan, and the cards of the screen. */
@@ -1948,7 +1948,7 @@ html:not(.lite) .lite-only { display: none; }
   .lite .tree li[data-desk]:not(:has([aria-current="page"])), .lite .area-tabs [data-desk]:not([aria-selected="true"]) { display: none; }
   .lite :is(#scenarios, #posRisks, #schedule, #plannedBox:not(.has-items)) { display: none; }
   .lite :is(#growthSaved, .growth-folds) { display: none; }
-  .lite :is(#homeArrange, [data-arrange-screen], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
+  .lite :is(#homeArrange, [data-arrange-screen], .tr-looks [data-do="arrange"], [data-papers], #logAnalysis, #logCard [data-open-files], .home-none [data-go="import"]) { display: none; }
   .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick) { display: none; }
 }
 /* ── On a phone: the bar of areas, and everything in reach of a thumb (phone.js). ".phone" is the short site and the full one ── */

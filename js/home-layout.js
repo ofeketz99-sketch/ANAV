@@ -75,9 +75,9 @@ export function arrangeWindow({ title, sub = 'גוררים כרטיס למקום
     drag = { id: card.dataset.id, from: now.order, over: card.dataset.id };
     card.classList.add('is-held');
     page.setPointerCapture(e.pointerId);
+    requestAnimationFrame(slide);
   });
-  page.addEventListener('pointermove', e => {
-    if (!drag) return;
+  function reach(e) {
     const over = [...page.children].find(el => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })?.dataset.id;
     // The cards change size as they move, so the same neighbour is not swapped twice without leaving it.
     if (!over || over === drag.over) return;
@@ -85,7 +85,15 @@ export function arrangeWindow({ title, sub = 'גוררים כרטיס למקום
     if (over === drag.id) return;
     now = { ...now, order: moved(now.order, drag.id, over) };
     place();
-  });
+  }
+  // A page longer than the window moves by itself while a card is held at its top or its foot.
+  function slide() {
+    if (!drag) return;
+    const box = sheet.body.getBoundingClientRect(), { at } = drag, step = !at ? 0 : at.clientY < box.top + 50 ? -10 : at.clientY > Math.min(box.bottom, innerHeight) - 50 ? 10 : 0;
+    if (step) { const was = sheet.body.scrollTop; sheet.body.scrollTop += step; if (sheet.body.scrollTop !== was) reach(at); }
+    requestAnimationFrame(slide);
+  }
+  page.addEventListener('pointermove', e => { if (drag) { drag.at = { clientX: e.clientX, clientY: e.clientY }; reach(e); } });
   const drop = back => {
     if (!drag) return;
     const { id, from } = drag;

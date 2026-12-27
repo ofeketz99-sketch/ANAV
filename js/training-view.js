@@ -17,6 +17,7 @@ import { progress } from './training-progress.js';
 import { motionOff } from './motion.js';
 import { plansFor, goodIdea, roundsOf } from './training-plans.js';
 import { VERSUS, numbers as progressNumbers, overTimeCards, strategiesCard, drawPlots } from './training-stats-view.js';
+import { statsLayout, statsPageOf, chaptersOn, arrangeStats } from './stats-layout.js';
 import { plansPage, pressPlan } from './training-plans-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -949,34 +950,38 @@ export function createTraining({ get, set, onTab }) {
     const list = plan ? roundsOf(plan, tests) : tests;
     return look.side ? list.filter(r => r.act === 'enter' && r.side === look.side) : list;
   }
-  const CHAPTERS = [['time', 'לאורך זמן'], ['works', 'מה עובד'], ['hold', 'סטופ, אינדיקטורים וניהול'], ['market', 'תנאי השוק'], ['score', 'ההחלטות והציון']];
+  // Every card of the statistics by its name (stats-layout.js), and what goes under a chapter's title and after its cards.
   function analysis(list, st) {
     if (!spyOn && !spyFailed) market().then(() => { spyFailed = !spyOn; if (view === 'stats' && !cur.review) render(); });
     const x = insight(list, spyOn), most = l => Math.max(0.01, ...l.map(v => Math.abs(v ?? 0)));
     const avgCell = (v, max) => `<td class="tr-avg ${tone(v)}">${v === null ? '–' : `<span class="tr-beside">${R(v)}<span class="tr-track is-two" dir="ltr" aria-hidden="true"><i class="${v < 0 ? 'is-low' : 'is-good'}" style="--w:${(50 * Math.abs(v) / max).toFixed(1)}%"></i></span></span>`}</td>`;
     const table = (head, rows) => `<div class="table-wrap"><table class="table"><thead><tr><th>${head}</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th><th>הכניסה מול אקראי</th></tr></thead><tbody>${rows.map(r => `<tr${r.n < FEW ? ' class="is-few"' : ''}><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.win === null ? '–' : Math.round(r.win * 100) + '%'}</td>${avgCell(r.avg, most(rows.map(q => q.avg)))}<td class="${tone(r.edge)}">${r.n ? R(r.edge) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
     const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`, none = t => `<p class="sub">${t}</p>`, wait = none(spyFailed ? 'מחירי S&P 500 לא נטענו, ולכן אי אפשר לדעת מה היה מצב השוק.' : 'טוען את מחירי S&P 500…');
-    const parts = {
-      time: overTimeCards(list, look.unit),
-      works: `${strategiesCard(look.plan ? s.plans.filter(p => p.id === look.plan) : s.plans, list)}`,
-      hold: `${manageCard(list)}${trailCard(list)}<div class="tr-deep">${card('הסטופ הראשוני', stopCard(x.stops, avgCell, most))}</div><div class="tr-deep">${card('האינדיקטורים', signCard(x.signs, avgCell, most))}</div>`,
-      market: `<div class="q-cols tr-deep">${card('לונג מול שורט', none(better(x.sides.map(r => ({ ...r, name: 'ב' + r.name })))) + table('הכיוון', x.sides))}${card('עם מגמת המניה או נגדה', none(better(x.trend.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('המניה עצמה', x.trend))}</div>
-        <div class="q-cols tr-deep">${card('מצב השוק', x.market ? none(better(x.market.map(r => ({ ...r, name: r.name.replace('שוק ', 'בשוק ') })))) + table('S&P 500 ביום ההחלטה', x.market) : wait)}${card('עם השוק או נגדו', x.against ? none(better(x.against.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('הכיוון של הכניסה', x.against) : wait)}</div><div class="tr-deep">${card('לפי סקטור', table('סקטור', x.sectors))}</div>
-        <section class="card">${none(`שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה: פחות מ־${FEW} כניסות, כיוון לבדיקה ולא מסקנה. ${VERSUS}`)}</section>`,
-      score: `${split2(list, st)}`,
-    };
-    return CHAPTERS.map(([k, name]) => `<h2 class="tr-chapter" id="stat-${k}" tabindex="-1">${name}</h2>${parts[k]}`).join('');
+    const { lately, ...time } = overTimeCards(list, look.unit);
+    return { lead: { time: lately }, cards: {
+      found: found(list, ['sides']), kpis: progressNumbers(list, look.unit, kpi), ...time,
+      plans: strategiesCard(look.plan ? s.plans.filter(p => p.id === look.plan) : s.plans, list),
+      manage: manageCard(list), trail: trailCard(list), stops: card('הסטופ הראשוני', stopCard(x.stops, avgCell, most)), signs: card('האינדיקטורים', signCard(x.signs, avgCell, most)),
+      sides: card('לונג מול שורט', none(better(x.sides.map(r => ({ ...r, name: 'ב' + r.name })))) + table('הכיוון', x.sides)),
+      trend: card('עם מגמת המניה או נגדה', none(better(x.trend.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('המניה עצמה', x.trend)),
+      state: card('מצב השוק', x.market ? none(better(x.market.map(r => ({ ...r, name: r.name.replace('שוק ', 'בשוק ') })))) + table('S&P 500 ביום ההחלטה', x.market) : wait),
+      against: card('עם השוק או נגדו', x.against ? none(better(x.against.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('הכיוון של הכניסה', x.against) : wait),
+      sectors: card('לפי סקטור', table('סקטור', x.sectors)),
+      score: split2(list, st), tests: testList(T.testsOf(s)),
+    }, foot: { market: `<section class="card">${none(`שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה: פחות מ־${FEW} כניסות, כיוון לבדיקה ולא מסקנה. ${VERSUS}`)}</section>` } };
   }
   const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
+  let onStats = () => true;   // whether a card of the statistics has anything to show now
   function statsPage() {
     if (cur.review?.from === 'stats') return board(cur.review);
-    const list = counted(), st = T.stats(list), chips = (name, key, all) => `<div class="seg" role="group" aria-label="${name}">${all.map(([k, t]) => `<button type="button" data-look="${key}:${k}" aria-pressed="${String(look[key]) === String(k)}">${t}</button>`).join('')}</div>`;
+    const list = counted(), st = T.stats(list), now = statsLayout(s.prefs.layout), all = st.entered ? analysis(list, st) : null, chips = (name, key, all) => `<div class="seg" role="group" aria-label="${name}">${all.map(([k, t]) => `<button type="button" data-look="${key}:${k}" aria-pressed="${String(look[key]) === String(k)}">${t}</button>`).join('')}</div>`;
+    if (all) onStats = id => !!all.cards[id];
     // On paper the choices are a line of words, and not buttons.
     const words = ['בחינות', s.plans.find(p => p.id === look.plan)?.name || 'כל האסטרטגיות', { 0: 'שני הכיוונים', 1: 'לונג', '-1': 'שורט' }[look.side], look.unit === 'pct' ? 'תוצאות באחוזים' : 'תוצאות ב־R'];
-    const pick = `<p class="tr-paper-only">מה נספר: ${words.map(esc).join(' · ')}</p><section class="card tr-look"><div class="tr-looks">${s.plans.length ? `<select id="statPlan" aria-label="אסטרטגיה"><option value="">כל האסטרטגיות</option>${s.plans.map(p => `<option value="${esc(p.id)}"${p.id === look.plan ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}${chips('כיוון', 'side', [[0, 'שני הכיוונים'], [1, 'לונג'], [-1, 'שורט']])}${chips('יחידה', 'unit', [['R', 'R'], ['pct', '%']])}${memory()}</div>
-      ${st.entered ? `<nav class="inv-chips" aria-label="מעבר לחלק">${CHAPTERS.map(([k, t]) => `<button type="button" class="inv-chip" data-jump="${k}">${t}</button>`).join('')}</nav>` : ''}</section>`;
-    const body = st.entered ? found(list, ['sides']) + progressNumbers(list, look.unit, kpi) + analysis(list, st) : `<section class="card empty-card"><h2>${st.n ? 'עוד אין כניסות לנתח' : look.plan || look.side ? 'אין נתונים בסינון הזה' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הבחינה הראשונה שמסתיימת.</p><button type="button" class="btn-primary" data-tab="test">לבחינה</button></section>`;
-    return pick + body + testList(T.testsOf(s));
+    const pick = `<p class="tr-paper-only">מה נספר: ${words.map(esc).join(' · ')}</p><section class="card tr-look"><div class="tr-looks">${s.plans.length ? `<select id="statPlan" aria-label="אסטרטגיה"><option value="">כל האסטרטגיות</option>${s.plans.map(p => `<option value="${esc(p.id)}"${p.id === look.plan ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}${chips('כיוון', 'side', [[0, 'שני הכיוונים'], [1, 'לונג'], [-1, 'שורט']])}${chips('יחידה', 'unit', [['R', 'R'], ['pct', '%']])}${all ? `<button type="button" class="btn-ghost" data-do="arrange">${icon('grip-vertical')} סידור המסך</button>` : ''}${memory()}</div>
+      ${all && chaptersOn(now, onStats).length ? `<nav class="inv-chips" aria-label="מעבר לחלק">${chaptersOn(now, onStats).map(([k, t]) => `<button type="button" class="inv-chip" data-jump="${k}">${t}</button>`).join('')}</nav>` : ''}</section>`;
+    const body = all ? statsPageOf(now, all.cards, all) || '<section class="card empty-card"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-do="arrange">סידור המסך</button></section>' : `<section class="card empty-card"><h2>${st.n ? 'עוד אין כניסות לנתח' : look.plan || look.side ? 'אין נתונים בסינון הזה' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הבחינה הראשונה שמסתיימת.</p><button type="button" class="btn-primary" data-tab="test">לבחינה</button></section>`;
+    return pick + body + (all ? '' : testList(T.testsOf(s)));
   }
   const plots = () => { if (view === 'stats' && !cur.review) drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); };
   function rows(list, title, max = list.length, numbered = false) {
@@ -1037,6 +1042,7 @@ export function createTraining({ get, set, onTab }) {
       if (!await ask(n ? `לסיים עכשיו? הציון יחושב לפי ${n} מתוך ${s.test.size} גרפים.${now()?.phase === 'manage' ? ' הפוזיציה הפתוחה לא תיספר.' : ''}` : 'לבטל את הבחינה? עוד לא ענית על אף גרף.', { yes: n ? 'סיום' : 'ביטול הבחינה' })) return;
       if (s.test) finish();
     },
+    arrange: () => arrangeStats({ get: () => s.prefs.layout, set: next => { s.prefs.layout = next; save(); render(); }, has: id => onStats(id), onClose: () => root.querySelector('[data-do="arrange"]')?.focus({ preventScroll: true }) }),
     memory: () => openMemory({ state: () => s, keep: rounds => { s.rounds = rounds; if (testShown && !T.testsOf(s).some(t => t.id === testShown)) testShown = null; save(); render(); } }),
   };
   // A second press on a pass is the pass itself.

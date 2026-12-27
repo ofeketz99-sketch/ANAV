@@ -2,29 +2,31 @@
 // and the strategies. The counting is in training-progress.js, and the drawing in charts.js.
 import * as G from './training-progress.js';
 import { STATES } from './training-plans.js';
-import { STAKE, yieldSum, extremes } from './training.js';
+import { STAKE, TOPS, ENOUGH, yieldSum, extremes, withoutTop, heldDays } from './training.js';
 import { sure } from './training-insight.js';
 import { runChart, countChart, tradesChart, COLORS, xLabel, dayLabel } from './charts.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const tone = v => (v > 0.005 ? 'is-gain' : v < -0.005 ? 'is-loss' : ''), pc = v => (v === null ? '–' : Math.round(100 * v) + '%');
 const plain = (v, unit) => (v === null || v === undefined ? '–' : `\u2066${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(unit === 'pct' ? 1 : 2)}${unit === 'pct' ? '%' : 'R'}\u2069`);
-const usd = v => `\u2066${v > 0 ? '+' : v < 0 ? '−' : ''}\u2060$${Math.abs(v).toFixed(2)}\u2069`;   // the sign stays on the line of its sum
+// The sign stays on the line of its sum, and a large sum has no cents.
+const usd = v => { const a = Math.abs(v), cents = a < 100 ? 2 : 0; return `\u2066${v > 0 ? '+' : v < 0 ? '−' : ''}\u2060$${a.toLocaleString('en-US', { minimumFractionDigits: cents, maximumFractionDigits: cents })}\u2069`; };
 const card = (title, body, cls = '') => `<section class="card ${cls}"><h2>${title}</h2>${body}</section>`, sub = t => `<p class="sub">${t}</p>`;
 const table = (heads, rows) => `<div class="table-wrap"><table class="table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => (Array.isArray(c) ? `<td class="${c[1]}">${c[0]}</td>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 const colorOf = (plans, plan) => COLORS[plans.indexOf(plan)];   // a strategy keeps its colour whatever is filtered
 const SHOWN = 5;
 
 export function numbers(list, unit, score, kpi) {
-  // The average is shown in both units: the one that was chosen, and beside it the other.
-  const p = G.progress(list, unit), say = v => plain(v, unit), alt = unit === 'pct' ? 'R' : 'pct', q = G.progress(list, alt), other = v => plain(v, alt), made = yieldSum(list), { best, worst } = extremes(list);
-  return `<section class="kpis">${kpi('אחוז הצלחה', pc(p.win), `${p.won} מתוך ${p.n}${p.need === null ? '' : `. כדי לא להפסיד צריך ${pc(p.need)}`}`, p.need === null ? '' : p.win > p.need ? 'is-gain' : 'is-loss')}
-    ${kpi('תשואה מצטברת', say(p.sum), unit === 'pct' ? 'סכום התשואות, באותו סכום לכל כניסה' : 'R הוא הסכום שבסיכון', tone(p.sum))}
-    ${kpi('תשואה ממוצעת לכניסה', say(p.avg), p.range ? `הטווח הסביר: ${say(p.range[0])} עד ${say(p.range[1])}` : `טווח סביר יופיע מ־${G.SURE} כניסות`, tone(p.avg))}
-    ${kpi(alt === 'pct' ? 'תשואה ממוצעת באחוזים' : 'תשואה ממוצעת ב־R', other(q.avg), `עסקה ברווח ${other(q.avgWin)}, בהפסד ${other(q.avgLoss)}`, tone(q.avg))}</section>
-  <section class="kpis">${kpi('פקטור רווח', p.factor === null ? '–' : p.factor.toFixed(2), p.factor === null ? 'עוד לא היו הפסדים' : 'סך הרווחים חלקי סך ההפסדים. מעל 1 זה רווח')}
-    ${kpi(made.usd < 0 ? 'הפסד כולל בכסף' : 'רווח כולל בכסף', made.n ? usd(made.usd) : '–', `לפי \u2066$${STAKE}\u2069 בכל כניסה`, tone(made.usd))}
-    ${kpi('הרווח הגדול בעסקה', best ? usd(best.y.usd) : '–', `${best ? `\u2066${esc(best.r.symbol)}\u2069. ` : ''}${worst ? `ההפסד הגדול: ${usd(worst.y.usd)}` : 'עוד לא היו הפסדים'}`, best ? 'is-gain' : '')}
+  // The average is always in percent here, with R under it. What the unit changes is the charts and the tables.
+  const p = G.progress(list, unit), y = G.progress(list, 'pct'), made = yieldSum(list), { best, worst } = extremes(list), rest = withoutTop(list), held = heldDays(list);
+  const pct = v => plain(v, 'pct'), days = v => (v === null ? '–' : v < 10 ? v.toFixed(1) : String(Math.round(v))), trades = made.n === 1 ? 'עסקה אחת' : `${made.n} עסקאות`, share = best && made.usd >= best.y.usd ? Math.round(100 * best.y.usd / made.usd) : null;
+  return `<section class="kpis">${kpi('אחוז הצלחה', pc(p.win), `${trades}, ${p.won} ברווח${p.need === null ? '' : `. כדי לא להפסיד צריך ${pc(p.need)}`}`, p.need === null ? '' : p.win > p.need ? 'is-gain' : 'is-loss')}
+    ${kpi('תשואה ממוצעת לעסקה', pct(y.avg), `${plain(made.n ? made.r / made.n : null)}. ${y.range ? `הטווח הסביר: ${pct(y.range[0])} עד ${pct(y.range[1])}` : `טווח סביר יופיע מ־${G.SURE} עסקאות`}`, tone(y.avg))}
+    ${kpi(made.usd < 0 ? 'הפסד כולל בכסף' : 'רווח כולל בכסף', made.n ? usd(made.usd) : '–', `${trades} של \u2066$${STAKE}\u2069. ביחד ${plain(made.r)}`, tone(made.usd))}
+    ${kpi('פקטור רווח', p.factor === null ? '–' : p.factor.toFixed(2), p.factor === null ? 'עוד לא היו הפסדים' : 'סך הרווחים חלקי סך ההפסדים. מעל 1 זה רווח')}</section>
+  <section class="kpis">${kpi('הרווח הגדול בעסקה', best ? usd(best.y.usd) : '–', `${best ? `\u2066${esc(best.r.symbol)}\u2069${share === null ? '' : `, ${share}% מהרווח הכולל`}. ` : ''}${worst ? `ההפסד הגדול: ${usd(worst.y.usd)}` : 'עוד לא היו הפסדים'}`, best ? 'is-gain' : '')}
+    ${kpi(`${rest && rest.usd < 0 ? 'הפסד' : 'רווח'} בלי ${TOPS} הטובות`, rest ? usd(rest.usd) : '–', rest ? `${pct(rest.pct)} בממוצע לעסקה. בודק אם הרווח תלוי במזל` : `יופיע מ־${ENOUGH} עסקאות`, rest ? tone(rest.usd) : '')}
+    ${kpi('זמן החזקה ממוצע', held.all === null ? '–' : `${days(held.all)} ימים`, held.all === null ? 'עוד לא נמדד' : `ימי מסחר. ברווח ${days(held.won)}, בהפסד ${days(held.lost)}`)}
     ${score}</section>`;
 }
 function latelySays(p, unit) {

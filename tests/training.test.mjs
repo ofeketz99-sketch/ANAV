@@ -384,3 +384,8 @@ test('the largest gain and loss are by money, and a pass or a list with none of 
   assert.deepEqual([x.best.r.id, x.worst.r.id], ['far', 'lost'], 'one R of a far stop is more money than two of a near one');
   assert.deepEqual([T.extremes([lost]).best, T.extremes([near1]).worst, T.extremes([]).best], [null, null, null]);
 });
+test('without the best three it shows whether a few entries made the gain, and the days held are of the entries only', () => {
+  const small = Array.from({ length: 9 }, (_, i) => saved({ id: 's' + i, out: { kind: 'stop', r: -1, at: 4, start: 0 } })), big = [1, 2, 3].map(i => saved({ id: 'b' + i, out: { kind: 'left', r: 10, at: 19, start: 0 } })), all = [...small, ...big, saved({ act: 'pass' })], x = T.withoutTop(all);
+  assert.ok(T.yieldSum(all).usd > 0); near(x.usd, -45); near(x.pct, -5); assert.equal(T.withoutTop(small), null, 'nine entries are too few');
+  const d = T.heldDays(all); assert.deepEqual([d.all, d.won, d.lost], [8.75, 20, 5]); assert.deepEqual(T.heldDays([saved({ act: 'pass' })]), { all: null, won: null, lost: null });
+});

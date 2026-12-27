@@ -345,6 +345,20 @@ export function extremes(rounds) {
   const l = rounds.map(r => ({ r, y: yieldOf(r) })).filter(x => x.y).sort((a, b) => a.y.usd - b.y.usd), top = l.at(-1), low = l[0];
   return { best: top?.y.usd > 0 ? top : null, worst: low?.y.usd < 0 ? low : null };
 }
+export const TOPS = 3, ENOUGH = 10;   // the best entries that are taken away, and how many entries are needed for it to say something
+/** What is left without the best entries, so that a few lucky ones do not hide the rest: { usd, pct } with pct the average, or null. */
+export function withoutTop(rounds) {
+  const l = rounds.map(yieldOf).filter(Boolean).sort((a, b) => b.usd - a.usd);
+  if (l.length < ENOUGH) return null;
+  const rest = l.slice(TOPS), usd = rest.reduce((a, y) => a + y.usd, 0);
+  return { usd, pct: rest.reduce((a, y) => a + y.pct, 0) / rest.length };
+}
+/** How many trading days an entry was held, on average: { all, won, lost }, each null when there is none that was counted. */
+export function heldDays(rounds) {
+  const l = rounds.filter(r => yieldOf(r) && Number.isFinite(r.out.at) && Number.isFinite(r.out.start)).map(r => ({ n: r.out.at - r.out.start + 1, won: r.out.r > 0 }));
+  const avg = q => (q.length ? q.reduce((a, x) => a + x.n, 0) / q.length : null);
+  return { all: avg(l), won: avg(l.filter(x => x.won)), lost: avg(l.filter(x => !x.won)) };
+}
 /** What a list of decisions brought together, with the same sum in each entry: { n, r, pct, usd }. A pass brings nothing. */
 export function yieldSum(rounds) {
   const sum = { n: 0, r: 0, pct: 0, usd: 0 };

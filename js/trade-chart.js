@@ -54,7 +54,8 @@ export function layout({ bars, first, slots, width, height, plan, show, hold, ed
   };
 }
 // ── Dragging a line ──
-const LEAST = 0.5, MOST = 1000;   // the prices a line can be dragged to
+const LEAST = 0.5, MOST = 1000;   // the prices a line can be dragged to before the entry
+export const mostOf = price => Math.max(MOST, price * 10);   // a held position may have gone up many times over, and its lines go on from there
 /** Where a dragged line lands: [price, free]. Free is false when another line, or the end of the prices, stopped it. */
 export function dragTo(plan, line, price, [lo, hi]) {
   const { side, entry, stop, target } = plan, gap = Math.min((hi - lo) / 200, Math.abs(target - stop) / 4), above = (line === 'target') === side > 0;
@@ -66,7 +67,7 @@ export function dragTo(plan, line, price, [lo, hi]) {
 export function holdTo(plan, was, line, price, last, [lo, hi], loose = false) {
   const up = plan.side > 0, gap = (hi - lo) / 200, above = (line === 'target') === up, near = above ? last + gap : last - gap;
   // A line the price is already past, or closer to than the gap, stays where it was until it is pulled away.
-  const [a, b] = line === 'target' ? (up ? [near, MOST] : [LEAST, near]) : up ? [loose ? LEAST : was.stop, Math.max(was.stop, near)] : [Math.min(was.stop, near), loose ? MOST : was.stop], v = Math.max(a, Math.min(b, price));
+  const [a, b] = line === 'target' ? (up ? [near, mostOf(last)] : [Math.min(LEAST, last / 10), near]) : up ? [loose ? LEAST : was.stop, Math.max(was.stop, near)] : [Math.min(was.stop, near), loose ? mostOf(last) : was.stop], v = Math.max(a, Math.min(b, price));
   return [Number(v.toFixed(2)), v === price];
 }
 /** How deep a height on the chart is inside its edge: 0 to 1 at the top, 0 to -1 at the bottom. */
@@ -75,9 +76,9 @@ export const edgeOf = (y, L) => {
   return y < TOP + near ? Math.min(1, (TOP + near - y) / near) : y > L.priceH - near ? -Math.min(1, (y - L.priceH + near) / near) : 0;
 };
 /** The scale after a line was held at the edge for a while: it opens that way, faster the deeper it is, and the other end stays. */
-export function stretch([lo, hi], edge, seconds) {
+export function stretch([lo, hi], edge, seconds, most = MOST) {
   const more = (hi - lo) * (Math.exp((0.1 + 0.6 * edge * edge) * seconds) - 1);
-  return edge > 0 ? [lo, Math.max(hi, Math.min(MOST * 1.05, hi + more))] : edge < 0 ? [Math.max(0, lo - more), hi] : [lo, hi];
+  return edge > 0 ? [lo, Math.max(hi, Math.min(most * 1.05, hi + more))] : edge < 0 ? [Math.max(0, lo - more), hi] : [lo, hi];
 }
 /** The price at a height, kept inside the chart. */
 export const priceAt = (y, L) => L.price(Math.max(TOP + 4, Math.min(L.priceH - 6, y)));

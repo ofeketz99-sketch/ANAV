@@ -47,12 +47,13 @@ export function trailAt(kind, plan, f, i, { start, fill }) {
   const v = kind === 'ma' ? sma(closes(seen.slice(-20)), 20).at(-1) : far - side * (kind === 'atr' ? 3 * atr(seen.slice(-120)).at(-1) : (kind === 'r2' ? 2 : 1) * risk);
   return Number.isFinite(v) && v > 0 && (close - v) * side > 0 ? cut(v, 2) : null;
 }
-/** The target after one that was reached: as far again as the first one was from the entry, until it is ahead of the price. */
+/** The target after one that was reached: as far again as the first one was from the entry, as a part of the price of now, so that after a big
+ *  move it is not touched every day. It is always at least half of that way ahead of the price. */
 export function nextTarget(plan, target, price) {
-  const step = Math.abs(plan.target - plan.entry);
+  const step = Math.abs(plan.target - plan.entry) * price / plan.entry;
   let t = target;
-  do t += plan.side * step; while ((t - price) * plan.side <= step / 10);
-  return Number((t > 0.5 ? t : price / 2).toFixed(2));
+  do t += plan.side * step; while ((t - price) * plan.side < step / 2);
+  return Number((t > price / 10 ? t : price / 2).toFixed(2));
 }
 export const AFTER_ENTRY = ['unfilled', 'void'];
 
@@ -142,6 +143,22 @@ export function moveError(p, was, price, loose = false) {
   if (p.stop !== was.stop && (price - p.stop) * p.side <= 0) return `הסטופ צריך להיות ${up ? 'מתחת למחיר' : 'מעל המחיר'} של היום.`;
   if (p.target !== was.target && (p.target - price) * p.side <= 0) return `היעד צריך להיות ${up ? 'מעל המחיר' : 'מתחת למחיר'} של היום.`;
   return '';
+}
+/** What the same entry would have brought with a stop that follows from its first day and no other decision: { r1, r2, atr, ma } in R, or null
+ *  when nothing was bought. It is held to the end of the planned time, or to the day the position really ended (at) when that was later. */
+export function trailed(plan, f, at = 0) {
+  const days = f.bars.slice(f.at + 1), first = play(plan, days);
+  if (AFTER_ENTRY.includes(first.kind)) return null;
+  const until = Math.max(Math.min(holdOf(plan), days.length) - 1, at), part = { ...f, bars: f.bars.slice(0, f.at + 2 + until) };
+  return Object.fromEntries(Object.keys(TRAILS).map(k => [k, manage(plan, part, [{ i: first.start, do: 'hold', trail: k }], true).out.r]));
+}
+export const canTrail = r => !!r.managed && r.act === 'enter' && !AFTER_ENTRY.includes(r.out.kind);
+/** The same over many positions, by each kind of stop, beside what was really done. Both sides are counted: the losses that would have ended
+ *  with a gain (saved), and the gains that would have been smaller (cut). diff: what it adds or takes for a position, on average. */
+export function trailStats(rounds) {
+  const all = rounds.filter(canTrail), l = all.filter(r => r.out.trails), mean = x => (x.length ? x.reduce((a, b) => a + b, 0) / x.length : null), lost = l.filter(r => r.out.r < 0), won = l.filter(r => r.out.r > 0);
+  const kinds = Object.keys(TRAILS).map(k => ({ k, avg: mean(l.map(r => r.out.trails[k])), diff: mean(l.map(r => r.out.trails[k] - r.out.r)), saved: lost.filter(r => r.out.trails[k] > 0).length, back: lost.filter(r => r.out.trails[k] > 0).reduce((s, r) => s + r.out.trails[k] - r.out.r, 0), cut: won.filter(r => r.out.trails[k] < r.out.r - 0.005).length }));
+  return { all: all.length, n: l.length, lost: lost.length, won: won.length, own: mean(l.map(r => r.out.r)), kinds, best: l.length ? kinds.reduce((a, b) => (b.diff > a.diff ? b : a)) : null };
 }
 /** The entries and the management of managed rounds, apart: how many entries were good, how much of the best gain was kept, and
  *  what the decisions added for a position, against holding to the end and against a sale at the target. */

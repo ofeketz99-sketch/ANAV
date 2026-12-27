@@ -5,7 +5,7 @@ import { dayLabel } from './charts.js';
 import * as T from './training.js';
 import { PAPERS } from './training-papers.js';
 import * as M from './training-manage.js';
-import { daysShown, layout, INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, priceAt } from './trade-chart.js';
+import { daysShown, layout, INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, mostOf, priceAt } from './trade-chart.js';
 import { MarketData } from './market-data.js';
 import { icon } from './icons.js';
 import { morph } from './morph.js';
@@ -85,6 +85,19 @@ export function createTraining({ get, set, onTab }) {
   // Decisions whose reasons were never worked out, as when the page was closed in the middle, are completed here.
   async function settle(list) {
     for (const r of list.filter(x => !x.why && !asked.has(x.id))) { asked.add(r.id); try { await explain(r.id, await frameOf(r)); } catch (_) { /* asked again on the next visit */ } }
+  }
+  // Positions from before a following stop was measured are measured here, once, and the page is drawn again when they are all done.
+  const noTrail = r => M.canTrail(r) && !r.out.trails && !tried.has(r.id), tried = new Set();
+  const trailOn = (r, f) => { r.out = { ...r.out, trails: M.trailed(r, f, r.out.at) }; };
+  async function measure(list) {
+    let done = 0;
+    for (const r of list.filter(noTrail).slice(-60)) {
+      tried.add(r.id);
+      try { const f = await frameOf(r), live = s.rounds.find(x => x.id === r.id); if (live) { trailOn(live, f); done++; } } catch (_) { /* asked again on the next visit */ }
+    }
+    if (!done) return;
+    save();
+    if (['test', 'stats'].includes(view) && !now()) render();
   }
   async function explain(id, f) {
     const r = s.rounds.find(x => x.id === id);
@@ -192,7 +205,7 @@ export function createTraining({ get, set, onTab }) {
   const toAsk = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid) && !now()?.asking) $('trainSide').scrollIntoView({ block: 'nearest' }); };
   function reached(c) {
     if (c.sim.over && c.shown > c.sim.out.at) {
-      const { id } = record(c, 'enter', c.sim.out);
+      const { id } = record(c, 'enter', { ...c.sim.out, trails: M.trailed(c.plan, c.f, c.sim.out.at) });
       follow(c);
       c.phase = 'ended';
       s.test.open = null;
@@ -273,6 +286,7 @@ export function createTraining({ get, set, onTab }) {
     try {
       const f = await frameOf(r);
       c.f = f;
+      if (M.canTrail(r) && !r.out.trails) { trailOn(r, f); save(); }
       if (r.managed && r.act === 'enter') c.moves = M.manage(c.plan, f, c.acts || [], false, () => []).moves;
       c.until = r.act === 'enter' ? r.out.at + 1 : limit(c);
       Object.assign(c, { phase: 'done', shown: Math.max(T.AFTER, c.until) });
@@ -421,7 +435,7 @@ export function createTraining({ get, set, onTab }) {
     if (g.moved) {
       const edge = edgeOf(y, chart.L);
       // The scale opens only for a line that is free to go on that way.
-      if (edge && slide(c, g.line, priceAt(y, chart.L))[1]) hold = stretch(hold, edge, seconds);
+      if (edge && slide(c, g.line, priceAt(y, chart.L))[1]) hold = stretch(hold, edge, seconds, c.asking ? mostOf(last(c)) : undefined);
       own[g.line] = slide(c, g.line, priceAt(y, { ...chart.L, price: v => priceIn(hold, v) }))[0];
       if (own[g.line] !== was || hold !== range) { draw(); numbers(); }
     }
@@ -702,6 +716,10 @@ export function createTraining({ get, set, onTab }) {
       if (open && r.managed) {
         out.push(fact('הכניסה', o.clean === null ? 'לא הוכרעה' : o.clean ? 'טובה' : 'לא טובה', o.clean === null ? `המחיר לא הגיע ל־${ltr('+1R')} וגם לא לסטופ המקורי` : o.clean ? `המחיר הגיע ל־${ltr('+1R')} לפני הסטופ` : `המחיר הגיע לסטופ לפני ${ltr('+1R')}`, o.clean === null ? '' : tone(o.clean ? 1 : -1)));
         out.push(fact('הניהול', `${R(o.r - o.held)} מול החזקה עד הסוף`, `החזקה עד סוף הזמן שתכננת: ${R(o.held)}. מכירה ביעד: ${R(o.fixed)}`, tone(o.r - o.held)));
+        if (o.trails) {
+          const v = Object.values(o.trails), up = v.filter(x => x > 0).length, more = v.filter(x => x > o.r).length;
+          out.push(fact('עם סטופ נגרר', o.r < 0 ? (up ? `היית יוצא ברווח ב־${up} מתוך ${v.length} הסוגים` : 'גם אז לא היה רווח') : more ? `יותר רווח ב־${more} מתוך ${v.length} הסוגים` : 'לא היה מוסיף', Object.entries(o.trails).map(([k, x]) => `${ltr(M.TRAILS[k])}: ${R(x)}`).join(' · '), o.r < 0 && up ? 'is-loss' : ''));
+        }
         if (o.wide) out.push(fact(o.wide.n === 1 ? 'הרחקת את הסטופ' : `הרחקת את הסטופ ${o.wide.n} פעמים`, wideText(o.r - o.wide.r), `בלי ההרחקה: ${R(o.wide.r)}`, tone(o.r - o.wide.r)));
       }
     }
@@ -797,7 +815,7 @@ export function createTraining({ get, set, onTab }) {
     if (cur.review?.from === 'test') return board(cur.review);
     if (s.test && !testShown) return board(cur.test, `<section class="card tr-progress"><b>גרף ${Math.min(s.test.size, answered() + (cur.test?.phase === 'ended' ? 0 : 1))} מתוך ${s.test.size}</b><span class="q-bar"><i style="--w:${100 * answered() / s.test.size}%"></i></span><button type="button" class="btn-ghost" data-do="stop">סיום הבחינה עכשיו</button></section>`);
     const list = T.testsOf(s), one = list.find(t => t.id === testShown);
-    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}${manageCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
+    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}${manageCard(one.rounds)}${trailCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
     return `<section class="card empty-card"><h2>בחינה חדשה</h2><p class="sub">מקבלים גרפים אחד אחרי השני, מחליטים בכל אחד ומנהלים כל פוזיציה עד היציאה. בסוף מופיעים הציון, שמות המניות ומה קרה בכל גרף. אפשר לצאת ולהמשיך אחר כך.</p>
       ${sizes()}</section>${testList(list)}`;
   }
@@ -818,6 +836,14 @@ export function createTraining({ get, set, onTab }) {
       ${fact('רווח שנשמר', m.kept === null ? '–' : Math.round(m.kept * 100) + '%', m.up ? `מהשיא של כל פוזיציה, ב־${m.up} פוזיציות שהגיעו ל־${ltr('+1R')}` : `אף פוזיציה לא הגיעה ל־${ltr('+1R')}`)}
       ${fact('מול החזקה עד הסוף', R(m.held), 'מה שההחלטות בדרך הוסיפו, בממוצע לפוזיציה', tone(m.held))}${fact('מול מכירה ביעד', R(m.fixed), 'אותה כניסה עם יעד קשיח, בממוצע לפוזיציה', tone(m.fixed))}
       ${m.wide ? fact('הרחקת סטופ', R(m.cost), `סך הכול, ב${m.wide === 1 ? 'פוזיציה אחת' : `־${m.wide} פוזיציות`} שבהן הסטופ הורחק`, tone(m.cost)) : ''}</dl></section>`;
+  }
+  // A loss that a following stop would have turned into a gain, and what the same stop would have cost in the gains.
+  function trailCard(list) {
+    const t = M.trailStats(list);
+    if (!t.all) return '';
+    const b = t.best, say = !t.n ? 'מחשב לפי המחירים של כל פוזיציה…' : !t.lost ? 'אין הפסדים בפוזיציות שנמדדו.' : `${b.saved ? `${b.saved} מתוך ${t.lost} ההפסדים היו נגמרים ברווח עם סטופ נגרר ${ltr(M.TRAILS[b.k])}, הפרש של ${R(b.back)}.` : `אף אחד מ־${t.lost} ההפסדים לא היה נגמר ברווח עם סטופ נגרר ${ltr(M.TRAILS[b.k])}.`} ${b.diff > 0 ? `על כל הפוזיציות יחד הוא היה מוסיף ${R(b.diff)} לפוזיציה.` : 'על כל הפוזיציות יחד אף סוג לא היה משפר את התוצאה.'}`;
+    return `<section class="card"><h2>אם היית מקפיד על סטופ נגרר</h2><p class="sub">${say}</p>${t.n ? `<div class="table-wrap"><table class="table"><thead><tr><th>סוג</th><th>הפסדים שהיו רווח</th><th>רווחים שהיו קטנים</th><th>ממוצע</th><th>מול מה שעשית</th></tr></thead><tbody>${t.kinds.map(q => `<tr${t.n < FEW ? ' class="is-few"' : ''}><td title="${TRAIL_SAYS[q.k]}">${ltr(M.TRAILS[q.k])}</td><td>${q.saved} מתוך ${t.lost}</td><td>${q.cut} מתוך ${t.won}</td><td class="${tone(q.avg)}">${R(q.avg)}</td><td class="${tone(q.diff)}">${R(q.diff)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="sub">אותה כניסה, עם סטופ נגרר מהיום הראשון ובלי שום החלטה אחרת. התוצאה שלך: ${R(t.own)} בממוצע.${t.n < FEW ? ` פחות מ־${FEW} פוזיציות, ולכן זה עוד לא מסקנה.` : ''}${t.n < t.all ? ` נמדדו ${t.n} מתוך ${t.all}.` : ''}</p>` : ''}</section>`;
   }
   function passCard(st) {
     if (!st.passed) return '';
@@ -899,7 +925,7 @@ export function createTraining({ get, set, onTab }) {
     const parts = {
       time: overTimeCards(list, look.unit),
       works: `${strategiesCard(look.plan ? s.plans.filter(p => p.id === look.plan) : s.plans, list)}<div class="q-cols tr-deep">${card('סיבות שהלכו טוב', x.worked.length ? none(hunch(x)) + reasonsTable(x.worked) : none(`אין עדיין סיבה עם ${LEAST} כניסות לפחות שהלכה טוב יותר מכניסה אקראית.`))}${card('סיבות שהלכו פחות טוב', x.failed.length ? reasonsTable(x.failed) : none(`אין עדיין סיבה עם ${LEAST} כניסות לפחות שהלכה פחות טוב מכניסה אקראית.`))}</div>`,
-      hold: `${manageCard(list)}<div class="q-cols tr-deep">${card('הסטופ הראשוני', stopCard(x.stops, avgCell, most))}${card('האינדיקטורים', signCard(x.signs, avgCell, most))}</div>`,
+      hold: `${manageCard(list)}${trailCard(list)}<div class="q-cols tr-deep">${card('הסטופ הראשוני', stopCard(x.stops, avgCell, most))}${card('האינדיקטורים', signCard(x.signs, avgCell, most))}</div>`,
       market: `<div class="q-cols tr-deep">${card('לונג מול שורט', table('הכיוון', x.sides))}${card('עם מגמת המניה או נגדה', none(better(x.trend.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('המניה עצמה', x.trend))}
         ${card('מצב השוק', x.market ? none(better(x.market.map(r => ({ ...r, name: r.name.replace('שוק ', 'בשוק ') })))) + table('S&P 500 ביום ההחלטה', x.market) : wait)}${card('עם השוק או נגדו', x.against ? none(better(x.against.map(r => ({ ...r, name: 'כשנכנסת ' + r.name })))) + table('הכיוון של הכניסה', x.against) : wait)}${card('לפי סקטור', table('סקטור', x.sectors))}</div>
         <section class="card">${none(`שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה: פחות מ־${FEW} כניסות, כיוון לבדיקה ולא מסקנה.`)}</section>`,
@@ -939,7 +965,7 @@ export function createTraining({ get, set, onTab }) {
     root.closest('section').classList.toggle('is-board', !!root.querySelector('.tr-grid, .tr-wait'));
     if (now()?.f) { fit(); side(); draw(); }
     plots();
-    if (!now()) settle(view === 'test' ? T.testsOf(s).find(t => t.id === testShown)?.rounds || [] : view === 'stats' ? counted().slice(-60) : []);
+    if (!now()) { const list = view === 'test' ? T.testsOf(s).find(t => t.id === testShown)?.rounds || [] : view === 'stats' ? counted() : []; settle(list.slice(-60)); measure(list); }
   }
   function setView(v) {
     run(false);
@@ -1079,5 +1105,5 @@ export function createTraining({ get, set, onTab }) {
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (now()?.f) { fit(); split(); draw(); } plots(); }, 120); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) run(false); });
-  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; frames.clear(); asked.clear(); } };
+  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; frames.clear(); asked.clear(); tried.clear(); } };
 }

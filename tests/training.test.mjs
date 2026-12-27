@@ -4,7 +4,7 @@ import * as T from '../js/training.js';
 import * as M from '../js/training-manage.js';
 import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
 import { PAPERS } from '../js/training-papers.js';
-import { daysShown, niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo } from '../js/trade-chart.js';
+import { daysShown, niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo, mostOf } from '../js/trade-chart.js';
 import { closedGroups } from '../js/menu-groups.js';
 import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
 
@@ -261,8 +261,9 @@ test('parts are sold and bought again and again, and the result adds up', () => 
   assert.equal(M.path(managed, f, acts, { start: 0, fill: 100 }).length, 5);
 });
 test('the target after one that was reached is ahead of the price, on both sides', () => {
-  assert.equal(M.nextTarget(managed, 110, 112), 120); assert.equal(M.nextTarget(managed, 110, 131), 140);
-  assert.equal(M.nextTarget({ side: -1, entry: 100, stop: 105, target: 90 }, 90, 88), 80); assert.ok(M.nextTarget({ side: -1, entry: 100, stop: 130, target: 40 }, 40, 38) > 0);
+  assert.equal(M.nextTarget(managed, 110, 112), 121.2); assert.equal(M.nextTarget(managed, 110, 131), 149.3);
+  assert.ok(M.nextTarget(managed, 1990, 2000) >= 2100);   // after a big move it is as far, as a part of the price
+  assert.equal(M.nextTarget({ side: -1, entry: 100, stop: 105, target: 90 }, 90, 88), 81.2); assert.ok(M.nextTarget({ side: -1, entry: 100, stop: 130, target: 40 }, 40, 38) > 0);
 });
 test('each reason to pass is the opposite of one to enter, in the words of the side', () => {
   for (const side of [1, -1]) { const w = T.whysOf(side), all = [...w.enter, ...w.pass]; assert.equal(w.enter.length, w.pass.length); assert.equal(new Set(all).size, all.length); assert.deepEqual(T.turnTags(T.turnTags(all, side, -side), -side, side), all); }
@@ -299,6 +300,18 @@ test('a stop that is moved away has to be opened first, and what it cost is coun
   assert.deepEqual([out.kind, out.r, out.wide], ['stop', -3, { n: 1, r: -1 }]);
   const lucky = M.manage(managed, ahead([97, 94, 98, 104]), [{ i: 0, do: 'hold', stop: 85 }, ...[1, 2, 3, 4, 59].map(i => ({ i, do: 'hold' }))]).out; assert.ok(lucky.r > 0); assert.equal(lucky.wide.r, -1);
   const m = M.manageStats([saved({ managed: true, out: { ...out, at: 3, start: 0 } })]); assert.equal(m.wide, 1); near(m.cost, -2);
+});
+test('the lines of a held position go on past ten times the entry', () => {
+  const p = { side: 1, entry: 100, stop: 95, target: 1500 };
+  assert.deepEqual(holdTo(p, p, 'target', 1900, 1400, [90, 2000]), [1900, true]);
+  assert.ok(stretch([90, 1500], 1, 0.05, mostOf(1400))[1] > 1500);
+});
+test('a loss that a following stop would have turned into a gain is counted, and so is a gain it would have cut', () => {
+  const f = ahead([103, 106, 109, 104, 99, 94]), out = M.manage(managed, f, [], false, () => []).out, t = M.trailed(managed, f, out.at);
+  assert.equal(out.kind, 'stop'); assert.ok(out.r < 0); near(t.r1, 0.8); assert.ok(t.r2 < t.r1);
+  assert.equal(M.trailed({ ...managed, entry: 90, stop: 85 }, ahead([103])), null);
+  const x = M.trailStats([saved({ managed: true, out: { ...out, trails: t } }), saved({ managed: true, out: { ...out, r: 3, trails: t } }), saved({ managed: true })]), r1 = x.kinds[0];
+  assert.deepEqual([x.all, x.n, x.lost, x.won, r1.k, r1.saved, r1.cut], [3, 2, 1, 1, 'r1', 1, 1]); near(r1.back, t.r1 - out.r); near(r1.diff, t.r1 - (out.r + 3) / 2);
   assert.equal(M.goodActs([{ i: 1, do: 'hold', trail: 'x' }, { i: 1, do: 'hold', trail: 'ma' }]).length, 1);
 });
 test('a pass needs no side: it is checked against the side the chart supported, and its reasons are those of both', () => {

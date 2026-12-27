@@ -2,7 +2,7 @@
 // and the strategies. The counting is in training-progress.js, and the drawing in charts.js.
 import * as G from './training-progress.js';
 import { STATES, study } from './training-plans.js';
-import { STAKE, TOPS, ENOUGH, yieldSum, extremes, withoutTop, heldDays } from './training.js';
+import { STAKE, TOPS, ENOUGH, careOf, scoreOf, yieldSum, extremes, withoutTop, heldDays } from './training.js';
 import { sure } from './training-insight.js';
 import { runChart, countChart, tradesChart, COLORS, xLabel, dayLabel } from './charts.js';
 
@@ -22,18 +22,23 @@ function versusSays(list) {
   return `${VERSUS} הכניסות לבדן: ${plain(x.avg)}. כניסה אקראית: ${plain(x.random)}. היתרון: ${plain(x.edge)}.${Math.abs(managed) < 0.005 ? '' : ` הניהול ${managed > 0 ? 'הוסיף' : 'הוריד'} ${plain(Math.abs(managed)).replace('+', '')} לעסקה, וביחד: ${plain(own.r / own.n)}.`}`;
 }
 
-export function numbers(list, unit, score, kpi) {
+/** The score of the entries and that of the passes, side by side: together the passes, which are many, hide the entries. */
+function scoreCard(list, kpi) {
+  const { enter, pass } = careOf(list), all = scoreOf(list), one = (name, { v }) => `<span><small>${name}</small> ${v === null ? '–' : Math.round(v)}</span>`;
+  return kpi('ציון ההחלטות, מתוך 100', `<span class="tr-twin">${one('כניסות', enter)} ${one('ויתורים', pass)}</span>`, `${enter.n} כניסות ו־${pass.n} ויתורים שקיבלו ניקוד. הציון הכולל, עם התוצאות: ${all ? all.score : '–'}`);
+}
+export function numbers(list, unit, kpi) {
   // The average is always in percent here, with R under it. What the unit changes is the charts and the tables.
   const p = G.progress(list, unit), y = G.progress(list, 'pct'), made = yieldSum(list), { best, worst } = extremes(list), rest = withoutTop(list), held = heldDays(list);
   const pct = v => plain(v, 'pct'), days = v => (v === null ? '–' : v < 10 ? v.toFixed(1) : String(Math.round(v))), trades = made.n === 1 ? 'עסקה אחת' : `${made.n} עסקאות`, share = best && made.usd >= best.y.usd ? Math.round(100 * best.y.usd / made.usd) : null;
   return `<section class="kpis">${kpi('אחוז הצלחה', pc(p.win), `${trades}, ${p.won} ברווח${p.need === null ? '' : `. כדי לא להפסיד צריך ${pc(p.need)}`}`, p.need === null ? '' : p.win > p.need ? 'is-gain' : 'is-loss')}
     ${kpi('תשואה ממוצעת לעסקה', pct(y.avg), `${plain(made.n ? made.r / made.n : null)}. ${y.range ? `הטווח הסביר: ${pct(y.range[0])} עד ${pct(y.range[1])}` : `טווח סביר יופיע מ־${G.SURE} עסקאות`}`, tone(y.avg))}
-    ${kpi(made.usd < 0 ? 'הפסד כולל בכסף' : 'רווח כולל בכסף', made.n ? usd(made.usd) : '–', `${trades} של \u2066$${STAKE}\u2069. ביחד ${plain(made.r)}`, tone(made.usd))}
+    ${kpi(made.usd < 0 ? 'הפסד כולל בכסף' : 'רווח כולל בכסף', made.n ? usd(made.usd) : '–', `${trades}, \u2066$${STAKE}\u2069 בכל כניסה. ביחד ${plain(made.r)}`, tone(made.usd))}
     ${kpi('פקטור רווח', p.factor === null ? '–' : p.factor.toFixed(2), p.factor === null ? 'עוד לא היו הפסדים' : 'סך הרווחים חלקי סך ההפסדים. מעל 1 זה רווח')}</section>
   <section class="kpis">${kpi('הרווח הגדול בעסקה', best ? usd(best.y.usd) : '–', `${best ? `\u2066${esc(best.r.symbol)}\u2069${share === null ? '' : `, ${share}% מהרווח הכולל`}. ` : ''}${worst ? `ההפסד הגדול: ${usd(worst.y.usd)}` : 'עוד לא היו הפסדים'}`, best ? 'is-gain' : '')}
     ${kpi(`${rest && rest.usd < 0 ? 'הפסד' : 'רווח'} בלי ${TOPS} הטובות`, rest ? usd(rest.usd) : '–', rest ? `${pct(rest.pct)} בממוצע לעסקה. בודק אם הרווח תלוי במזל` : `יופיע מ־${ENOUGH} עסקאות`, rest ? tone(rest.usd) : '')}
     ${kpi('זמן החזקה ממוצע', held.all === null ? '–' : `${days(held.all)} ימים`, held.all === null ? 'עוד לא נמדד' : `ימי מסחר. ברווח ${days(held.won)}, בהפסד ${days(held.lost)}`)}
-    ${score}</section>`;
+    ${scoreCard(list, kpi)}</section>`;
 }
 function latelySays(p, unit) {
   if (!p.lately) return `מ־${G.LATELY + G.SURE} כניסות תופיע כאן השוואה בין ${G.LATELY} האחרונות לקודמות.`;
@@ -52,10 +57,10 @@ export function overTimeCards(list, unit) {
 }
 const followed = (plans, list) => plans.map(p => G.overTime(p, list)).filter(x => x.n).toSorted((a, b) => b.n - a.n);
 export function strategiesCard(plans, list) {
-  const all = followed(plans, list);
+  const all = followed(plans, list), { none, before } = G.outside(plans, list), cells = x => [x.n, pc(x.win), [plain(x.sum), tone(x.sum)], [plain(x.study.edge), tone(x.study.edge)], plain(x.first), plain(x.second)];
   if (!all.length) return card('אסטרטגיות לאורך זמן', `${sub(plans.length ? 'עוד אין כניסות עם אסטרטגיה בנתונים האלה.' : 'כשתגדיר אסטרטגיות ותבחר אחת בכל כניסה, תראה כאן אילו מהן ממשיכות לעבוד.')}<button type="button" class="btn-ghost is-strong" data-tab="plans">לאסטרטגיות</button>`);
   return card('אסטרטגיות לאורך זמן', `${sub('כל אסטרטגיה מהכניסה הראשונה שלה. אסטרטגיה שעובדת טובה מכניסה אקראית גם בחצי הראשון וגם בחצי השני.')}<div class="tr-plot" data-plot="plans"></div>
-    ${table(['אסטרטגיה', 'כניסות', 'הצלחה', 'סך הכול', 'הכניסה מול אקראי', 'חצי ראשון', 'חצי שני', 'עבדה', 'מצב'], all.toSorted((a, b) => b.study.edge - a.study.edge).map(x => [esc(x.plan.name), x.n, pc(x.win), [plain(x.sum), tone(x.sum)], [plain(x.study.edge), tone(x.study.edge)], plain(x.first), plain(x.second), G.LASTS[x.lasts], STATES[x.study.state]]))}`);
+    ${table(['אסטרטגיה', 'כניסות', 'הצלחה', 'סך הכול', 'הכניסה מול אקראי', 'חצי ראשון', 'חצי שני', 'עבדה', 'מצב'], all.toSorted((a, b) => b.study.edge - a.study.edge).map(x => [esc(x.plan.name), ...cells(x), G.LASTS[x.lasts], STATES[x.study.state]]).concat([['בלי אסטרטגיה', none], ['אסטרטגיה, לפני שהכללים שונו', before]].filter(([, x]) => x.n).map(([name, x]) => [name, ...cells(x), '–', '–'])))}`);
 }
 /** Draws every box by its own width. */
 export function drawPlots(root, { list, plans, unit }) {

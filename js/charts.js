@@ -288,22 +288,30 @@ export function runChart({ from = 0, lines, band = null, width, height = 230, un
 /** Entries by their order: what they add up to on top, and the result of each one under it, on the same places. Two panels, each with its own scale.
  *  lines: as in runChart, with one value for each entry. trades: [{ id, v, day, head, rows }]; a press on one opens it (data-round). */
 export function tradesChart({ lines, trades, width, height = 340, unit = 'R', say, label = '' }) {
-  const n = trades.length, W = Math.max(260, Math.round(width || 520)), H = height, L = 50, R = 12, T = 12, B = 24, GAP = 48, low = Math.round((H - T - B - GAP) * .36), y1 = H - B - low, y0 = y1 - GAP, slot = (W - L - R) / n;
+  const n = trades.length, W = Math.max(260, Math.round(width || 520)), L = 50, R = 12, T = 12, slot = (W - L - R) / n;
   if (!n) return none('עוד אין עסקאות.');
   const scale = (vals, a, b, k) => { const v = vals.filter(Number.isFinite), t = niceTicks(Math.min(0, ...v), Math.max(0, ...v), k); return { t, y: x => a + (1 - (x - t.lo) / (t.hi - t.lo)) * (b - a) }; };
   // One result that is far from the others would leave them too low to see: it is cut, and has its number on it.
   const sizes = trades.map(t => Math.abs(t.v)).sort((a, b) => a - b), most = Math.max(4 * sizes[Math.floor(n / 2)], 1e-9), cut = v => Math.max(-most, Math.min(most, v)), far = v => Math.abs(v) > most + 1e-9;
+  // Every bar that is cut has its number. Numbers that would touch go one above the other, each with a thin line to its bar, and the drawing grows by their rows.
+  const X = i => L + slot * (i + .5), ROW = 13, above = [], under = [], marks = trades.map((t, i) => ({ t, i })).filter(({ t }) => far(t.v)).map(({ t, i }) => {
+    const words = short(Math.round(t.v), unit === 'R' ? '' : 'pct') + (unit === 'R' ? 'R' : ''), half = words.length * 3.6 + 2, x = Math.min(W - half, X(i)), rows = t.v > 0 ? above : under;
+    let row = rows.findIndex(end => x - half >= end);
+    if (row < 0) row = rows.length;
+    rows[row] = x + half;
+    return { x, at: X(i), row, words, up: t.v > 0 };
+  });
+  const B = 24 + ROW * under.length, GAP = 35 + ROW * above.length, H = height + ROW * (Math.max(0, above.length - 1) + under.length), low = Math.round((height - 84) * .36), y1 = H - B - low, y0 = y1 - GAP;
   const lo = Math.min(0, ...trades.map(t => cut(t.v))), hi = Math.max(0, ...trades.map(t => cut(t.v))), span = hi - lo || 1, down = { t: { ticks: niceTicks(lo, hi || lo + span, 5).ticks.filter(v => v >= lo - 1e-9 && v <= hi + 1e-9) }, y: x => y1 + (hi - x) / span * low };
-  const up = scale(lines.flatMap(l => l.values), T, y0, 4), X = i => L + slot * (i + .5), ink = l => (l.dash ? 'var(--ink-2)' : l.color);
+  const up = scale(lines.flatMap(l => l.values), T, y0, 4), ink = l => (l.dash ? 'var(--ink-2)' : l.color);
   const axis = ({ t, y }) => t.ticks.map(v => hline(L, W - R, y(v), v === 0) + text(L - 7, y(v) + 4, unit === 'R' ? short(v) + (v ? 'R' : '') : short(v, 'pct'), { anchor: 'end' })).join('');
-  let g = axis(up) + axis(down) + text(W - R, y1 - 22, 'התוצאה של כל עסקה', { anchor: 'end', ink: '--ink-2' });
+  let g = axis(up) + axis(down) + text(W - R, y1 - 9 - ROW * above.length, 'התוצאה של כל עסקה', { anchor: 'end', ink: '--ink-2' });
   let free = -Infinity;   // the first entry of each day has its date, where there is room for it
   trades.forEach((t, i) => { const x = Math.min(W - R - 25, Math.max(L + 25, X(i))); if ((i && t.day === trades[i - 1].day) || x - free < 66) return; free = x; g += text(x, H - 6, dayLabel(t.day)); });
   for (const l of lines.toReversed()) g += `<path d="M${[0, ...l.values].map((v, i) => `${(i ? X(i - 1) : L).toFixed(1)} ${up.y(v).toFixed(1)}`).join('L')}" fill="none" stroke="${ink(l)}" stroke-width="${l.dash ? 1.5 : 2}" stroke-linejoin="round" stroke-linecap="round"${l.dash ? ' stroke-dasharray="6 4"' : ''}/>` + (l.dash ? '' : `<circle cx="${X(n - 1).toFixed(1)}" cy="${up.y(l.values.at(-1)).toFixed(1)}" r="4" fill="${l.color}" stroke="var(--surface)" stroke-width="2"/>`);
   const w = Math.min(28, Math.max(1, slot - Math.min(2, slot * .25)));
   g += trades.map((t, i) => `<g class="ch-hit is-link" data-round="${esc(t.id)}"${tip(t.head, [...t.rows, ...lines.map(l => [l.name, say(l.values[i]), ink(l)])]).replace(' tabindex="0"', '')}><rect x="${(L + slot * i).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>${bar(X(i) - w / 2, down.y(0), down.y(cut(t.v)), w, t.v < 0 ? DOWN : UP, w > 5)}</g>`).join('');
-  free = -Infinity;
-  trades.forEach((t, i) => { if (!far(t.v) || X(i) - free < 40) return; free = X(i); g += text(X(i), t.v > 0 ? y1 - 5 : H - B + 11, short(Math.round(t.v), unit === 'R' ? '' : 'pct') + (unit === 'R' ? 'R' : ''), { ink: '--ink' }); });
+  g += marks.map(m => { const y = m.up ? y1 - 5 - ROW * m.row : H - B + 11 + ROW * m.row; return (m.row ? `<line x1="${m.at.toFixed(1)}" x2="${m.at.toFixed(1)}" y1="${m.up ? y1 : H - B}" y2="${m.up ? y + 2 : y - 10}" stroke="var(--line-strong)"/>` : '') + text(m.x, y, m.words, { ink: '--ink' }); }).join('');
   return `<ul class="ch-legend is-run">${lines.map(l => `<li><i class="${l.dash ? 'is-dashes' : 'is-line'}"${l.dash ? '' : ` style="background:${l.color}"`}></i>${esc(l.name)} <b><bdi>${esc(say(l.values.at(-1)))}</bdi></b></li>`).join('')}</ul>` + svg(W, H, g, label);
 }
 /** How many of each kind, as columns with their number on top. bars: [{ name, n, color }]. */

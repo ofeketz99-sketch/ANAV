@@ -30,8 +30,13 @@ test('the market: over or under the 200 day average, unknown before there are 20
   assert.equal(insight([round(1)]).market, null);
 });
 test('which did better is said only with enough on both sides', () => {
-  const m = (name, n, avg) => ({ name, n, avg });
-  assert.match(better([m('א', 2, 1), m('ב', 9, 0)]), /מספיק/); assert.match(better([m('א', 12, 1), m('ב', 12, 0)]), /יותר א\.$/); assert.match(better([m('א', 5, 0), m('ב', 12, 1)]), /ב\. מעט/); assert.match(better([m('א', 12, 1), m('ב', 12, 1.05)]), /זהה/);
+  const m = (name, n, avg, edge = avg) => ({ name, n, avg, edge });
+  assert.match(better([m('א', 2, 1), m('ב', 9, 0)]), /מספיק/); assert.match(better([m('א', 12, 1), m('ב', 12, 0)]), /טובה יותר א, בממוצע וגם מול/); assert.match(better([m('א', 5, 0), m('ב', 12, 1)]), /יותר ב,.* מעט/); assert.match(better([m('א', 12, 1), m('ב', 12, 1.05)]), /זהה/);
+});
+test('an average that is higher only because the side is easier is not called better', () => {
+  const m = (name, avg, edge) => ({ name, n: 40, avg, edge }), says = better([m('עם', 0.52, 0.13), m('נגד', 0.23, 0.27)]);
+  assert.match(says, /הממוצע גבוה יותר עם, אבל מול כניסה אקראית היתרון גדול יותר נגד/); assert.match(says, /0\.27R.*0\.13R/);
+  assert.match(better([m('א', 0.5, 0.2), m('ב', 0.1, 0.15)]), /כמעט אין הבדל/); assert.match(better([m('א', 0.5, 0.1), m('ב', 0.45, 0.4)]), /כמעט זהה, אבל.*יותר ב/);
 });
 test('memory: a test is one line, the open test is not listed, and a deletion takes only what was chosen', () => {
   const s = { rounds: [round(1, { id: 'p1' }), round(1, { id: 'a1', test: 'A' }), round(1, { id: 'a2', test: 'A' }), round(1, { id: 'o1', test: 'O' })], test: { id: 'O' } };

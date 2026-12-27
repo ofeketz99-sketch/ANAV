@@ -56,8 +56,14 @@ export const spread = rounds => { const l = inOrder(rounds).map(r => r.out.r); r
 
 export const LASTS = { early: 'עוד מוקדם', both: 'בשני החצאים', first: 'רק בהתחלה', late: 'רק לאחרונה', none: 'באף חצי' };
 /** Whether a strategy did better than random entries in its first half and again in its second: a thing that works keeps on working. */
-export function overTime(plan, rounds) {
-  const l = inOrder(roundsOf(plan, rounds)), half = Math.floor(l.length / 2), a = study(l.slice(0, half)), b = study(l.slice(half)), all = progress(l);
+export const overTime = (plan, rounds) => ({ plan, ...halves(roundsOf(plan, rounds)) });
+/** The entries that are in the row of no strategy, so that the rows add up to all of them: { none: no strategy was chosen, before: a strategy by its earlier rules }. */
+export function outside(plans, rounds) {
+  const rest = inOrder(rounds).filter(r => !plans.some(p => r.idea?.id === p.id && r.idea.v === p.v));
+  return { none: halves(rest.filter(r => !r.idea)), before: halves(rest.filter(r => r.idea)) };
+}
+function halves(rounds) {
+  const l = inOrder(rounds), half = Math.floor(l.length / 2), a = study(l.slice(0, half)), b = study(l.slice(half)), all = progress(l);
   const lasts = half < SURE ? 'early' : a.edge > 0 ? (b.edge > 0 ? 'both' : 'first') : b.edge > 0 ? 'late' : 'none';
-  return { plan, n: l.length, win: all.win, sum: all.sum, avg: all.avg, points: all.points, study: study(l), first: a.edge, second: b.edge, lasts };
+  return { n: l.length, win: all.win, sum: all.sum, avg: all.avg, points: all.points, study: study(l), first: a.edge, second: b.edge, lasts };
 }

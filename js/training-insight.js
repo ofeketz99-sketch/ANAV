@@ -110,9 +110,14 @@ export function past(rounds, pick, tags = []) {
   const all = [['כל הלונגים', 1], ['כל השורטים', -1], ['כל הוויתורים', 0]];
   return pick === undefined ? all.map(([name, k]) => line(name, k)) : [...tags.map(t => line(t, pick, t)), line(all.find(x => x[1] === pick)[0], pick)];
 }
-/** Which of two did better, in words. The words depend on the average result, and on enough entries on both sides. */
+/** Which of two did better, in words. An average can be higher only because that side is easier, also for one who enters at random, so what
+ *  decides is the gap from a random entry (edge), and the average is said beside it. Only with enough entries on both sides. */
 export function better([a, b]) {
   if (a.n < LEAST || b.n < LEAST) return `אין עדיין מספיק כניסות להשוואה (צריך לפחות ${LEAST} בכל צד).`;
-  const d = a.avg - b.avg, few = Math.min(a.n, b.n) < FEW ? ' מעט כניסות, ולכן זה כיוון לבדיקה בלבד.' : '';
-  return (Math.abs(d) < 0.1 ? 'התוצאה הממוצעת כמעט זהה.' : `התוצאה הממוצעת טובה יותר ${d > 0 ? a.name : b.name}.`) + few;
+  const few = Math.min(a.n, b.n) < FEW ? ' מעט כניסות, ולכן זה כיוון לבדיקה בלבד.' : '', r = v => `\u2066${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}R\u2069`, gap = k => (Math.abs(a[k] - b[k]) < 0.1 ? null : a[k] > b[k] ? a : b);
+  const avg = gap('avg'), edge = gap('edge'), beside = x => `${r(x.edge)} לעומת ${r((x === a ? b : a).edge)}`;
+  const say = !edge ? (avg ? `הממוצע גבוה יותר ${avg.name}, אבל מול כניסה אקראית כמעט אין הבדל (${beside(avg)}).` : 'התוצאה כמעט זהה, גם בממוצע וגם מול כניסה אקראית.')
+    : !avg ? `הממוצע כמעט זהה, אבל מול כניסה אקראית היתרון גדול יותר ${edge.name} (${beside(edge)}).`
+      : avg === edge ? `התוצאה טובה יותר ${edge.name}, בממוצע וגם מול כניסה אקראית (${beside(edge)}).` : `הממוצע גבוה יותר ${avg.name}, אבל מול כניסה אקראית היתרון גדול יותר ${edge.name} (${beside(edge)}).`;
+  return say + few;
 }

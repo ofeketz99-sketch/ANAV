@@ -35,6 +35,14 @@ test('a strategy works over time only when both halves are better than chance', 
   assert.equal(G.overTime(plan, good(6)).lasts, 'early'); assert.equal(G.overTime(plan, good(20)).lasts, 'both'); assert.equal(G.overTime(plan, [...good(10), ...bad(10)]).lasts, 'first');
   assert.equal(G.overTime(plan, [...bad(10), ...good(10)]).lasts, 'late'); assert.equal(G.overTime(plan, bad(20)).lasts, 'none');
 });
+test('the entries of no strategy, and those of earlier rules, complete the strategies to all of the entries', () => {
+  const plans = [{ id: 'p', v: 2 }], l = [round(1, { idea: { id: 'p', v: 2 } }), round(-1, { idea: { id: 'p', v: 1 } }), round(2, { idea: undefined }), round(3, { idea: undefined }), round(9, { act: 'pass' })], x = G.outside(plans, l);
+  assert.deepEqual([G.overTime(plans[0], l).n, x.none.n, x.before.n], [1, 2, 1]); assert.equal(x.none.sum, 5); assert.equal(G.outside(plans, []).none.n, 0);
+});
+test('every result that is cut has its number, also when they stand side by side', () => {
+  const v = [1, 1, 1, 1, 1, 1, 1, 60, 61, 62, 63, -64, -65], g = tradesChart({ width: 300, say: String, trades: v.map((x, i) => ({ id: String(i), v: x, day: '2026-01-01', head: 'h', rows: [] })), lines: [{ name: 's', color: 'red', values: v }] });
+  for (const x of ['60', '61', '62', '63']) assert.ok(g.includes(`>${x}R<`), x); assert.match(g, />.?64R</); assert.match(g, />.?65R</); assert.ok(!g.includes('NaN'));
+});
 test('the charts: names are text, and no number is broken', () => {
   const say = v => String(v), g = runChart({ from: 0, width: 500, say, head: String, lines: [{ name: '<b>', color: 'red', values: [0, 1, null, 3] }, { name: 'x', dash: true, values: [0, 0, 0, 0] }], band: { lo: [null, 0, 1, 2], hi: [null, 2, 3, 4] } });
   assert.ok(!g.includes('<b>&') && !g.includes('NaN') && g.includes('&lt;b&gt;')); assert.ok(!countChart({ width: 300, total: 0, bars: [{ name: 'a', n: 0, color: 'red' }] }).includes('NaN'));

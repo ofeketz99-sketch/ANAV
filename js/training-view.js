@@ -487,7 +487,7 @@ export function createTraining({ get, set, onTab }) {
       $('trainHold').textContent = c.trade ? tradeText(c) : moved ? 'להמשיך עם הקווים החדשים' : 'להמשיך להחזיק';
       for (const b of root.querySelectorAll('[data-trade]')) b.setAttribute('aria-pressed', String(b.dataset.trade === (c.trade ? `${c.trade.do}:${c.trade.part}` : '')));
       const b = bookOf(c, true), out = b.qty < 1e-9, size = c.trade ? `${sizeText(bookOf(c).qty)} ← ${sizeText(b.qty)}` : sizeText(b.qty);
-      $('trainAfter').innerHTML = bad ? '' : out ? `<span>תוצאה סופית <b class="${tone(b.banked)}">${R(b.banked)}</b></span>` : `<span>מוחזק <b>${size}</b></span><span>כניסה ממוצעת <b>${ltr(b.avg.toFixed(1))}</b></span><span>בסטופ <b class="${tone(b.at(c.live.stop))}">${R(b.at(c.live.stop))}</b></span><span>ביעד <b class="${tone(b.at(c.live.target))}">${R(b.at(c.live.target))}</b></span>`;
+      $('trainAfter').innerHTML = bad ? '' : out ? `<span>תוצאה סופית <b class="${tone(b.banked)}">${R(b.banked)}</b></span>` : `<span>מוחזק <b>${size}</b></span><span>מחיר כניסה ממוצע <b>${ltr(b.avg.toFixed(1))}</b></span><span>תוצאה בסטופ <b class="${tone(b.at(c.live.stop))}">${R(b.at(c.live.stop))}</b></span><span>תוצאה ביעד <b class="${tone(b.at(c.live.target))}">${R(b.at(c.live.target))}</b></span>`;
       return;
     }
     const off = v => ltr(signed((v / plan.entry - 1) * 100) + '%');
@@ -629,7 +629,7 @@ export function createTraining({ get, set, onTab }) {
     return `<div class="tr-head"><h2 class="is-why">${c.asking.map(k => STOPS[k]).join('. ')}</h2><div class="tr-live" id="trainLive"></div></div>
       <div class="tr-scroll tr-mid"><div class="tr-nums is-two">${field('stop', 'סטופ')}${field('target', 'יעד')}</div><p class="tr-lock" id="trainLock"></p>${trails()}${trades(c)}</div>
       <div class="form-actions is-ask"><button type="button" class="btn-primary" data-act="go" id="trainHold">להמשיך להחזיק</button></div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="tr-scroll tr-low"><p class="tr-ratio" id="trainAfter"></p><p class="sub">${c.next ? 'היעד הקודם מאחור, והבא כבר מסומן. ' : ''}מוכרים וקונים בסגירה של היום, באחוזים ממה שמוחזק עכשיו.</p>${whyLine(c)}${pastBox(c)}</div>`;
+      <div class="tr-scroll tr-low"><p class="tr-ratio is-after" id="trainAfter"></p><p class="sub">${c.next ? 'היעד הבא כבר מסומן. ' : ''}מכירה וקנייה בסגירת היום, באחוזים ממה שמוחזק.</p>${whyLine(c)}${pastBox(c)}</div>`;
   }
   function endedSide(c) {
     const o = c.round.out, out = none(c.round);

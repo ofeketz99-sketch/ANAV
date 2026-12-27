@@ -1609,6 +1609,8 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-num.is-stop { color: var(--loss); } .tr-num.is-target { color: var(--gain); }
 .tr-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; color: var(--ink-2); font-size: 13px; } .tr-lock .lucide { width: 15px; height: 15px; } .tr-lock .link-btn { font-size: 13px; } .tr-trail button { white-space: nowrap; font-size: 12px; }
 .tr-ratio { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 1.5em; }
+/* What is held after the decision: always two lines of two, so that the choice of a trade moves nothing under it. */
+.tr-ratio.is-after { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 8px 12px; min-height: 90px; font-size: 12px; } .is-after b { display: block; font-size: 15px; }
 /* The reasons stand in three equal columns; one that is left alone in the last row fills it. */
 .tr-panel .inv-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .tr-panel .inv-chips > .inv-chip { min-height: 30px; padding: 3px 4px; border-radius: 8px; line-height: 1.2; text-align: center; }
@@ -1753,7 +1755,7 @@ button.tr-signs { display: flex; align-items: center; justify-content: center; g
   .tr-panel > .tr-mid { flex: none; height: clamp(150px, var(--fit, 600px) - 290px, 284px); } .tr-panel > .tr-low { flex: 1 1 0; }
   /* A faint line, short of the edges, between the button and what is under it; it stays when the part scrolls. */
   .tr-panel > .tr-low { margin-top: 4px; padding-top: 14px; background: linear-gradient(var(--line), var(--line)) center top / 70% 1px no-repeat; } .tr-low > .tr-past:first-child, .tr-step[hidden] + .tr-past { padding-top: 0; border-top: 0; }
-  .tr-panel > .tr-scroll { display: grid; gap: 9px; align-content: start; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -4px; padding-inline: 4px; }
+  .tr-panel > .tr-scroll { display: grid; grid-auto-rows: max-content; gap: 9px; align-content: start; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -4px; padding-inline: 4px; }
   .tr-panel > :is(.tr-play, .form-actions, .seg, .sub) { flex: none; }
   .tr-play { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tr-play > * { justify-content: center; } .tr-play > :first-child { grid-column: 1 / -1; }
 }

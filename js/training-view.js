@@ -829,18 +829,18 @@ export function createTraining({ get, set, onTab }) {
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
   // The summary of a test: five cards of two numbers each. A dash is what cannot be known, and only a gain or a loss has a colour,
-  // and the score: from GOOD up it is framed in green, and under it in red.
+  // and the score: from GOOD up its card is framed in green, and under it in red.
   const GOOD = 80;
   function cards(st, list) {
     const made = T.yieldSum(list), all = M.onPut(list), { best, worst } = T.ends(list), need = progress(list).need, first = M.firstStops(list);
-    const rated = st.score === null ? '' : st.score >= GOOD ? 'is-gain' : 'is-loss', whole = tone(made.usd);
-    const one = (title, ...two) => `<section class="card"><h2>${title}</h2><dl${title === 'תשואה' && made.n && whole ? ` class="tr-ring ${whole}"` : ''}>${two.map(([name, value, cls = '', ring = '']) => `<div${ring ? ` class="tr-ring ${ring}"` : ''}><dt>${name}</dt><dd class="${cls}">${value ?? '–'}</dd></div>`).join('')}</dl></section>`, part = v => (v === null ? null : Math.round(v * 100) + '%');
+    const rated = st.score === null ? '' : st.score >= GOOD ? 'is-gain' : 'is-loss', ring = { 'תשואה': made.n ? tone(made.usd) : '', 'סיכום': rated };
+    const one = (title, ...two) => `<section class="card${ring[title] ? ` tr-ring ${ring[title]}` : ''}"><h2>${title}</h2><dl>${two.map(([name, value, cls = '']) => `<div><dt>${name}</dt><dd class="${cls}">${value ?? '–'}</dd></div>`).join('')}</dl></section>`, part = v => (v === null ? null : Math.round(v * 100) + '%');
     const end = (name, x) => [name + (x ? ` · <b dir="ltr">${esc(x.r.symbol)}</b>` : ''), x && `<span class="tr-end ${tone(x.y.usd)}" role="button" tabindex="0" data-round="${esc(x.r.id)}" aria-label="${esc(`${name}, ${x.r.symbol}: לפתיחת העסקה`)}" title="לפתיחת העסקה">${ltr(signed(x.y.pct) + '%')}</span>`];
     return `<div class="tr-sums">${one('תשואה', [made.usd < 0 ? 'הפסד' : 'רווח', made.n ? usd(made.usd) : null, tone(made.usd)], ['מהכסף שהושקע', all && ltr(signed(all.pct) + '%'), all ? tone(all.pct) : ''])}
       ${one('אחוז הצלחה', ['WR בפועל', part(st.winRate)], ['WR נדרש', part(need)])}
       ${one('עסקאות קיצון', end('הכי טובה', best), end('הכי גרועה', worst))}
       ${one('כניסות', ['נכנסת', st.entered], ['נעצרו בסטופ המקורי', first])}
-      ${one('סיכום', ['הושקעו', all && ltr('$' + Math.round(all.put).toLocaleString('en-US'))], ['ציון מתוך 100', st.score, rated, rated])}</div>`;
+      ${one('סיכום', ['הושקעו', all && ltr('$' + Math.round(all.put).toLocaleString('en-US'))], ['ציון מתוך 100', st.score, rated])}</div>`;
   }
   // The entry and the management are judged apart: a good entry can be managed badly, and the other way round.
   // st: the numbers of a test, whose average, gain and loss in R stand here too.

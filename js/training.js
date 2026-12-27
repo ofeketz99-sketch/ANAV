@@ -321,15 +321,15 @@ export function conclusions(rounds) {
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/, SYMBOL = /^[A-Z0-9.\-]{1,12}$/;
 const goodOpen = o => (obj(o) && SYMBOL.test(o.symbol) && DATE.test(o.date) ? { symbol: o.symbol, date: o.date } : null);
-const openOf = t => { const o = goodOpen(t.open), pos = o && t.managed ? goodPosition(t.open.pos) : null; return pos ? { ...o, pos } : o; };
+const openOf = t => { const o = goodOpen(t.open), pos = o && goodPosition(t.open.pos); return pos ? { ...o, pos } : o; };
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(({ idea, ...r }) => ({ ...r, ...(goodIdea(idea) ? { idea: goodIdea(idea) } : {}), ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, plans: goodPlans(o.plans), prefs: { focus: typeof p.focus === 'string' ? p.focus : '', show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
-    open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
+    version: 1, rounds, plans: goodPlans(o.plans), prefs: { focus: typeof p.focus === 'string' ? p.focus : '', show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false },
+    open: openOf(o), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: openOf(t) } : null,
   };
 }
 export const STAKE = 100;   // dollars put into each entry, only to say a result in money
@@ -345,5 +345,5 @@ export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {
   const by = new Map();
   for (const r of s.rounds) if (r.test && r.test !== s.test?.id) { if (!by.has(r.test)) by.set(r.test, []); by.get(r.test).push(r); }
-  return [...by].map(([id, rounds]) => ({ id, at: rounds.at(-1).at, size: rounds[0].size || rounds.length, managed: rounds.some(r => r.managed), rounds, stats: stats(rounds) })).reverse();
+  return [...by].map(([id, rounds]) => ({ id, at: rounds.at(-1).at, size: rounds[0].size || rounds.length, rounds, stats: stats(rounds) })).reverse();
 }

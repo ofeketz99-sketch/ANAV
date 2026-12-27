@@ -2,7 +2,7 @@
 // did better than going against it. Pure. A strategy is a side with one or two of the reasons that were chosen for it.
 import { whysOf, SIGNALS, signalTag, pointsOf } from './training.js';
 import { sma, closes } from './indicators.js';
-import { study } from './training-plans.js';
+import { study, entryR, randomR } from './training-plans.js';
 
 export const LEAST = 3, FEW = 10;   // fewer entries than LEAST are not shown, and fewer than FEW are only a direction to look in
 const SECTORS = {
@@ -25,7 +25,7 @@ export function marketOn(bars) {
   return date => at.get(date) ?? null;
 }
 const entered = r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind);
-const measure = (name, list) => ({ name, n: list.length, win: list.length ? list.filter(r => r.out.r > 0).length / list.length : null, avg: list.length ? list.reduce((s, r) => s + r.out.r, 0) / list.length : null, total: list.reduce((s, r) => s + r.out.r, 0) });
+const measure = (name, list) => ({ name, n: list.length, win: list.length ? list.filter(r => r.out.r > 0).length / list.length : null, avg: list.length ? list.reduce((s, r) => s + r.out.r, 0) / list.length : null, total: list.reduce((s, r) => s + r.out.r, 0), edge: list.length ? list.reduce((s, r) => s + entryR(r) - randomR(r), 0) / list.length : null });
 function group(list, nameOf) {
   const by = new Map();
   for (const r of list) for (const name of [nameOf(r)].flat()) if (name) by.set(name, [...(by.get(name) || []), r]);
@@ -93,6 +93,7 @@ export function insight(rounds, on = null) {
     n: list.length, all: measure('הכול', list), stops: stopStudy(list), signs: indicators(list),
     worked: all.filter(x => x.edge > 0), failed: all.filter(x => x.edge <= 0).reverse(),
     sectors: [...group(list, r => sectorOf(r.symbol))].map(([n, l]) => measure(n, l)).sort((a, b) => (b.n >= LEAST) - (a.n >= LEAST) || b.avg - a.avg),
+    sides: rows(['לונג', 'שורט'], r => (r.side > 0 ? 'לונג' : 'שורט')),
     market: on ? rows(['שוק עולה', 'שוק יורד'], r => { const m = on(r.date); return m && (m === 'up' ? 'שוק עולה' : 'שוק יורד'); }) : null,
     against: on ? rows(['עם השוק', 'נגד השוק'], side) : null,
     trend: rows(['עם מגמת המניה', 'נגד מגמת המניה'], r => { const t = trend(r); return t === undefined ? null : t ? 'עם מגמת המניה' : 'נגד מגמת המניה'; }),

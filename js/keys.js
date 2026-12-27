@@ -2,7 +2,7 @@
 // A screen that uses a key for something of its own (a slider, a chart, the questionnaire) handles it first, and nothing is done here.
 import { openSheet } from './sheet.js';
 
-const BARS = '.seg, .area-tabs, .notes-mode, .inv-chips, .top-actions, .tr-kinds, .swatches, #backdropPick', PICKS = '.seg, .area-tabs, .notes-mode';
+const BARS = '.seg, .area-tabs, .notes-mode, .inv-chips, .top-actions, .swatches, #backdropPick', PICKS = '.seg, .area-tabs, .notes-mode';
 const LINES = '.tree', ROWS = 'tbody';
 const TYPING = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable]';
 
@@ -71,7 +71,7 @@ export function initKeys({ search, menu, back, forward }) {
 }
 
 // ── A switch of two: a press anywhere on it moves to the other side. With data-each, each side is pressed by itself ──
-const TWO = '.seg, .notes-mode, .area-tabs, .tr-kinds', ON = '[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]';
+const TWO = '.seg, .notes-mode, .area-tabs', ON = '[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]';
 /** The side that is not chosen, when `bar` is a choice between exactly two; else null. */
 export function otherSide(buttons) {
   const on = buttons.filter(b => b.on);

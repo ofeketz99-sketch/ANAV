@@ -249,7 +249,7 @@ test('the entry and the management are counted apart, and an open position is ke
   assert.deepEqual(list.map(T.pointsOf), [100, 50, 100]);
   const m = M.manageStats([...list, saved()]); assert.equal(m.n, 3); assert.equal(m.good, 2); assert.equal(m.kept, 0.25); near(m.held, 0.1);
   const pos = { ...managed, shown: 4, tags: ['RSI'], note: '', acts: [{ i: 1, do: 'hold' }, { i: 2, do: '<b>' }] }, open = { symbol: 'AAPL', date: '2015-05-05', pos }, t = { id: 't', size: 5, at: 'x', open };
-  assert.equal(T.readTraining({ test: { ...t, managed: true } }).test.open.pos.acts.length, 1); assert.equal(T.readTraining({ test: t }).test.open.pos, undefined); assert.equal(T.readTraining({ test: { ...t, managed: true, open: { ...open, pos: { side: 1 } } } }).test.open.pos, undefined);
+  assert.equal(T.readTraining({ test: { ...t, managed: true } }).test.open.pos.acts.length, 1); assert.equal(T.readTraining({ test: t }).test.open.pos.acts.length, 1);   // a test from when there were tests without managing assert.equal(T.readTraining({ test: { ...t, managed: true, open: { ...open, pos: { side: 1 } } } }).test.open.pos, undefined);
 });
 test('parts are sold and bought again and again, and the result adds up', () => {
   const f = ahead([103, 112, 112, 118, 112, 108]), acts = [{ i: 1, do: 'sell', part: 0.5, target: 120 }, { i: 3, do: 'buy', part: 1 }, { i: 4, do: 'sell', part: 0.3 }, { i: 5, do: 'close' }];

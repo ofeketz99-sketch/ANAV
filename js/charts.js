@@ -257,6 +257,40 @@ export function timeChart({ rows: list, lines, marks = [], markLabel = '', unit 
   return (names.length > 1 ? legendHtml(names) : '') + svg(W, H + STRIP, g, label) + (STRIP && flowLabel ? `<p class="sub strip-note">${esc(flowLabel)}</p>` : '');
 }
 
+/** Lines over a count of things (entry after entry), from `from` on. lines: [{ name, color, dash, values }]; a dashed line is what the others are
+ *  compared with, and has the colour of the words. band: { lo, hi } around the first line. skip: places at the start that do not set the scale. */
+export function runChart({ from = 0, lines, band = null, width, height = 230, unit = 'R', say, head, more = () => [], label = '', bounds = null, zero = false, skip = 0 }) {
+  const W = Math.max(260, Math.round(width || 520)), H = height, L = 50, R = 12, T = 12, B = 38, count = Math.max(...lines.map(l => l.values.length)), last = from + count - 1;
+  if (count < 2) return none('הגרף מתחיל מהכניסה השנייה.');
+  const calm = v => (count > 3 * skip ? v.slice(skip) : v), vals = [...lines.flatMap(l => calm(l.values)), ...(band ? [...calm(band.lo), ...calm(band.hi)] : []), 0].filter(Number.isFinite);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (bounds) [lo, hi] = bounds;
+  const nt = niceTicks(lo, hi, 4), tx = niceTicks(from, last, Math.max(4, Math.floor((W - L - R) / 80)), true).ticks.filter(v => v >= from && v <= last);
+  const X = i => L + i / (count - 1) * (W - L - R), Y = v => T + (1 - (Math.max(nt.lo, Math.min(nt.hi, v)) - nt.lo) / (nt.hi - nt.lo)) * (H - T - B), ink = l => (l.dash ? 'var(--ink-2)' : l.color), xy = (v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`;
+  let g = nt.ticks.map(v => hline(L, W - R, Y(v), v === 0) + text(L - 7, Y(v) + 4, unit === 'R' ? short(v) + (v ? 'R' : '') : short(v, 'pct'), { anchor: 'end' })).join('') + tx.map(v => text(X(v - from), H - B + 17, v)).join('') + text((L + W - R) / 2, H - 5, 'מספר הכניסה', { ink: '--ink-2' });
+  if (band) {
+    const at = band.lo.map((v, i) => i).filter(i => Number.isFinite(band.lo[i]));
+    if (at.length > 1) g += `<path d="M${at.map(i => xy(band.hi[i], i)).join('L')}L${at.toReversed().map(i => xy(band.lo[i], i)).join('L')}Z" fill="${lines[0].color}" fill-opacity=".1"/>`;
+  }
+  for (const l of lines.toReversed()) {
+    let d = '', pen = false, end = -1;
+    l.values.forEach((v, i) => { if (!Number.isFinite(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + xy(v, i); pen = true; end = i; });
+    if (end < 0) continue;
+    g += `<path d="${d}" fill="none" stroke="${ink(l)}" stroke-width="${l.dash ? 1.5 : 2}" stroke-linejoin="round" stroke-linecap="round"${l.dash ? ' stroke-dasharray="6 4"' : ''}/>` + (l.dash ? '' : `<circle cx="${X(end).toFixed(1)}" cy="${Y(l.values[end]).toFixed(1)}" r="4" fill="${l.color}" stroke="var(--surface)" stroke-width="2"/>`);
+  }
+  const every = Math.max(1, Math.ceil(count / ((W - L - R) / 3))), spots = Array.from({ length: count }, (_, i) => i).filter(i => i % every === 0 || i === count - 1);
+  g += spots.map((i, k) => {
+    const x = X(i), a = k ? (X(spots[k - 1]) + x) / 2 : L, b = k < spots.length - 1 ? (X(spots[k + 1]) + x) / 2 : W - R;
+    return `<g class="ch-hit"${tip(head(from + i), [...lines.map(l => (Number.isFinite(l.values[i]) ? [l.name, say(l.values[i]), ink(l)] : null)), ...more(from + i)]).replace(' tabindex="0"', '')}><rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1, b - a).toFixed(1)}" height="${H - T - B}" fill="transparent"/><line class="ch-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/></g>`;
+  }).join('');
+  return `<ul class="ch-legend is-run">${lines.map(l => `<li><i class="${l.dash ? 'is-dashes' : 'is-line'}"${l.dash ? '' : ` style="background:${l.color}"`}></i>${esc(l.name)} <b><bdi>${esc(say(l.values.findLast(Number.isFinite) ?? null))}</bdi></b></li>`).join('')}</ul>` + svg(W, H, g, label);
+}
+/** How many of each kind, as columns with their number on top. bars: [{ name, n, color }]. */
+export function countChart({ bars, width, height = 230, label = '', total }) {
+  const W = Math.max(260, Math.round(width || 520)), H = height, T = 24, B = 26, slot = W / bars.length, most = Math.max(1, ...bars.map(b => b.n)), w = Math.min(44, slot * .6), Y = n => T + (1 - n / most) * (H - T - B);
+  return svg(W, H, hline(0, W, H - B, true) + bars.map((b, i) => { const x = slot * (i + .5); return `<g class="ch-hit"${tip('\u2066' + b.name + '\u2069', [['כניסות', b.n], ['מכל הכניסות', Math.round(100 * b.n / (total || 1)) + '%']])}><rect x="${(slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" fill="transparent"/>${b.n ? bar(x - w / 2, H - B, Y(b.n), w, b.color) : ''}${text(x, Y(b.n) - 7, b.n, { ink: '--ink' })}${text(x, H - 8, b.name, { ink: '--ink-2' })}</g>`; }).join(''), label);
+}
+
 /** The price of one trade's paper, with the days it was held, its buys and sales, target and stop. */
 export function tradeChart({ bars: B, trade: t, txs, plan = {}, today, width, height = 260, sign = '$' }) {
   const end = t.endDate || today;

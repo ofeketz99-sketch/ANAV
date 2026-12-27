@@ -25,7 +25,7 @@ export function openMemory({ state, keep }) {
   const PICKS = { all: ['הכול', () => true], practice: ['אימונים', l => !l.test], test: ['בחינות', l => !!l.test], old: ['ישנים משלושה חודשים', l => Date.now() - Date.parse(l.at) > OLD], none: ['ביטול הבחירה', () => false] };
   function line(l) {
     const r = l.round, idle = r && ['unfilled', 'void'].includes(r.out.kind);
-    const what = l.test ? `<b>בחינה${l.test.managed ? ' עם ניהול' : ''}</b><small>${l.ids.length} החלטות</small>` : `<b><bdi>${esc(r.symbol)}</bdi></b><small>${r.act === 'pass' ? 'ויתור' : `${r.side > 0 ? 'לונג' : 'שורט'}, ${idle ? 'לא נכנסת' : `<bdi dir="ltr">${r.out.r > 0 ? '+' : r.out.r < 0 ? '−' : ''}${Math.abs(r.out.r).toFixed(2)}R</bdi>`}`}</small>`;
+    const what = l.test ? `<b>בחינה</b><small>${l.ids.length} החלטות</small>` : `<b><bdi>${esc(r.symbol)}</bdi></b><small>${r.act === 'pass' ? 'ויתור' : `${r.side > 0 ? 'לונג' : 'שורט'}, ${idle ? 'לא נכנסת' : `<bdi dir="ltr">${r.out.r > 0 ? '+' : r.out.r < 0 ? '−' : ''}${Math.abs(r.out.r).toFixed(2)}R</bdi>`}`}</small>`;
     return `<li><label><input type="checkbox" value="${esc(l.key)}"${picked.has(l.key) ? ' checked' : ''} /><span class="tr-mem-what">${what}</span><small>${day(l.at)}</small></label></li>`;
   }
   function draw() {

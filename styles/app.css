@@ -1647,7 +1647,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-panel .tr-keys { margin: 0; font-size: 12px; } .tr-keys kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; font: inherit; } .tr-keys kbd + kbd, .tr-keys kbd:last-of-type { margin-inline-start: 8px; } @media (hover: none), (max-width: 640px) { .tr-panel .tr-keys { display: none; } }
 .tr-play { display: flex; flex-wrap: wrap; gap: 8px; } .tr-play svg { width: 14px; height: 14px; }
 .tr-paper { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .tr-paper b { font-size: 16px; } .tr-paper .sub { margin: 0; }
-.tr-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .tr-verdict .tr-result { margin: 0; }
+.tr-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .tr-verdict .tr-result { flex-basis: 100%; margin: 0; } .tr-verdict .sub { margin: 0; font-size: 13px; }
 .tr-did { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--ink); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .tr-facts { display: grid; margin: 0; font-size: 13px; } .tr-facts div { display: grid; grid-template-columns: 8.2em minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.4; }
 .tr-facts dt { color: var(--ink-2); } .tr-facts dd { margin: 0; font-weight: 600; } .tr-facts small { display: block; color: var(--ink-2); font-size: 12.5px; font-weight: 400; }
@@ -1754,16 +1754,16 @@ button.tr-signs { display: flex; align-items: center; justify-content: center; g
   .tr-grid { grid-template-columns: minmax(0, 1fr) 336px; height: var(--fit, 600px); align-items: stretch; }
   .tr-board, .tr-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 14px 16px; }
   .tr-board { overflow: hidden; } .tr-board > * { flex: none; } .tr-board > #trainChart { flex: 1 1 0; min-height: 0; overflow: hidden; }
-  .tr-tools { flex-wrap: nowrap; margin-bottom: 6px; } .tr-tools .inv-chips { flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tr-tools { flex-wrap: nowrap; margin-bottom: 6px; } .tr-tools .inv-chips { flex-wrap: wrap; gap: 4px; min-width: 0; }
   .tr-read { gap: 2px 10px; font-size: 12px; } .tr-panel .form-actions { gap: 6px; } .tr-panel .form-actions button { padding-inline: 9px; font-size: 13px; }
   .tr-tools .inv-chip { flex: none; padding: 3px 6px; font-size: 12px; gap: 4px; } .tr-days { flex: none; } .tr-days button { padding: 3px 7px; font-size: 12px; } .tr-days span { display: none; }
   .tr-foot { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* One fixed place for the main button in every stage: a head and a middle of fixed heights, the button, and all the rest under it. */
   .tr-panel > * { flex: none; } .tr-panel > :is(.form-actions, .note, .tr-recap) { order: 0; } .tr-panel > .tr-go.is-early { display: grid !important; }
-  .tr-panel > .tr-head { height: 86px; align-content: start; overflow: hidden; } .tr-panel > .tr-head.tr-step { overflow: visible; }
+  .tr-panel > .tr-head { height: 94px; align-content: start; overflow: hidden; } .tr-panel > .tr-head:has(.tr-paper) { gap: 5px; } .tr-head > .tr-paper { min-height: 24px; } .tr-panel > .tr-head.tr-step { overflow: visible; }
   .tr-head > h2 { line-height: 1.3; } .tr-head .tr-paper { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; } .tr-head .tr-paper > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
   .tr-first { display: block; margin: auto; text-align: center; }
-  .tr-panel > .tr-mid { flex: none; height: clamp(150px, var(--fit, 600px) - 290px, 284px); } .tr-panel > .tr-low { flex: 1 1 0; }
+  .tr-panel > .tr-mid { flex: none; height: clamp(150px, var(--fit, 600px) - 298px, 330px); } .tr-panel > .tr-low { flex: 1 1 0; }
   /* A faint line, short of the edges, between the button and what is under it; it stays when the part scrolls. */
   .tr-panel > .tr-low { margin-top: 4px; padding-top: 14px; background: linear-gradient(var(--line), var(--line)) center top / 70% 1px no-repeat; } .tr-low > .tr-past:first-child, .tr-step[hidden] + .tr-past { padding-top: 0; border-top: 0; }
   .tr-panel > .tr-scroll { display: grid; grid-auto-rows: max-content; gap: 9px; align-content: start; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -4px; padding-inline: 4px; }

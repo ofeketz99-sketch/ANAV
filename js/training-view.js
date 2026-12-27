@@ -25,7 +25,7 @@ const R = v => ltr(signed(v, 2) + 'R'), tone = v => (v > 0 ? 'is-gain' : v < 0 ?
 const ltrText = t => '\u2066' + t + '\u2069';   // the same inside a drawing, where there are no tags
 const day = dayLabel, today = () => new Date().toLocaleDateString('sv');
 const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'זמן ההחזקה נגמר', data: 'המחירים בגרף נגמרו', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
-const STOPS = { time: 'הגיע סוף הזמן שתכננת. אפשר לצאת, או להמשיך בלי הגבלת זמן', target: 'המחיר הגיע ליעד', drop: 'המחיר התרחק מהשיא ב־1R או יותר', average: 'המחיר חצה את ממוצע 50 נגד הפוזיציה', self: 'עצרת כדי להחליט', every: 'עצירה לפי הקצב שקבעת' };
+const STOPS = { time: 'הזמן שתכננת נגמר', target: 'המחיר הגיע ליעד', drop: 'ירידה של 1R מהשיא', average: 'המחיר חצה את ממוצע 50', self: 'עצרת כדי להחליט', every: 'עצירה לפי הקצב' };
 const TRAIL_SAYS = { r1: 'מרחק של 1R מהמחיר הטוב ביותר מאז הכניסה', r2: 'מרחק של 2R מהמחיר הטוב ביותר מאז הכניסה', atr: 'מרחק של שלוש תנודות יומיות ממוצעות מהמחיר הטוב ביותר', ma: 'ממוצע המחירים של 20 הימים האחרונים' };
 
 /** get() the saved part, set(part), onTab(view): a tab was pressed. */
@@ -740,8 +740,8 @@ export function createTraining({ get, set, onTab }) {
   function doneSide(c) {
     const r = c.round, o = r.out, v = T.verdictOf(r), name = PAPERS.find(p => p.symbol === r.symbol)?.name || r.symbol, passed = r.act === 'pass', to = r.side > 0 ? 'לונג' : 'שורט', acts = (r.acts || []).filter(told);
     const head = passed ? (v ? T.VERDICTS[v] : '') : none(r) ? '' : `<span class="${tone(o.r)}">${R(o.r)}</span>`;
-    return `<div class="tr-head"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
-      <div class="tr-verdict"><span class="tr-did">${passed ? 'ויתרת, לא נכנסת' : none(r) ? 'רצית להיכנס, ולא נכנסת' : `נכנסת ל${to}`}</span>${head ? `<p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>` : ''}</div></div>
+    return `<div class="tr-head"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span title="${esc(name)}">${ltr(esc(name))}</span></p>
+      <div class="tr-verdict"><span class="tr-did">${passed ? 'ויתרת, לא נכנסת' : none(r) ? 'רצית להיכנס, ולא נכנסת' : `נכנסת ל${to}`}</span><span class="sub">יום ההחלטה ${day(r.date)}</span>${head ? `<p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>` : ''}</div></div>
       <div class="tr-scroll tr-mid">${parts(['מה קרה', 'סימנים ולקח'])}<div data-in="0">${facts(c)}</div></div>
       <div class="form-actions is-ask">${c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי</button></div>
       <div class="tr-scroll tr-low">

@@ -3,6 +3,7 @@
 // could see decided it, and the statistics. No page, no network and no storage.
 import { closes, sma, rsi, stochRsi, macd, atr } from './indicators.js';
 import { goodPosition, goodActs } from './training-manage.js';
+import { goodPlans, goodIdea } from './training-plans.js';
 
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
@@ -324,10 +325,10 @@ const openOf = t => { const o = goodOpen(t.open), pos = o && t.managed ? goodPos
 export function readTraining(v) {
   const o = obj(v) || {}, p = obj(o.prefs) || {};
   const rounds = (Array.isArray(o.rounds) ? o.rounds : []).filter(r => obj(r) && typeof r.id === 'string' && SYMBOL.test(r.symbol) && DATE.test(r.date) && ['enter', 'pass'].includes(r.act) && [1, -1].includes(r.side)
-    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(r => ({ ...r, ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
+    && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(({ idea, ...r }) => ({ ...r, ...(goodIdea(idea) ? { idea: goodIdea(idea) } : {}), ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
+    version: 1, rounds, plans: goodPlans(o.plans), prefs: { focus: typeof p.focus === 'string' ? p.focus : '', show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, managed: p.managed === true, handle: p.handle === true, tally: p.tally !== false },
     open: openOf({ open: o.open, managed: true }), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), ...(t.managed === true ? { managed: true } : {}), open: openOf(t) } : null,
   };
 }

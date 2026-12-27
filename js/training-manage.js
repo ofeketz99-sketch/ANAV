@@ -3,6 +3,7 @@
 // always give the same result. No page, no network and no storage.
 import { closes, sma, atr } from './indicators.js';
 import { play, holdOf, FAR } from './training.js';
+import { goodIdea } from './training-plans.js';
 
 const NEAR = 0.9, QUIET = 10;      // how much of the way to the target is close to it; days between two stops at the average
 const cut = (v, d = 3) => Number(v.toFixed(d));
@@ -153,6 +154,7 @@ export function manageStats(rounds) {
 /** The saved part of an open managed position, or null when it is not whole. */
 export function goodPosition(p) {
   if (!p || typeof p !== 'object' || ![1, -1].includes(p.side) || ![p.entry, p.stop, p.target].every(v => Number.isFinite(v) && v > 0) || !Number.isInteger(p.hold) || !Number.isInteger(p.shown) || p.shown < 0 || p.shown > FAR) return null;
-  return { side: p.side, entry: p.entry, stop: p.stop, target: p.target, hold: p.hold, shown: p.shown, tags: (Array.isArray(p.tags) ? p.tags : []).filter(t => typeof t === 'string'), note: String(p.note || ''), acts: goodActs(p.acts) };
+  const idea = goodIdea(p.idea);
+  return { ...(idea ? { idea } : {}), side: p.side, entry: p.entry, stop: p.stop, target: p.target, hold: p.hold, shown: p.shown, tags: (Array.isArray(p.tags) ? p.tags : []).filter(t => typeof t === 'string'), note: String(p.note || ''), acts: goodActs(p.acts) };
 }
 export const goodActs = l => (Array.isArray(l) ? l : []).filter(a => a && Number.isInteger(a.i) && a.i >= 0 && DOES.includes(a.do) && (!['sell', 'buy'].includes(a.do) || PARTS.includes(a.part)) && [a.stop, a.target].every(v => v === undefined || Number.isFinite(v)) && (a.trail === undefined || a.trail === 0 || Object.hasOwn(TRAILS, a.trail)));

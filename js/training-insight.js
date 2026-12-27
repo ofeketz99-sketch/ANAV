@@ -2,6 +2,7 @@
 // did better than going against it. Pure. A strategy is a side with one or two of the reasons that were chosen for it.
 import { whysOf, SIGNALS, signalTag, pointsOf } from './training.js';
 import { sma, closes } from './indicators.js';
+import { study } from './training-plans.js';
 
 export const LEAST = 3, FEW = 10;   // fewer entries than LEAST are not shown, and fewer than FEW are only a direction to look in
 const SECTORS = {
@@ -30,7 +31,7 @@ function group(list, nameOf) {
   for (const r of list) for (const name of [nameOf(r)].flat()) if (name) by.set(name, [...(by.get(name) || []), r]);
   return by;
 }
-/** The strategies with enough entries, the best first. Two that hold the very same entries are one: the fuller name stays. */
+/** The reasons and the pairs of them with enough entries, the best against a random entry first. sure: over what the best of dozens gives by chance. Two that hold the very same entries are one: the fuller name stays. */
 export function strategies(list) {
   const by = group(list, r => {
     const side = r.side > 0 ? 'לונג' : 'שורט', all = whysOf(r.side).enter, tags = all.filter(t => (r.tags || []).includes(t)), out = tags.map(t => `${side}: ${t}`);
@@ -39,7 +40,7 @@ export function strategies(list) {
   });
   const same = new Map();
   for (const [name, l] of by) if (l.length >= LEAST) { const key = l.map(r => r.id).join(), was = same.get(key); if (!was || name.length > was.length) same.set(key, name); }
-  return [...same.values()].map(name => measure(name, by.get(name))).sort((a, b) => b.avg - a.avg || b.n - a.n);
+  return [...same.values()].map(name => { const x = study(by.get(name), true); return { ...measure(name, by.get(name)), avg: x.avg, edge: x.edge, sure: x.state === 'holds' }; }).sort((a, b) => b.edge - a.edge || b.n - a.n);
 }
 // ── The first stop ──
 const range = t => `\u2066${t}%\u2069`;   // a range of numbers reads from left to right also inside Hebrew
@@ -90,7 +91,7 @@ export function insight(rounds, on = null) {
   const side = r => { const m = on?.(r.date); return m && ((m === 'up') === (r.side > 0) ? 'עם השוק' : 'נגד השוק'); };
   return {
     n: list.length, all: measure('הכול', list), stops: stopStudy(list), signs: indicators(list),
-    worked: all.filter(x => x.avg > 0), failed: all.filter(x => x.avg <= 0).reverse(),
+    worked: all.filter(x => x.edge > 0), failed: all.filter(x => x.edge <= 0).reverse(),
     sectors: [...group(list, r => sectorOf(r.symbol))].map(([n, l]) => measure(n, l)).sort((a, b) => (b.n >= LEAST) - (a.n >= LEAST) || b.avg - a.avg),
     market: on ? rows(['שוק עולה', 'שוק יורד'], r => { const m = on(r.date); return m && (m === 'up' ? 'שוק עולה' : 'שוק יורד'); }) : null,
     against: on ? rows(['עם השוק', 'נגד השוק'], side) : null,

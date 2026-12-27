@@ -1303,7 +1303,7 @@ small .file-name { font-weight: 400; }
 .ch-tip strong { margin-inline-start: auto; padding-inline-start: 10px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .sheet { width: min(520px, calc(100vw - 24px)); max-height: 88dvh; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-hover); overflow: hidden; }
-.sheet[open] { display: flex; flex-direction: column; }
+.sheet { flex-direction: column; } .sheet[open] { display: flex; }
 .sheet.is-wide { width: min(940px, calc(100vw - 24px)); }
 .sheet > .float-head { align-items: flex-start; margin: 0; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
 .sheet > .float-head .sub { margin-top: 3px; }
@@ -1630,6 +1630,13 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tr-past .seg { display: flex; } .tr-past .seg button { flex: 1; }
 .tr-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; } .tr-tally :is(th, td) { padding: 5px 2px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; } .tr-tally th { color: var(--ink-2); font-size: 12px; font-weight: 400; } .tr-tally td.sub { color: var(--ink-2); } .tr-tally .is-sum td { background: var(--hover); font-weight: 800; } .tr-tally + .sub { margin-top: 8px !important; font-size: 12px !important; }
  .tr-go.is-early { display: none !important; }
+/* The strategies: the choice in the plan, and the cards of the screen. */
+.tr-panel select { flex: none; min-height: 0; padding-block: 7px; font-size: 13.5px; } .tr-met { display: grid; gap: 6px; } .tr-met label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.35; } .tr-met input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.card.tr-focus { padding-block: 9px; } .tr-panel .tr-met label, .card.tr-focus > label { flex-direction: row; } .card.tr-focus > label { display: flex; flex: none; align-items: center; gap: 10px; margin: 0; white-space: nowrap; } .tr-focus select { width: auto; max-width: 240px; min-height: 0; padding-block: 5px; font-size: 13.5px; } .tr-focus .sub { margin: 0; }
+.tr-plan { display: grid; gap: 10px; align-content: start; } .tr-plan > * { margin: 0; } .tr-plan.is-old { opacity: .7; } .tr-plan h2 small { font-weight: 400; } .tr-state { padding: 3px 11px; border-radius: 99px; background: var(--hover); color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.is-holds .tr-state { background: var(--gain); color: var(--on-accent); } .is-hint .tr-state { background: var(--accent-soft, var(--hover)); color: var(--accent); } .is-weak .tr-state { color: var(--loss); }
+.tr-toward { display: flex; align-items: center; gap: 10px; } .tr-toward .q-bar { flex: 1; } .tr-toward small { color: var(--ink-2); font-size: 12px; white-space: nowrap; } .tr-rules { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; font-size: 13.5px; } .tr-plan .form-actions { flex-wrap: wrap; } .tr-plan svg, .empty-card .inv-chip svg, .tr-walk .inv-chip svg { width: 14px; height: 14px; }
+.empty-card .inv-chips { justify-content: center; margin-top: 10px; } .tr-plan-form { display: grid; gap: 14px; } .tr-plan-form > * { margin: 0; }
 /* A held position: one panel for the days that go by and for a stop, so what cannot be pressed now only fades in its place. */
 .tr-pace { display: grid; gap: 7px; } .tr-pace > * { margin: 0; } .tr-pace .tr-hold > span { min-width: 82px; } .tr-panel .tr-pace .sub { font-size: 12px; } .tr-panel .tr-next { min-height: 1.5em; font-size: 12.5px; }
 .tr-by { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .tr-by > * { justify-content: center; } .tr-by svg { width: 14px; height: 14px; } .tr-by button:disabled { opacity: .4; cursor: default; }

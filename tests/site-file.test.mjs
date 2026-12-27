@@ -144,3 +144,8 @@ test('two open charts of the training are not mixed: one chart is kept whole, wi
   const mine = { symbol: 'AAPL', date: '2019-01-17' }, theirs = { symbol: 'MSFT', date: '2012-05-02', pos };
   const got = mergeSite(site(null), site(mine), site(theirs)); assert.deepEqual(JSON.parse(JSON.stringify(got)).calculators.training.open, mine);
 });
+test('strategies of the training written in two tabs are both kept', () => {
+  const p = id => ({ id, name: 'א' + id, side: 1, rules: ['כלל'], v: 1 }), site = plans => normalizeSite({ calculators: { version: 1, training: { version: 1, rounds: [], plans } } });
+  const got = mergeSite(site([p('0')]), site([p('0'), p('1')]), site([p('0'), p('2')]));
+  assert.deepEqual(got.calculators.training.plans.map(x => x.id).sort(), ['0', '1', '2']);
+});

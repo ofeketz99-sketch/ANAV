@@ -1,4 +1,4 @@
-// The training screen: practice, tests, statistics and a journal, kept apart from each other. The rules are in training.js and
+// The training screen: tests, strategies, statistics and a journal. Practice was taken out (27.12.2026); its old rounds are still shown. The rules are in training.js and
 // the chart in trade-chart.js; here are the page, the prices' loading and the replay. The company and the dates are shown only once a
 // round is over, and in a test only once the whole test is.
 import { dayLabel } from './charts.js';
@@ -16,7 +16,7 @@ import { insight, better, helper, past, marketOn, LEAST, FEW } from './training-
 import { motionOff } from './motion.js';
 import { plansFor, goodIdea, roundsOf } from './training-plans.js';
 import { numbers as progressNumbers, overTimeCards, strategiesCard, drawPlots } from './training-stats-view.js';
-import { plansPage, pressPlan, studies, SIDES } from './training-plans-view.js';
+import { plansPage, pressPlan } from './training-plans-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -25,13 +25,13 @@ const R = v => ltr(signed(v, 2) + 'R'), tone = v => (v > 0 ? 'is-gain' : v < 0 ?
 const ltrText = t => '\u2066' + t + '\u2069';   // the same inside a drawing, where there are no tags
 const day = dayLabel, today = () => new Date().toLocaleDateString('sv');
 const ENDS = { target: 'היעד הושג', stop: 'הסטופ נפגע', time: 'זמן ההחזקה נגמר', data: 'המחירים בגרף נגמרו', left: 'יצאת לפני היעד והסטופ', unfilled: 'המחיר לא הגיע לכניסה, והפקודה בוטלה', void: 'הפתיחה הייתה מעבר לסטופ או ליעד, ולכן לא נכנסת' };
-const STOPS = { time: 'הגיע סוף הזמן שתכננת. אפשר לצאת, או להמשיך בלי הגבלת זמן', target: 'המחיר הגיע ליעד', near: 'המחיר קרוב ליעד', drop: 'המחיר התרחק מהשיא ב־1R או יותר', average: 'המחיר חצה את ממוצע 50 נגד הפוזיציה', self: 'עצרת כדי להחליט', every: 'עצירה לפי הקצב שקבעת' };
+const STOPS = { time: 'הגיע סוף הזמן שתכננת. אפשר לצאת, או להמשיך בלי הגבלת זמן', target: 'המחיר הגיע ליעד', drop: 'המחיר התרחק מהשיא ב־1R או יותר', average: 'המחיר חצה את ממוצע 50 נגד הפוזיציה', self: 'עצרת כדי להחליט', every: 'עצירה לפי הקצב שקבעת' };
 const TRAIL_SAYS = { r1: 'מרחק של 1R מהמחיר הטוב ביותר מאז הכניסה', r2: 'מרחק של 2R מהמחיר הטוב ביותר מאז הכניסה', atr: 'מרחק של שלוש תנודות יומיות ממוצעות מהמחיר הטוב ביותר', ma: 'ממוצע המחירים של 20 הימים האחרונים' };
 
 /** get() the saved part, set(part), onTab(view): a tab was pressed. */
 export function createTraining({ get, set, onTab }) {
   const $ = id => document.getElementById(id), root = $('trainingBody'), tabs = $('trainTabs');
-  let s = T.readTraining(get()), view = 'practice', cur = {}, look = { of: 'test', plan: '', side: 0, unit: 'R' }, logOf = 'all', logMax = 60, testShown = null, good = null, timer = 0, hold = null, chart = null, serial = 0;
+  let s = T.readTraining(get()), view = 'test', cur = {}, look = { of: 'test', plan: '', side: 0, unit: 'R' }, logOf = 'all', logMax = 60, testShown = null, good = null, timer = 0, hold = null, chart = null, serial = 0;
   const save = () => set(s);
   // A finished test that is being looked at stands before the one that is still open.
   const now = () => (view === 'log' || view === 'test' && (testShown || cur.review?.from === 'test') ? cur.review : cur[view]);
@@ -57,7 +57,7 @@ export function createTraining({ get, set, onTab }) {
       const { from, to } = rangeOf(open.date), f = T.frame(await bars(open.symbol, from, to), open.date);
       if (f) return { ...open, f };
     }
-    const recent = [...s.rounds.slice(-25).map(r => r.symbol), s.open?.symbol, s.test?.open?.symbol];
+    const recent = [...s.rounds.slice(-25).map(r => r.symbol), s.test?.open?.symbol];
     for (let n = 0; n < 8; n++) {
       const d = T.draw(PAPERS, today(), recent), list = await bars(d.paper.symbol, d.from, d.to), at = T.pickDay(list), f = at < 0 ? null : T.frame(list, list[at][0]);
       if (f) return { symbol: d.paper.symbol, date: list[at][0], f };
@@ -100,8 +100,8 @@ export function createTraining({ get, set, onTab }) {
   }
 
   // ── A round ──
-  async function load(mode, open) {
-    const me = ++serial, c = cur[mode] = { mode, phase: 'load', tags: [], note: '', shown: 0 };
+  async function load(open) {
+    const mode = 'test', me = ++serial, c = cur[mode] = { mode, phase: 'load', tags: [], note: '', shown: 0 };
     if (open || !ready) render();
     try {
       const got = open ? await find(open) : await take();
@@ -111,7 +111,8 @@ export function createTraining({ get, set, onTab }) {
       const pos = got.pos;
       if (pos) resume(c, pos);
       const kept = { symbol: got.symbol, date: got.date, ...(pos ? { pos } : {}) };
-      if (mode === 'test') { if (!s.test) return; s.test.open = kept; } else s.open = kept;   // leaving the page does not bring another chart
+      if (!s.test) return;
+      s.test.open = kept;   // leaving the page does not bring another chart
       save();
       ahead();
     } catch (e) { c.phase = 'error'; c.error = e.message === 'empty' ? 'לא נמצא גרף מתאים הפעם.' : e.rateLimit ? 'מקור המחירים עמוס כרגע.' : 'המחירים לא נטענו.'; }
@@ -120,7 +121,7 @@ export function createTraining({ get, set, onTab }) {
   const days = c => c.f.bars.slice(c.f.at + 1);
   const holds = c => T.HOLDS.filter(n => n <= days(c).length), limit = c => Math.min(T.holdOf(c.plan), days(c).length);   // the days this position may be held
   const record = (c, act, out) => {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = c.round = { id, at: new Date().toISOString(), symbol: c.symbol, date: c.date, act, ...c.plan, ...(act === 'pass' ? { auto: true } : {}), tags: c.tags, note: c.note.trim().slice(0, 1000), ...(c.idea && act === 'enter' ? { idea: c.idea } : {}), out, why: null, ...(c.mode === 'test' ? { test: s.test.id, size: s.test.size, } : {}), ...(c.acts ? { managed: true, acts: c.acts } : {}) };
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = c.round = { id, at: new Date().toISOString(), symbol: c.symbol, date: c.date, act, ...c.plan, ...(act === 'pass' ? { auto: true } : {}), tags: c.tags, note: c.note.trim().slice(0, 1000), ...(c.idea && act === 'enter' ? { idea: c.idea } : {}), out, why: null, test: s.test.id, size: s.test.size, ...(c.acts ? { managed: true, acts: c.acts } : {}) };
     s.rounds = [...s.rounds, r];
     return r;
   };
@@ -140,25 +141,12 @@ export function createTraining({ get, set, onTab }) {
       run(true);
       return;
     }
-    const out = T.play(c.plan, days(c)), { id } = record(c, act, out);
-    if (c.mode === 'test') {
-      s.test.open = null;
-      const done = s.rounds.filter(x => x.test === s.test.id).length >= s.test.size;
-      explain(id, c.f);
-      if (done) return finish();
-      save();
-      load('test');
-      return;
-    }
-    s.open = null;
-    save();
+    const { id } = record(c, act, T.play(c.plan, days(c)));
+    s.test.open = null;
     explain(id, c.f);
-    c.phase = 'replay';
-    c.until = limit(c);
-    side();
-    draw();
-    toChart();
-    run(true);
+    if (complete()) return finish();
+    save();
+    load();
   }
   // ── A managed position: the days go by, and stop where there is something to decide ──
   const playing = c => c?.phase === 'replay' || c?.phase === 'manage' && !c.asking;
@@ -176,8 +164,8 @@ export function createTraining({ get, set, onTab }) {
   const whyNow = c => (!c.sim.over && c.shown > c.sim.at ? c.sim.alerts : ['every']);
   function onward(c) {
     // A day that has gone by is not gone back to, also when what stops the days was changed after it.
-    c.sim = M.manage(c.plan, c.f, c.acts, false, (i, l) => (i < c.shown - 1 ? [] : s.prefs.events ? l : l.filter(k => M.ALWAYS.includes(k))));
-    Object.assign(c, M.nextStop(c.sim, c.acts, c.shown, s.prefs.every, c.since), { trail: M.trailOf(c.acts), trade: null });
+    c.sim = M.manage(c.plan, c.f, c.acts, false, (i, l) => (i < c.shown - 1 ? [] : M.worth(l, s.prefs.stops, i - (c.acts.at(-1)?.i ?? 0))));
+    Object.assign(c, M.nextStop(c.sim, c.acts, c.shown, Number(s.prefs.stops) || 0, c.since), { trail: M.trailOf(c.acts), trade: null });
     c.moves = c.sim.moves;
     c.live = M.levels(c.plan, c.acts);
     follow(c);
@@ -195,8 +183,8 @@ export function createTraining({ get, set, onTab }) {
   /** What is held now; with also: as it would be after the trade that is chosen. */
   const bookOf = (c, also) => M.book(c.plan, c.f, [...c.acts.filter(a => a.i < c.shown), ...(also && c.trade ? [{ i: c.shown - 1, ...c.trade }] : [])], held(c).fill);
   function keep(c) {   // where the position stands is kept, so that leaving the page does not lose it or give another try
-    if (c?.phase !== 'manage' || c.mode === 'test' && !s.test) return;
-    (c.mode === 'test' ? s.test : s).open = { symbol: c.symbol, date: c.date, pos: { ...c.plan, tags: c.tags, note: c.note, acts: c.acts, shown: c.shown, ...(c.idea ? { idea: c.idea } : {}) } };
+    if (c?.phase !== 'manage' || !s.test) return;
+    s.test.open = { symbol: c.symbol, date: c.date, pos: { ...c.plan, tags: c.tags, note: c.note, acts: c.acts, shown: c.shown, ...(c.idea ? { idea: c.idea } : {}) } };
     save();
   }
   // One above the other, as on a phone, the buttons of a decision are brought into sight.
@@ -206,8 +194,8 @@ export function createTraining({ get, set, onTab }) {
     if (c.sim.over && c.shown > c.sim.out.at) {
       const { id } = record(c, 'enter', c.sim.out);
       follow(c);
-      c.phase = c.mode === 'test' ? 'ended' : 'done';
-      (c.mode === 'test' ? s.test : s).open = null;
+      c.phase = 'ended';
+      s.test.open = null;
       save();
       explain(id, c.f);
     } else ask1(c, whyNow(c));
@@ -503,10 +491,10 @@ export function createTraining({ get, set, onTab }) {
     $('trainWhy').classList.toggle('is-why', asks);
     put($('trainLock'), asks ? lockText(c, away) : `${icon('lock')} ${c.trail ? `הסטופ נגרר, ${ltr(M.TRAILS[c.trail])}` : 'הסטופ נעול: רק מתקרב למחיר.'}`);
     const had = open ? bookOf(c) : null;
-    for (const b of box.querySelectorAll('[data-trail]')) { b.disabled = !asks; b.setAttribute('aria-pressed', String(b.dataset.trail === String(c.trail))); }
+    for (const b of box.querySelectorAll('[data-trail]')) { b.disabled = !open; b.setAttribute('aria-pressed', String(b.dataset.trail === String(c.trail))); }
     for (const b of box.querySelectorAll('[data-trade]')) {
       const [what, part] = b.dataset.trade.split(':'), most = what === 'buy' && !!had && !M.canBuy(had, Number(part));
-      b.disabled = !asks || most;
+      b.disabled = !open || most;
       b.title = most ? `אפשר להחזיק עד פי ${M.MOST_HELD} מהגודל הראשון` : '';
       b.setAttribute('aria-pressed', String(b.dataset.trade === (c.trade ? `${c.trade.do}:${c.trade.part}` : '')));
     }
@@ -518,19 +506,20 @@ export function createTraining({ get, set, onTab }) {
     put($('trainAfter'), bad ? '' : out ? cell('תוצאה סופית', R(b.banked), tone(b.banked)) : cell('מוחזק', size) + cell('מחיר כניסה ממוצע', b ? ltr(b.avg.toFixed(1)) : '–') + cell('תוצאה בסטופ', ...end('stop')) + cell('תוצאה ביעד', ...end('target')));
     const left = c.beat === null ? 0 : c.beat - c.shown, days1 = left === 1 ? 'נר אחד' : `${left} נרות`;
     put($('trainNext'), asks ? c.next ? 'היעד הבא כבר מסומן, ואפשר להזיז אותו.' : 'מכירה וקנייה בסגירת היום, באחוזים ממה שמוחזק.' : !open ? 'הימים רצים עד שהמחיר מגיע לכניסה.'
-      : left > 0 ? `העצירה הבאה: בעוד ${days1}${s.prefs.events ? ', או קודם באירוע' : ', או קודם ביעד'}.` : s.prefs.events ? 'העצירה הבאה: באירוע הקרוב.' : 'העצירה הבאה: ביעד או בסוף הזמן.');
+      : left > 0 ? `העצירה הבאה: בעוד ${days1}, או קודם ביעד.` : s.prefs.stops === 'events' ? 'העצירה הבאה: ביעד או באירוע.' : 'העצירה הבאה: ביעד או בסוף הזמן.');
   }
   const KEYS = '<p class="sub tr-keys"><kbd>רווח</kbd> עצירה והמשך <kbd>→</kbd> נר אחד</p>';
   const chooser = (key, name, list, on) => `<div class="seg tr-hold" role="group" aria-label="${name}"><span>${name}</span>${list.map(([v, t]) => `<button type="button" data-${key}="${v}" aria-pressed="${v === on}">${t}</button>`).join('')}</div>`;
   const paceRow = () => chooser('pace', 'שניות לנר', T.PACES.map(v => [v, ltr(v)]), s.prefs.pace);
-  const paces = () => `<div class="tr-pace">${paceRow()}${chooser('every', 'נרות לעצירה', T.BEATS.map(v => [v, v || 'בלי']), s.prefs.every)}${chooser('events', 'עצירה באירוע', [['1', 'כן'], ['', 'לא']], s.prefs.events ? '1' : '')}
-    <p class="sub">אירוע: קרוב ליעד, ירידה של ${ltr('1R')} מהשיא או חציית ממוצע 50. ביעד ובסוף הזמן עוצרים תמיד.</p></div>`;
+  const STOP_AT = { few: 'ביעד', events: 'באירוע' };
+  const paces = () => `<div class="tr-pace">${paceRow()}${chooser('stops', 'לעצור', T.STOPS.map(v => [v, STOP_AT[v] || v]), s.prefs.stops)}
+    <p class="sub">אירוע: ירידה של ${ltr('1R')} מהשיא או חציית ממוצע 50. מספר: כל כמה נרות. ביעד ובסוף הזמן עוצרים תמיד.</p></div>`;
   /** The pace, or what stops the days, was changed: it counts from this day on, also while they go by. */
   function paced(key, value) {
     const c = now();
     s.prefs[key] = value;
     save();
-    for (const b of root.querySelectorAll(`[data-${key}]`)) b.setAttribute('aria-pressed', String(b.dataset[key] === String(key === 'events' ? value ? '1' : '' : value)));
+    for (const b of root.querySelectorAll(`[data-${key}]`)) b.setAttribute('aria-pressed', String(b.dataset[key] === String(value)));
     if (key !== 'pace' && c?.phase === 'manage') { c.since = c.shown; if (!c.asking) { onward(c); manageNow(c); } }
     if (timer) run(true);
   }
@@ -578,42 +567,25 @@ export function createTraining({ get, set, onTab }) {
   }
   // Beside the chart, the main button has one fixed place in every stage: under a head and a middle of fixed heights (.tr-head, .tr-mid),
   // where what is decided on stands, and above all the rest (.tr-low). On a phone the parts simply follow each other.
-  // A round is decided one step at a time: what to do (c.pick: 1 long, -1 short, 0 pass), one list of reasons for just that, and then
-  // the plan, for an entry, with the button that does it. A step appears in its turn, and once it is there it stays (c.step).
-  // The strategy of an entry (c.way): its id, '' for none, undefined while it was not said. In practice it is the one that is in focus; in a test it is
-  // chosen each time, so an entry waits for it. c.met: the rules that were there. c.sure: how sure the user is, 1 to 3.
-  const ways = c => (c.pick ? plansFor(s.plans, c.pick) : []), wayOf = c => ways(c).find(p => p.id === c.way);
-  const wayFirst = c => (c.mode === 'practice' && ways(c).some(p => p.id === s.prefs.focus) ? s.prefs.focus : c.mode === 'practice' ? '' : undefined);
-  const ideaNow = c => { const p = wayOf(c); return p ? goodIdea({ id: p.id, v: p.v, ok: p.rules.every((_, i) => c.met?.includes(i)), sure: c.sure }) : null; };
-  const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick && (!ways(c).length || c.way !== undefined)) && !!(c.tags.length || c.note.trim() || act === 'enter' && wayOf(c));
-  function wayRow(c) {
-    const list = ways(c), p = wayOf(c);
-    if (!list.length) return s.plans.length ? '' : `<p class="sub">רוצה לדעת איזו שיטה עובדת? <button type="button" class="link-btn" data-tab="plans">הגדרת אסטרטגיה</button></p>`;
-    return `<select id="trainWay" aria-label="אסטרטגיה">${c.way === undefined ? '<option value="?" selected>בחירת אסטרטגיה…</option>' : ''}${list.map(q => `<option value="${esc(q.id)}"${q === p ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}<option value=""${c.way === '' ? ' selected' : ''}>בלי אסטרטגיה</option></select>
-      ${p ? `<div class="tr-met" role="group" aria-label="מה מתקיים בגרף">${p.rules.map((t, i) => `<label><input type="checkbox" data-met="${i}"${c.met?.includes(i) ? ' checked' : ''} /><span>${esc(t)}</span></label>`).join('')}</div>${chooser('sure', 'כמה בטוח?', [[1, 'קצת'], [2, 'בינוני'], [3, 'מאוד']], c.sure)}` : ''}`;
-  }
-  // Another strategy: only the list of the reasons is drawn again, and what was chosen before stays.
-  function pickWay(c, id) {
-    Object.assign(c, { way: id, met: [], sure: undefined });
-    const box = $('trainSide').querySelector('.tr-mid'), t = document.createElement('template');
-    t.innerHTML = planSide(c);
-    box.replaceChildren(...t.content.querySelector('.tr-mid').childNodes);
-    steps();
-    split();
-    $('trainWay').focus({ preventScroll: true });
-  }
-  const reachedStep = (c, id) => (id === 'why' ? c.step >= 2 : c.step >= 3 && (id === 'go' || !!c.pick));
+  // A round is decided with one choice (bring it down to as few presses as can be: the user's request, 27.12.2026): a strategy, which also says
+  // the side, or a side, or a pass. c.pick: 1 long, -1 short, 0 pass; c.way: the id of the strategy, '' for none. The rules of a strategy are
+  // marked as met from the start, and what is not there is unmarked (c.met). Only an entry with no strategy needs a reason.
+  const WAYS = () => s.plans.filter(p => !p.old).flatMap(p => (p.side ? [p.side] : [1, -1]).map(k => [p, k]));
+  const wayOf = c => (c.pick && c.way ? plansFor(s.plans, c.pick).find(p => p.id === c.way) : undefined);
+  const ideaNow = c => { const p = wayOf(c); return p ? goodIdea({ id: p.id, v: p.v, ok: p.rules.every((_, i) => c.met.includes(i)) }) : null; };
+  const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick && !!(wayOf(c) || c.tags.length || c.note.trim()));
   function planSide(c) {
-    const act = c.pick === 0 ? 'pass' : 'enter', why = act === 'pass' ? T.PASSES : T.whysOf(c.plan.side).enter, ask = act === 'pass' ? 'למה לוותר?' : c.plan.side > 0 ? 'למה לונג?' : 'למה שורט?';
-    const step = id => `data-step="${id}" data-fold${reachedStep(c, id) ? '' : ' hidden'}`;
-    return `<div class="tr-head tr-step"><h3><i>1</i>לונג, שורט או ויתור?</h3><div class="seg tr-side" role="group" aria-label="מה עושים עם הגרף"><button type="button" data-side="1" aria-pressed="${c.pick === 1}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.pick === -1}">${icon('arrow-down-right')} שורט</button><button type="button" data-side="0" aria-pressed="${c.pick === 0}">${icon('x')} ויתור</button></div></div>
-      <div class="tr-scroll tr-mid">${c.pick === undefined ? '<p class="sub tr-first">אחרי הבחירה יופיעו כאן הסיבות.</p>' : ''}<div class="tr-step" ${step('why')}><h3><i>2</i>${ask} <span class="sub">${act === 'enter' && ways(c).length ? 'איזו אסטרטגיה?' : 'לפחות סיבה אחת, או במילים שלך'}</span></h3>${act === 'enter' ? wayRow(c) : ''}${act === 'enter' && wayOf(c) ? '<p class="sub tr-more">סיבות נוספות, לא חובה</p>' : ''}
-      <div class="inv-chips" role="group" aria-label="${ask}">${reasons(why, c.tags, act)}</div>
-      <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label></div></div>
-      <div class="form-actions tr-go${reachedStep(c, 'go') ? '' : ' is-early'}"><button type="button" class="btn-primary" data-do="commit">ביצוע</button></div><p class="note" id="trainMsg" role="alert"></p>
-      <div class="tr-scroll tr-low"><div class="tr-step" ${step('plan')}><h3><i>3</i>התוכנית</h3><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
+    const act = c.pick === 0 ? 'pass' : 'enter', why = act === 'pass' ? T.PASSES : T.whysOf(c.plan.side).enter, p = wayOf(c), list = WAYS(), chosen = c.pick !== undefined, to = c.plan.side > 0 ? 'לונג' : 'שורט';
+    const words = `<div class="inv-chips" role="group" aria-label="סיבות">${reasons(why, c.tags, act)}</div>
+      <label class="tr-words"><span>הסבר במילים שלך</span><textarea id="trainNote" rows="2" maxlength="1000" placeholder="מה ראית בגרף, ומה יגיד לך שטעית?">${esc(c.note)}</textarea></label>`;
+    return `<div class="tr-head tr-step"><h3>מה עושים?</h3><div class="seg tr-side" role="group" aria-label="מה עושים עם הגרף"><button type="button" data-side="1" aria-pressed="${c.pick === 1}">${icon('arrow-up-right')} לונג</button><button type="button" data-side="-1" aria-pressed="${c.pick === -1}">${icon('arrow-down-right')} שורט</button><button type="button" data-side="0" aria-pressed="${c.pick === 0}">${icon('x')} ויתור</button></div></div>
+      <div class="tr-scroll tr-mid">${list.length ? `<div class="inv-chips tr-ways" role="group" aria-label="כניסה לפי אסטרטגיה">${list.map(([q, k], i) => `<button type="button" class="inv-chip" data-way="${esc(q.id)}|${k}" aria-pressed="${q === p && k === c.pick}"${i < 9 ? ` title="מקש ${i + 1}"` : ''}>${icon(k > 0 ? 'arrow-up-right' : 'arrow-down-right', k > 0 ? 'is-gain' : 'is-loss')} ${esc(q.name)}</button>`).join('')}</div>` : '<p class="sub">רוצה לדעת איזו שיטה עובדת? <button type="button" class="link-btn" data-tab="plans">הגדרת אסטרטגיה</button></p>'}
+      ${p ? `<div class="tr-step"><p class="sub">לא מתקיים בגרף? מבטלים את הסימון.</p><div class="tr-met" role="group" aria-label="מה מתקיים בגרף">${p.rules.map((t, i) => `<label><input type="checkbox" data-met="${i}"${c.met.includes(i) ? ' checked' : ''} /><span>${esc(t)}</span></label>`).join('')}</div>
+      <details class="tr-extra"><summary>סיבות והסבר, לא חובה</summary>${words}</details></div>` : chosen ? `<div class="tr-step"><p class="sub">${act === 'pass' ? 'למה לוותר? לא חובה.' : `למה ${to}? לפחות סיבה אחת, או במילים שלך.`}</p>${words}</div>` : ''}</div>
+      <div class="form-actions tr-go${chosen ? '' : ' is-early'}"><button type="button" class="btn-primary" data-do="commit">${!chosen ? 'ביצוע' : act === 'pass' ? 'ויתור, לגרף הבא' : `כניסה ל${to}`}</button></div><p class="note" id="trainMsg" role="alert"></p>
+      <div class="tr-scroll tr-low"><div class="tr-step" data-step="plan" data-fold${c.pick ? '' : ' hidden'}><h3>התוכנית</h3><div class="tr-nums">${field('entry', 'כניסה')}${field('stop', 'סטופ')}${field('target', 'יעד')}</div>
       <div class="seg tr-hold" role="group" aria-label="זמן החזקה מרבי, בימי מסחר"><span>החזקה עד</span>${T.HOLDS.map(n => `<button type="button" data-hold="${n}" aria-pressed="${n === c.plan.hold}"${holds(c).includes(n) ? '' : ' disabled'}>${n} יום</button>`).join('')}</div>
-      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div>${pastBox(c)}</div>`;
+      <p class="tr-ratio" id="trainRatio"></p><p class="sub" id="trainOrder"></p></div><p class="sub tr-keys">${list.length ? `<kbd>${ltr('1–9')}</kbd> אסטרטגיה ` : ''}<kbd>0</kbd> ויתור <kbd>רווח</kbd> אישור</p>${pastBox(c)}</div>`;
   }
   // How the same choice and the same reasons went before. The open test is left out, so that nothing of it is told before its end,
   // and so is the round that is on the screen.
@@ -636,14 +608,8 @@ export function createTraining({ get, set, onTab }) {
   function steps() {
     const c = now(), box = $('trainSide'), go = box?.querySelector('.tr-go');
     if (!go) return;
-    const was = c.step, ready = canDo(c, c.pick ? 'enter' : 'pass');
-    c.step = Math.max(c.step || 1, c.pick === undefined ? 1 : ready ? 3 : 2);
-    for (const el of box.querySelectorAll('[data-step]')) el.hidden = !reachedStep(c, el.dataset.step);
-    go.classList.toggle('is-early', !reachedStep(c, 'go'));
-    go.querySelector('button').disabled = !ready;
+    go.querySelector('button').disabled = !canDo(c, c.pick ? 'enter' : 'pass');
     $('trainPast').innerHTML = pastBody(c);
-    // One above the other, as on a phone, what has just appeared is brought into sight, once it is fully open.
-    if (was && c.step > was && !beside(root.querySelector('.tr-grid')) && document.activeElement?.id !== 'trainNote') Promise.allSettled(box.getAnimations({ subtree: true }).map(a => a.finished)).then(() => (c.step === 3 ? go : box.querySelector('[data-step="why"]')).scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
   function live(c) {
     const el = $('trainLive');
@@ -759,7 +725,7 @@ export function createTraining({ get, set, onTab }) {
     return `<div class="tr-head"><p class="tr-paper"><b dir="ltr">${esc(r.symbol)}</b><span>${ltr(esc(name))}</span><span class="sub">יום ההחלטה ${day(r.date)}</span></p>
       <div class="tr-verdict"><span class="tr-did">${passed ? 'ויתרת, לא נכנסת' : none(r) ? 'רצית להיכנס, ולא נכנסת' : `נכנסת ל${to}`}</span>${head ? `<p class="tr-result${passed ? ` is-${v || 'wait'}` : ''}">${head}</p>` : ''}</div></div>
       <div class="tr-scroll tr-mid">${parts(['מה קרה', 'סימנים ולקח'])}<div data-in="0">${facts(c)}</div></div>
-      <div class="form-actions is-ask">${c.mode === 'practice' ? '<button type="button" class="btn-primary" data-do="next">הגרף הבא</button>' : c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי</button></div>
+      <div class="form-actions is-ask">${c.list.at(-1) !== r.id ? '<button type="button" class="btn-primary" data-do="after">העסקה הבאה</button>' : `<button type="button" class="btn-primary" data-do="back">${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button>`}${c.shown < limit(c) ? '<button type="button" class="btn-ghost" data-do="rest">מה קרה אחר כך</button>' : ''}<button type="button" class="btn-ghost" data-do="again">${icon('rotate-ccw')} ריפליי</button></div>
       <div class="tr-scroll tr-low">
       ${acts.length ? `<div data-in="0"><h3>מה החלטת בדרך</h3><ol class="tr-acts">${acts.map((a, i) => `<li><b>${i + 1}</b><span>יום ${a.i + 1}: ${actText(c, a)}</span></li>`).join('')}</ol></div>` : ''}
       <div data-in="1">${signsText(r)}${passed && r.why ? `<details class="tr-mine"><summary>לשנות את הסיווג</summary><div class="inv-chips" role="group" aria-label="סיווג הוויתור">${Object.entries(T.VERDICTS).map(([k, t]) => `<button type="button" class="inv-chip" data-mine="${k}" aria-pressed="${k === v}">${t}</button>`).join('')}</div></details>` : ''}${r.tags?.length || r.note ? `<h3>מה כתבת לפני</h3>${r.tags?.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}${r.note ? `<p class="tr-note">${esc(r.note)}</p>` : ''}` : ''}
@@ -796,7 +762,7 @@ export function createTraining({ get, set, onTab }) {
     for (const el of box.querySelectorAll(':scope > :is(.tr-head, .tr-scroll) > *, :scope > :is(.seg, .sub, .tr-facts), :scope > :is(.tr-play, .form-actions) > :not(.btn-primary)')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
   }
   // The buttons of two stages share a place: a press meant for the one that has just gone does not count for the one that came.
-  const tooSoon = b => b.matches('#trainSide .btn-primary') && performance.now() - shownAs.at < 450;
+  const tooSoon = b => b.matches('#trainSide .btn-primary') && performance.now() - shownAs.at < 200;
   function board(c, top = c.mode === 'review' ? reviewBar(c) : '') {
     if (c.phase === 'load') return `${top}<section class="card empty-card tr-wait"><h2>טוען גרף…</h2><p class="sub">מחירים יומיים אמיתיים.</p></section>`;
     if (c.phase === 'error') return `${top}<section class="card empty-card"><h2>${esc(c.error)}</h2><button type="button" class="btn-primary" data-do="retry">ניסיון נוסף</button></section>`;
@@ -805,14 +771,6 @@ export function createTraining({ get, set, onTab }) {
       <div class="tr-line"><div class="tr-read" id="trainRead"></div><div class="seg tr-days" role="group" aria-label="כמה ימים לראות"><span>ימים</span>${[60, 120, 200].map(d => `<button type="button" data-days="${d}" aria-pressed="${d === n}">${d}</button>`).join('')}</div></div><div id="trainChart" dir="ltr"></div>
       <p class="sub tr-foot">נרות יומיים אמיתיים. המחיר מנורמל: הסגירה ביום ההחלטה היא 100.<span id="trainHint"> גוררים את הקווים על הגרף, או מקלידים מספרים.</span></p></section>
       <section class="card tr-panel" id="trainSide"></section></div>`;
-  }
-
-  // Practice may be given to one strategy: it is chosen here once, and stays chosen from chart to chart.
-  function focusBar() {
-    const list = s.plans.filter(p => !p.old);
-    if (!list.length) return '';
-    const x = studies(s).find(q => q.plan.id === s.prefs.focus && !q.plan.old);
-    return `<section class="card tr-progress tr-focus"><label><b>מתאמנים על</b> <select id="trainFocus"><option value="">הכול</option>${list.map(p => `<option value="${esc(p.id)}"${p === x?.plan ? ' selected' : ''}>${esc(p.name)}, ${SIDES[p.side]}</option>`).join('')}</select></label><span class="sub">${x ? `${x.practice.n === 1 ? 'כניסה אחת' : `${x.practice.n} כניסות`} באימון${x.practice.n ? `, ${R(x.practice.avg)} בממוצע` : ''}. מה שקובע הוא הבחינות.` : 'אפשר לבחור אסטרטגיה אחת ולתרגל רק אותה.'}</span></section>`;
   }
 
   // ── A test ──
@@ -926,6 +884,7 @@ export function createTraining({ get, set, onTab }) {
   }
   // One page of statistics: one choice of what is counted, on top, and everything under it is of the same entries.
   function counted() {
+    if (!T.practiceOf(s).length) look.of = 'test';   // nothing to choose between
     const tests = T.testsOf(s).flatMap(t => t.rounds), all = look.of === 'test' ? tests : look.of === 'practice' ? T.practiceOf(s) : [...T.practiceOf(s), ...tests], plan = s.plans.find(p => p.id === look.plan);
     const list = plan ? roundsOf(plan, all) : all;
     return look.side ? list.filter(r => r.act === 'enter' && r.side === look.side) : list;
@@ -954,10 +913,10 @@ export function createTraining({ get, set, onTab }) {
   const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
   function statsPage() {
     const list = counted(), st = T.stats(list), chips = (name, key, all) => `<div class="seg" role="group" aria-label="${name}">${all.map(([k, t]) => `<button type="button" data-look="${key}:${k}" aria-pressed="${String(look[key]) === String(k)}">${t}</button>`).join('')}</div>`;
-    const pick = `<section class="card tr-look"><div class="tr-looks">${chips('מאיפה הנתונים', 'of', [['test', 'בחינות'], ['practice', 'אימונים'], ['all', 'הכול']])}${s.plans.length ? `<select id="statPlan" aria-label="אסטרטגיה"><option value="">כל האסטרטגיות</option>${s.plans.map(p => `<option value="${esc(p.id)}"${p.id === look.plan ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}${chips('כיוון', 'side', [[0, 'שני הכיוונים'], [1, 'לונג'], [-1, 'שורט']])}${chips('יחידה', 'unit', [['R', 'R'], ['pct', '%']])}${memory()}</div>
+    const pick = `<section class="card tr-look"><div class="tr-looks">${T.practiceOf(s).length ? chips('מאיפה הנתונים', 'of', [['test', 'בחינות'], ['practice', 'אימונים קודמים'], ['all', 'הכול']]) : ''}${s.plans.length ? `<select id="statPlan" aria-label="אסטרטגיה"><option value="">כל האסטרטגיות</option>${s.plans.map(p => `<option value="${esc(p.id)}"${p.id === look.plan ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}${chips('כיוון', 'side', [[0, 'שני הכיוונים'], [1, 'לונג'], [-1, 'שורט']])}${chips('יחידה', 'unit', [['R', 'R'], ['pct', '%']])}${memory()}</div>
       ${st.entered ? `<nav class="inv-chips" aria-label="מעבר לחלק">${CHAPTERS.map(([k, t]) => `<button type="button" class="inv-chip" data-jump="${k}">${t}</button>`).join('')}</nav>` : ''}</section>`;
     const score = kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, `${st.entered} כניסות, ${st.passed} ויתורים`);
-    const body = st.entered ? progressNumbers(list, look.unit, score, kpi) + analysis(list, st) : `<section class="card empty-card"><h2>${st.n ? 'עוד אין כניסות לנתח' : look.plan || look.side ? 'אין נתונים בסינון הזה' : look.of === 'practice' ? 'עוד אין אימונים' : 'עוד אין בחינות גמורות'}</h2><p class="sub">${look.of === 'test' ? 'הבחינות הן המקור העיקרי. אפשר לראות למעלה גם את האימונים.' : 'הנתונים מופיעים אחרי הכניסה הראשונה.'}</p><button type="button" class="btn-primary" data-tab="${look.of === 'practice' ? 'practice' : 'test'}">${look.of === 'practice' ? 'לאימון' : 'לבחינה'}</button></section>`;
+    const body = st.entered ? progressNumbers(list, look.unit, score, kpi) + analysis(list, st) : `<section class="card empty-card"><h2>${st.n ? 'עוד אין כניסות לנתח' : look.plan || look.side ? 'אין נתונים בסינון הזה' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הבחינה הראשונה שמסתיימת.</p><button type="button" class="btn-primary" data-tab="test">לבחינה</button></section>`;
     return pick + body + (look.of === 'practice' ? '' : testList(T.testsOf(s)));
   }
   const plots = () => { if (view === 'stats' && !cur.review) drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); };
@@ -967,16 +926,16 @@ export function createTraining({ get, set, onTab }) {
       return `<tr class="is-link" tabindex="0" role="button" data-round="${esc(r.id)}"><td>${numbered ? i + 1 : day(new Date(r.at).toLocaleDateString('sv')) + (r.test ? ' <small class="sub">בחינה</small>' : '')}</td><td><b dir="ltr">${esc(r.symbol)}</b> <small class="sub">${day(r.date)}</small></td><td>${r.act === 'enter' ? (r.side > 0 ? 'לונג' : 'שורט') : 'ויתור'}</td><td>${r.act === 'pass' ? (v ? T.VERDICTS[v] : 'בבדיקה') : none ? 'לא נכנסת' : `<b class="${tone(r.out.r)}">${R(r.out.r)}</b>`}</td><td class="tr-why">${esc([...(r.idea ? [s.plans.find(p => p.id === r.idea.id)?.name].filter(Boolean) : []), ...(r.tags || []), r.note, r.lesson && 'למדתי: ' + r.lesson].filter(Boolean).join(' · ').slice(0, 140))}</td></tr>`;
     }).join('')}</tbody></table></div>${list.length > max ? '<button type="button" class="btn-ghost" data-do="more">עוד שורות</button>' : ''}</section>`;
   }
-  const logList = () => [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)].filter(r => logOf === 'all' || !!r.test === (logOf === 'test')).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const logList = () => (T.practiceOf(s).length || (logOf = 'all'), [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)].filter(r => logOf === 'all' || !!r.test === (logOf === 'test')).sort((a, b) => (a.at < b.at ? 1 : -1)));
   function logPage() {
     if (cur.review?.from === 'log') return board(cur.review);
-    const list = logList(), pick = `<div class="tr-pick"><div class="seg" role="group" aria-label="מה להציג">${[['all', 'הכול'], ['practice', 'אימונים'], ['test', 'בחינות']].map(([k, t]) => `<button type="button" data-log="${k}" aria-pressed="${k === logOf}">${t}</button>`).join('')}</div>${memory()}</div>`;
+    const list = logList(), pick = `<div class="tr-pick">${T.practiceOf(s).length ? `<div class="seg" role="group" aria-label="מה להציג">${[['all', 'הכול'], ['test', 'בחינות'], ['practice', 'אימונים קודמים']].map(([k, t]) => `<button type="button" data-log="${k}" aria-pressed="${k === logOf}">${t}</button>`).join('')}</div>` : ''}${memory()}</div>`;
     return pick + (list.length ? rows(list, 'כל ההחלטות', logMax) : '<section class="card empty-card"><h2>היומן ריק</h2><p class="sub">כל החלטה נרשמת כאן, עם הסיבות ועם מה שקרה.</p></section>');
   }
 
   function render() {
     for (const b of tabs.querySelectorAll('[data-train]')) b.setAttribute('aria-selected', String(b.dataset.train === view));
-    root.innerHTML = view === 'practice' ? board(cur.practice, focusBar()) : view === 'test' ? testPage() : view === 'plans' ? plansPage(s) : view === 'stats' ? statsPage() : logPage();
+    root.innerHTML = view === 'test' ? testPage() : view === 'plans' ? plansPage(s) : view === 'stats' ? statsPage() : logPage();
     root.closest('section').classList.toggle('is-board', !!root.querySelector('.tr-grid, .tr-wait'));
     if (now()?.f) { fit(); side(); draw(); }
     plots();
@@ -987,8 +946,7 @@ export function createTraining({ get, set, onTab }) {
     if (v !== view) cur.review = null;
     view = v;
     if (v === 'test' && complete() && cur.test?.phase !== 'ended') { finish(); return; }   // the page was closed on the last answer
-    if (v === 'practice' && !cur.practice) { load('practice', s.open); return; }
-    if (v === 'test' && s.test && !cur.test && !testShown) { load('test', s.test.open); return; }
+    if (v === 'test' && s.test && !cur.test && !testShown) { load(s.test.open); return; }
     render();
   }
 
@@ -1005,14 +963,14 @@ export function createTraining({ get, set, onTab }) {
     keep(c);
   }
   const act = {
-    commit: () => decide(now().pick ? 'enter' : 'pass'), next: async () => { await load('practice'); toBoard(); },
-    play: () => { if (timer && now().phase === 'manage') pause(); else run(!timer); }, step: one, go: () => { if (complete()) finish(); else load('test').then(toBoard); },
+    commit: () => decide(now().pick ? 'enter' : 'pass'),
+    play: () => { if (timer && now().phase === 'manage') pause(); else run(!timer); }, step: one, go: () => { if (complete()) finish(); else load().then(toBoard); },
     walk: () => walk(false), wrong: () => walk(true), fresh: () => { $('trainNew').scrollIntoView({ block: 'center', behavior: motionOff() ? 'instant' : 'smooth' }); $('trainNew').querySelector('button').focus({ preventScroll: true }); },
     skip: () => { const c = now(); c.shown = c.until; if (c.phase === 'manage') reached(c); else end(c); },
     rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },
     back: () => { cur.review = null; render(); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
-    retry: () => { const c = now(); if (c.mode === 'review') review(c.round.id, c.from, c.list); else load(c.mode, c.mode === 'test' ? s.test?.open : s.open); },
+    retry: () => { const c = now(); if (c.mode === 'review') review(c.round.id, c.from, c.list); else load(s.test?.open); },
     stop: async () => {
       const n = answered();
       if (!await ask(n ? `לסיים עכשיו? הציון יחושב לפי ${n} מתוך ${s.test.size} גרפים.${now()?.phase === 'manage' ? ' הפוזיציה הפתוחה לא תיספר.' : ''}` : 'לבטל את הבחינה? עוד לא ענית על אף גרף.', { yes: n ? 'סיום' : 'ביטול הבחינה' })) return;
@@ -1020,11 +978,13 @@ export function createTraining({ get, set, onTab }) {
     },
     memory: () => openMemory({ state: () => s, keep: rounds => { s.rounds = rounds; if (testShown && !T.testsOf(s).some(t => t.id === testShown)) testShown = null; save(); render(); } }),
   };
-  function pick(c, k) {
-    if (c.pick === k) return;
-    c.tags = k && c.pick ? T.turnTags(c.tags, c.pick, k) : [];   // the reasons of an entry are not those of a pass
-    c.pick = k;
-    if (!ways(c).some(p => p.id === c.way)) Object.assign(c, { way: wayFirst(c), met: [], sure: undefined });
+  // A second press on a pass is the pass itself.
+  function pick(c, k, way = '') {
+    if (c.pick === k && (c.way || '') === way) { if (!k) decide('pass'); return; }
+    if (c.pick !== k) c.tags = k && c.pick ? T.turnTags(c.tags, c.pick, k) : [];   // the reasons of an entry are not those of a pass
+    const first = c.pick === undefined;
+    Object.assign(c, { pick: k, way });
+    c.met = wayOf(c)?.rules.map((_, i) => i) || [];
     if (!k && T.planError(c.plan)) c.plan = { ...T.firstPlan(c.f, c.plan.side), hold: c.plan.hold };
     if (k && k !== c.plan.side) {
       const p = c.plan, risk = Math.abs(p.entry - p.stop), gain = Math.abs(p.target - p.entry);
@@ -1038,11 +998,15 @@ export function createTraining({ get, set, onTab }) {
     steps();
     split();
     draw();
-    root.querySelector(`[data-side="${k}"]`).focus({ preventScroll: true });
+    const on = [...root.querySelectorAll('#trainSide [data-way], #trainSide [data-side]')].find(b => (way ? b.dataset.way === `${way}|${k}` : b.dataset.side === String(k)));
+    pressed = on;
+    on?.focus({ preventScroll: true });
+    // One above the other, as on a phone, the button that does it is brought into sight, once what came in is fully open.
+    if (first && !beside(root.querySelector('.tr-grid'))) Promise.allSettled($('trainSide').getAnimations({ subtree: true }).map(a => a.finished)).then(() => $('trainSide')?.querySelector('.tr-go')?.scrollIntoView({ block: 'nearest', behavior: motionOff() ? 'instant' : 'smooth' }));
   }
   function press(e) {
-    const b = e.target.closest('[data-do], [data-act], [data-loose], [data-trail], [data-tally], [data-trade], [data-part], [data-tag], [data-signs], [data-side], [data-hold], [data-show], [data-days], [data-pace], [data-every], [data-events], [data-sure], [data-look], [data-jump], [data-mine], [data-size], [data-log], [data-tab], [data-round], [data-test]');
-    const way = e.target.closest('[data-plan-new], [data-plan-like], [data-plan-edit], [data-plan-focus], [data-plan-back], [data-plan-drop]');
+    const b = e.target.closest('[data-do], [data-act], [data-loose], [data-trail], [data-tally], [data-trade], [data-part], [data-tag], [data-signs], [data-side], [data-hold], [data-show], [data-days], [data-pace], [data-stops], [data-way], [data-look], [data-jump], [data-mine], [data-size], [data-log], [data-tab], [data-round], [data-test]');
+    const way = e.target.closest('[data-plan-new], [data-plan-like], [data-plan-edit], [data-plan-back], [data-plan-drop]');
     if (way && root.contains(way)) { pressPlan(way, () => s, change => { Object.assign(s, change); save(); if (view === 'plans') render(); }); return; }
     if (!b || !root.contains(b)) return;
     if (tooSoon(b)) return;
@@ -1050,6 +1014,8 @@ export function createTraining({ get, set, onTab }) {
     if (d.do) act[d.do]();
     else if (d.act) manage();
     else if (d.loose !== undefined) { c.loose = true; numbers(); $('train-stop').focus({ preventScroll: true }); }
+    // Pressed while the days go by: they stop, and it is chosen.
+    else if ((d.trail || d.trade) && !c.asking && (pause(), !c.asking)) return;
     else if (d.trail) pickTrail(c, d.trail === '0' ? 0 : d.trail);
     else if (d.tally !== undefined) { s.prefs.tally = !!d.tally; for (const x of root.querySelectorAll('[data-tally]')) x.setAttribute('aria-pressed', String(x === b)); $('trainPast').innerHTML = pastBody(c); save(); }
     else if (d.trade) { const [what, part] = d.trade.split(':'), same = c.trade?.do === what && c.trade.part === Number(part); c.trade = same ? null : { do: what, part: Number(part) }; numbers(); draw(); }
@@ -1060,12 +1026,12 @@ export function createTraining({ get, set, onTab }) {
     else if (d.hold) { c.plan.hold = s.prefs.hold = Number(d.hold); for (const x of root.querySelectorAll('[data-hold]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
     else if (d.show) { s.prefs.show = s.prefs.show.includes(d.show) ? s.prefs.show.filter(k => k !== d.show) : [...s.prefs.show, d.show]; b.setAttribute('aria-pressed', String(s.prefs.show.includes(d.show))); save(); draw(); }
     else if (d.days) { s.prefs.days = Number(d.days); for (const x of root.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); save(); draw(); }
-    else if (d.sure) { c.sure = c.sure === Number(d.sure) ? undefined : Number(d.sure); for (const x of root.querySelectorAll('[data-sure]')) x.setAttribute('aria-pressed', String(Number(x.dataset.sure) === c.sure)); }
+    else if (d.way) { const [id, k] = d.way.split('|'); pick(c, Number(k), id); }
     else if (d.look) { const [k, v] = d.look.split(':'); look[k] = k === 'side' ? Number(v) : v; render(); root.querySelector(`[data-look="${d.look}"]`)?.focus({ preventScroll: true }); }
     else if (d.jump) { const to = $('stat-' + d.jump); to.scrollIntoView({ block: 'start', behavior: motionOff() ? 'instant' : 'smooth' }); to.focus({ preventScroll: true }); }
-    else if (d.pace) paced('pace', Number(d.pace)); else if (d.every) paced('every', Number(d.every)); else if (d.events !== undefined) paced('events', !!d.events);
+    else if (d.pace) paced('pace', Number(d.pace)); else if (d.stops) paced('stops', Number(d.stops) || d.stops);
     else if (d.mine) { c.round.mine = d.mine; save(); side(); root.querySelector(`[data-mine="${d.mine}"]`)?.focus({ preventScroll: true }); }
-    else if (d.size) { testShown = null; s.test = { id: 't' + Date.now().toString(36), size: Number(d.size), at: new Date().toISOString(), open: null }; save(); load('test'); scrollTo({ top: 0 }); }
+    else if (d.size) { testShown = null; s.test = { id: 't' + Date.now().toString(36), size: Number(d.size), at: new Date().toISOString(), open: null }; save(); load(); scrollTo({ top: 0 }); }
     else if (d.log) { logOf = d.log; logMax = 60; render(); }
     else if (d.tab) onTab(d.tab);
     else if (d.round) review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : logList()).map(r => r.id));
@@ -1079,19 +1045,22 @@ export function createTraining({ get, set, onTab }) {
     else if (t.id === 'trainNote') { c.note = t.value; steps(); }
     else if (t.id === 'trainLesson') c.round.lesson = t.value.slice(0, 1000);
   });
-  // While a position is played: the space bar stops and goes on, and the right arrow goes on by one day. A button that was reached with the
-  // keyboard keeps its own space bar; one that was only pressed with the mouse does not. A key that is held down never passes a stop.
+  // The space bar is the main button in every stage: it enters, stops, goes on, and brings the next chart. The digits choose a strategy, 0 is a
+  // pass, and the right arrow goes on by one day. A button that was reached with the keyboard keeps its own space bar; one that was only
+  // pressed with the mouse does not. A key that is held down never passes a stop.
   let pressed = null;
   root.addEventListener('pointerdown', e => { pressed = e.target.closest?.('button') || null; });
   document.addEventListener('keydown', e => {
-    const c = now(), on = document.activeElement, space = e.key === ' ';
-    if (!space && e.key !== 'ArrowRight' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !['manage', 'replay'].includes(c?.phase) || !root.getClientRects().length) return;
-    if (e.target.closest?.('input, textarea, select, [contenteditable], [role="tablist"], [role="menu"], [role="dialog"], dialog') || document.querySelector('dialog[open]')) return;
-    const main = $('trainMain') || $('trainPlay');
-    if (space && on?.matches?.('button, a, summary, [role="button"]') && on !== pressed && on !== main) return;
+    const c = now(), on = document.activeElement, space = e.key === ' ', plan = c?.phase === 'plan', digit = plan && /^[0-9]$/.test(e.key);
+    if (!space && !digit && e.key !== 'ArrowRight' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !['plan', 'ended', 'manage', 'replay'].includes(c?.phase) || !root.getClientRects().length) return;
+    if (e.target.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable], [role="tablist"], [role="menu"], [role="dialog"], dialog') || document.querySelector('dialog[open]')) return;
+    const main = $('trainSide')?.querySelector('.btn-primary');
+    if (!main || !space && !digit && !['manage', 'replay'].includes(c.phase)) return;
+    if (space && on?.matches?.('button, a, summary, input, [role="button"]') && on !== pressed && on !== main) return;
     e.preventDefault();
-    if (e.repeat && (space || c.asking) || tooSoon(main)) return;
-    if (!space) one(); else if (!c.asking || !c.trade) main.click();
+    if (e.repeat && (space || digit || c.asking) || tooSoon(main)) return;
+    if (digit) { if (e.key === '0') pick(c, 0); else { const w = WAYS()[e.key - 1]; if (w) pick(c, w[1], w[0].id); } }
+    else if (!space) one(); else main.click();
   });
   // The left arrow goes on and the right one goes back, as the buttons stand on the page.
   document.addEventListener('keydown', e => {
@@ -1102,9 +1071,7 @@ export function createTraining({ get, set, onTab }) {
   });
   root.addEventListener('change', e => {
     const c = now(), t = e.target;
-    if (t.id === 'trainWay' && t.value !== '?') pickWay(c, t.value);
-    else if (t.id === 'statPlan') { look.plan = t.value; render(); $('statPlan')?.focus({ preventScroll: true }); }
-    else if (t.id === 'trainFocus') { s.prefs.focus = t.value; save(); const top = root.querySelector('.tr-focus'); if (top) top.outerHTML = focusBar(); if (c?.phase === 'plan' && c.pick) pickWay(c, wayFirst(c)); }
+    if (t.id === 'statPlan') { look.plan = t.value; render(); $('statPlan')?.focus({ preventScroll: true }); }
     else if (t.dataset.met) { const i = Number(t.dataset.met); c.met = t.checked ? [...(c.met || []), i] : c.met.filter(x => x !== i); }
   });
   root.addEventListener('change', e => { if (e.target.id === 'trainLesson') { now().round.lesson = e.target.value.trim().slice(0, 1000); save(); } });

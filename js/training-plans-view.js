@@ -17,23 +17,23 @@ const says = x => ({
 }[x.state]);
 
 export const studies = s => { const tests = T.testsOf(s).flatMap(t => t.rounds), practice = T.practiceOf(s); return P.ranked(s.plans.map(p => P.planStudy(p, tests, practice))); };
-function card({ plan, test: x, practice, kept, broke, sure }, focus, used) {
+function card({ plan, test: x, practice, kept, broke, sure }, used) {
   const row = (name, value, more = '', cls = '') => `<div><dt>${name}</dt><dd class="${cls}">${value}${more ? `<small>${more}</small>` : ''}</dd></div>`;
   const pair = (name, list) => (list.every(([, q]) => q.n >= 3) ? row(name, list.map(([t, q]) => `${t} ${R(q.edge)}`).join(' · '), `היתרון על כניסה אקראית. ${list.map(([, q]) => entries(q.n)).join(', ')}`) : '');
   return `<section class="card tr-plan is-${x.state}${plan.old ? ' is-old' : ''}"><div class="card-head"><h2>${esc(plan.name)} <small class="sub">${SIDES[plan.side]}${plan.v > 1 ? `, גרסה ${plan.v}` : ''}</small></h2><b class="tr-state">${P.STATES[x.state]}</b></div>
     <div class="tr-toward"><span class="q-bar"><i style="--w:${Math.min(100, 100 * x.n / P.ENOUGH)}%"></i></span><small>${x.n} מתוך ${P.ENOUGH}</small></div><p class="sub">${says(x)}</p>
     <dl class="tr-facts">${x.n ? row('בבחינות', R(x.avg), 'בממוצע לכניסה', tone(x.avg)) + row('כניסה אקראית', R(x.random), 'אותו כיוון, סטופ, יעד וזמן') + row('היתרון', R(x.edge), '', x.n >= P.EARLY ? tone(x.edge) : '') : ''}
       ${x.manage === null ? '' : row('הניהול שלך', R(x.manage), 'מה שהוסיף לכל כניסה, מול מכירה ביעד', tone(x.manage))}${pair('כללים', [['התקיימו', kept], ['לא כולם', broke]])}${pair('ביטחון', [['נמוך', sure[0]], ['גבוה', sure[2]]])}
-      ${practice.n ? row('באימון', R(practice.avg), `${entries(practice.n)}. לא נספר בקביעה`) : ''}</dl>
+      ${practice.n ? row('באימונים קודמים', R(practice.avg), `${entries(practice.n)}. לא נספר בקביעה`) : ''}</dl>
     ${plan.rules.length ? `<ol class="tr-rules">${plan.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '<p class="sub">עוד לא נכתבו כללים.</p>'}
-    <div class="form-actions">${plan.old ? `<button type="button" class="btn-ghost" data-plan-back="${esc(plan.id)}">החזרה לשימוש</button>` : `<button type="button" class="btn-ghost is-strong" data-plan-focus="${esc(plan.id)}" aria-pressed="${focus}">${focus ? `${icon('check')} במיקוד באימון` : 'להתאמן עליה'}</button><button type="button" class="btn-ghost" data-plan-edit="${esc(plan.id)}">${icon('pencil')} עריכה</button><button type="button" class="btn-ghost" data-plan-drop="${esc(plan.id)}">${used ? 'הוצאה משימוש' : `${icon('trash-2')} מחיקה`}</button>`}</div></section>`;
+    <div class="form-actions">${plan.old ? `<button type="button" class="btn-ghost" data-plan-back="${esc(plan.id)}">החזרה לשימוש</button>` : `<button type="button" class="btn-ghost" data-plan-edit="${esc(plan.id)}">${icon('pencil')} עריכה</button><button type="button" class="btn-ghost" data-plan-drop="${esc(plan.id)}">${used ? 'הוצאה משימוש' : `${icon('trash-2')} מחיקה`}</button>`}</div></section>`;
 }
 const examples = s => { const left = P.EXAMPLES.filter(e => !s.plans.some(p => p.name === e.name)); return left.length ? `<div class="inv-chips" role="group" aria-label="דוגמאות להתחלה">${left.map(e => `<button type="button" class="inv-chip" data-plan-like="${esc(e.name)}">${icon('plus')} ${esc(e.name)}, ${SIDES[e.side]}</button>`).join('')}</div>` : ''; };
 export function plansPage(s) {
   const used = new Set(s.rounds.map(r => r.idea?.id)), all = studies(s), live = all.filter(x => !x.plan.old), old = all.filter(x => x.plan.old), add = '<button type="button" class="btn-primary" data-plan-new>אסטרטגיה חדשה</button>';
-  if (!all.length) return `<section class="card empty-card"><h2>מה עובד אצלך?</h2><p class="sub">כותבים אסטרטגיה ואת הכללים שלה. באימון מתרגלים אחת, ובבחינה בוחרים אסטרטגיה בכל כניסה. הבחינות קובעות מה עובד.</p><div class="form-actions">${add}</div><p class="sub">אפשר להתחיל מדוגמה ולשנות אותה:</p>${examples(s)}</section>`;
+  if (!all.length) return `<section class="card empty-card"><h2>מה עובד אצלך?</h2><p class="sub">כותבים אסטרטגיה ואת הכללים שלה. בבחינה נכנסים לפיה בלחיצה אחת, והבחינות קובעות מה עובד.</p><div class="form-actions">${add}</div><p class="sub">אפשר להתחיל מדוגמה ולשנות אותה:</p>${examples(s)}</section>`;
   return `<section class="card tr-walk"><div><h2>מה עובד אצלך</h2><p class="sub">רק בחינות גמורות קובעות. כל אסטרטגיה נמדדת מול כניסה ביום אקראי.</p></div><div class="form-actions">${add}</div>${examples(s)}</section>
-    <div class="q-cols tr-plans">${live.map(x => card(x, x.plan.id === s.prefs.focus, used.has(x.plan.id))).join('')}</div>${old.length ? `<details class="card"><summary>לא בשימוש (${old.length})</summary><div class="q-cols tr-plans">${old.map(x => card(x, false)).join('')}</div></details>` : ''}
+    <div class="q-cols tr-plans">${live.map(x => card(x, used.has(x.plan.id))).join('')}</div>${old.length ? `<details class="card"><summary>לא בשימוש (${old.length})</summary><div class="q-cols tr-plans">${old.map(x => card(x)).join('')}</div></details>` : ''}
     <section class="card"><p class="sub">מוקדם לדעת: פחות מ־${P.EARLY} כניסות. כיוון מבטיח: גם מזל נותן את זה לפעמים. מחזיק מעמד: מ־${P.ENOUGH} כניסות, ורק בערך אחת מ־100 אסטרטגיות אקראיות מגיעה לזה. הנתונים הם מחברות שנסחרות היום, בלי עמלות, ותוצאה באימון לא מבטיחה תוצאה בשוק.</p></section>`;
 }
 
@@ -60,11 +60,10 @@ export function pressPlan(b, state, keep) {
   if (d.planNew !== undefined) planForm(null, put);
   else if (d.planLike) planForm(P.EXAMPLES.find(e => e.name === d.planLike), put);
   else if (d.planEdit) { const p = find(d.planEdit); planForm(p, put, P.roundsOf(p, s.rounds).length > 0); }
-  else if (d.planFocus) keep({ prefs: { ...s.prefs, focus: s.prefs.focus === d.planFocus ? '' : d.planFocus } });
   else if (d.planBack) { const { old, ...p } = find(d.planBack); put(p); }
   else if (d.planDrop) {
-    const p = find(d.planDrop), focus = s.prefs.focus === p.id ? '' : s.prefs.focus, prefs = { ...s.prefs, focus };
-    if (s.rounds.some(r => r.idea?.id === p.id)) keep({ prefs, plans: s.plans.map(q => (q === p ? { ...p, old: true } : q)) });
-    else ask(`למחוק את "${p.name}"?`, { yes: 'מחיקה', danger: true }).then(yes => { if (yes) keep({ prefs, plans: state().plans.filter(q => q.id !== p.id) }); });
+    const p = find(d.planDrop);
+    if (s.rounds.some(r => r.idea?.id === p.id)) keep({ plans: s.plans.map(q => (q === p ? { ...p, old: true } : q)) });
+    else ask(`למחוק את "${p.name}"?`, { yes: 'מחיקה', danger: true }).then(yes => { if (yes) keep({ plans: state().plans.filter(q => q.id !== p.id) }); });
   }
 }

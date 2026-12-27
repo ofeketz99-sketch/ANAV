@@ -120,6 +120,9 @@ export function manage(plan, f, acts = [], firm = false, ask = (_, alerts) => al
   }
 }
 export const ALWAYS = ['target', 'time'];   // these stop the days also when the other events do not
+const EVENTS = [...ALWAYS, 'drop', 'average'], REST = 5;   // REST: days after a decision in which an event does not ask again
+/** Which of the things of a day are worth a stop. stops: 'events', or anything else for only what always stops; since: days from the last decision. */
+export const worth = (alerts, stops, since) => alerts.filter(k => (stops === 'events' && since >= REST ? EVENTS : ALWAYS).includes(k));
 /** Where the days stop next, counted in days shown: { until, beat }. beat: the stop of the pace the user chose, so many days after the
  *  entry, the last decision, or the day the pace was changed (since); null without one. An event, or the end, may come before it. */
 export function nextStop(sim, acts, shown, every, since = 0) {

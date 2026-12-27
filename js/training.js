@@ -8,7 +8,7 @@ import { goodPlans, goodIdea } from './training-plans.js';
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
 export const FAR = 1000;                     // and the most days that are kept after the decision, for a position that is held on past its time
-export const PACES = [2, 1, 0.5, 0.25, 0.1], BEATS = [5, 10, 20, 0];   // seconds for a day that is played; and days between two stops of a held position (0: only events)
+export const PACES = [2, 1, 0.5, 0.25, 0.1], STOPS = ['few', 'events', 5, 10, 20];   // seconds for a day that is played; and what stops a held position: only the target and the end of the time, also events, or every so many days
 const ORDER_DAYS = 10;                       // how long an order away from the price waits
 const LIMIT = 1000;                          // rounds kept
 const round = (v, d = 2) => Number(v.toFixed(d));
@@ -328,8 +328,8 @@ export function readTraining(v) {
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(({ idea, ...r }) => ({ ...r, ...(goodIdea(idea) ? { idea: goodIdea(idea) } : {}), ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, plans: goodPlans(o.plans), prefs: { focus: typeof p.focus === 'string' ? p.focus : '', show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, every: BEATS.includes(p.every) ? p.every : 10, events: p.events !== false, hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false },
-    open: openOf(o), test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: openOf(t) } : null,
+    version: 1, rounds, plans: goodPlans(o.plans), prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, stops: STOPS.includes(p.stops) ? p.stops : 'events', hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false },
+    test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: openOf(t) } : null,
   };
 }
 export const STAKE = 100;   // dollars put into each entry, only to say a result in money
@@ -340,7 +340,7 @@ export function yieldOf(r) {
   const pct = 100 * r.out.r * Math.abs(r.entry - r.stop) / (r.out.fill || r.entry);
   return { r: r.out.r, pct, usd: STAKE * pct / 100 };
 }
-/** The rounds of practice; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
+/** The rounds of practice, from when there was one beside the tests; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
 export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {
   const by = new Map();

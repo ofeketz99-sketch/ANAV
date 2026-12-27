@@ -1318,7 +1318,7 @@ const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; per
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 const calendar = createCalendar($('calendarBody'));
 const SHELL_KEY = 'anav.shell.v1';
-const TRAIN_VIEWS = ['practice', 'test', 'plans', 'stats', 'log'];
+const TRAIN_VIEWS = ['test', 'plans', 'stats', 'log'];
 // An opening screen chosen when it was a screen of its own is now the screen it became a part of.
 function startNow() {
   const start = store.settings?.start, [head, sub] = (start || '').slice(1).split('/'), now = { portfolio: PORT_PART, budgets: BUDGET_PART }[head]?.[sub];
@@ -1398,7 +1398,7 @@ function route() {
     showView('calendar'); markMenu('calendar');
     calendar.render();
   } else if (head === 'training') {
-    const v = TRAIN_VIEWS.includes(sub) ? sub : (TRAIN_VIEWS.includes(shell.trainView) ? shell.trainView : 'practice');
+    const v = TRAIN_VIEWS.includes(sub) ? sub : (TRAIN_VIEWS.includes(shell.trainView) ? shell.trainView : 'test');
     showView('training'); markMenu('training');
     training.setView(v);
     saveShell({ trainView: v });
@@ -1578,7 +1578,7 @@ const palette = createPalette({
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
     { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'שאלון אפיון פיננסי', also: 'הציון הפיננסי המנטלי תוכן', group: 'תוכן', icon: 'list-checks', first: true, run: () => go('#quiz') },
     { title: 'לוח המסחר', also: 'לוח שנה וול סטריט ימי מסחר חגים אינפלציה ריבית מדד פד CPI PCE FOMC Clarity', group: 'תוכן', icon: 'calendar-days', first: true, run: () => go('#calendar') },
-    ...[['practice', 'אימון פוזיציות'], ['test', 'בחינת פוזיציות'], ['plans', 'אסטרטגיות מסחר: מה עובד'], ['stats', 'סטטיסטיקת האימונים והבחינות'], ['log', 'יומן האימונים']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'practice', run: () => go('#training/' + v) })),
+    ...[['test', 'אימון ובחינת פוזיציות'], ['plans', 'אסטרטגיות מסחר: מה עובד'], ['stats', 'סטטיסטיקת הבחינות'], ['log', 'יומן הבחינות']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'test', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
     ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['הוצאה חדשה', 'coins', () => $('quickPanel').hidden && $('quickToggle').click()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],

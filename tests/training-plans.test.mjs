@@ -31,9 +31,9 @@ test('only tests decide, only the rules of today are counted, and passes are lef
 test('other rules are a new version; another name is not', () => {
   assert.equal(P.edited(plan, { name: 'אחר', side: 1, rules: ['א', 'ב'] }).v, 1); assert.equal(P.edited(plan, { name: 'פריצה', side: 1, rules: ['א'] }).v, 2); assert.equal(P.edited(plan, { name: 'פריצה', side: 0, rules: ['א', 'ב'] }).v, 2);
 });
-test('strategies and the choice of one are kept by a save, and broken ones are dropped', () => {
-  const s = T.readTraining({ rounds: [round(2), round(2, { idea: { id: 5 } })], plans: [plan, { id: 'x' }, null], prefs: { focus: 'p1' } });
-  assert.deepEqual(s.plans, [plan]); assert.equal(s.prefs.focus, 'p1');
+test('strategies are kept by a save, and broken ones are dropped', () => {
+  const s = T.readTraining({ rounds: [round(2), round(2, { idea: { id: 5 } })], plans: [plan, { id: 'x' }, null] });
+  assert.deepEqual(s.plans, [plan]);
   assert.deepEqual(s.rounds.map(r => r.idea), [{ id: 'p1', v: 1, ok: true }, undefined]);
   assert.deepEqual(T.readTraining({}).plans, []);
 });

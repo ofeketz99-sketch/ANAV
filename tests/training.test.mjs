@@ -278,7 +278,7 @@ test('the end of the time is a question, and a position that is held on goes to 
   assert.equal(on.out.held, 0.6);   // the comparison stays with the time that was planned
   assert.equal(M.manage(short, f, [{ i: 2, do: 'close' }]).out.at, 2);
   const late = { ...managed, hold: 60, shown: 300, acts: [] }; assert.equal(M.goodPosition(late).shown, 300);
-  assert.equal(T.readTraining({ open: { symbol: 'AAPL', date: '2015-05-05', pos: late } }).open.pos.shown, 300);
+  assert.equal(T.readTraining({ test: { id: 't9', size: 5, open: { symbol: 'AAPL', date: '2015-05-05', pos: late } } }).test.open.pos.shown, 300);
 });
 test('a following stop only comes closer, by each of its kinds, for a long and for a short', () => {
   const f = ahead([103, 106, 109, 107, 105, 103, 100]), out = M.manage(managed, f, [{ i: 0, do: 'hold', trail: 'r1' }]);
@@ -343,7 +343,13 @@ test('a held position stops by the pace that was chosen, by events, or by both, 
   assert.deepEqual(M.nextStop(sim, [], 0, 0), { until: 31, beat: null });
   assert.deepEqual(M.nextStop({ over: true, out: { start: -1, at: 9 } }, [], 0, 5), { until: 10, beat: null });
   assert.equal(M.nextStop({ over: true, out: { start: 0, at: 3 } }, [], 0, 10).until, 4);
-  const p = v => T.readTraining({ prefs: v }).prefs; assert.deepEqual([p({}).pace, p({}).every, p({}).events], [1, 10, true]); assert.deepEqual([p({ pace: 0.25, every: 0, events: false }), p({ pace: 3, every: 7 })].map(x => [x.pace, x.every, x.events]), [[0.25, 0, false], [1, 10, true]]);
+  const p = v => { const q = T.readTraining({ prefs: v }).prefs; return [q.pace, q.stops]; };
+  assert.deepEqual([p({}), p({ pace: 0.25, stops: 'few' }), p({ stops: 20 }), p({ pace: 3, stops: 7 }), p({ every: 5, events: false })], [[1, 'events'], [0.25, 'few'], [1, 20], [1, 'events'], [1, 'events']]);
+});
+test('only what is worth a decision stops the days: an event does not ask again right after one, and the target always does', () => {
+  const all = ['time', 'target', 'near', 'drop', 'average'];
+  assert.deepEqual(M.worth(all, 'events', 5), ['time', 'target', 'drop', 'average']); assert.deepEqual(M.worth(all, 'events', 4), ['time', 'target']);
+  assert.deepEqual([M.worth(all, 'few', 30), M.worth(all, 10, 30), M.worth(['near'], 'events', 30)], [['time', 'target'], ['time', 'target'], []]);
 });
 test('the chart can stand between two days, so that it slides', () => {
   const o = { bars: made(100), first: 10, slots: 160, width: 800, height: 500, plan: long, show: [] }, a = layout(o), b = layout({ ...o, off: 0.5 });

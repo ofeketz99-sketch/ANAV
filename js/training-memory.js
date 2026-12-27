@@ -32,8 +32,8 @@ export function openMemory({ state, keep }) {
     const s = state(), all = memoryOf(s), top = box.querySelector('ul')?.scrollTop || 0;
     for (const k of picked) if (!all.some(l => l.key === k)) picked.delete(k);
     const tests = all.filter(l => l.test).length, practice = all.length - tests;
-    box.innerHTML = `<p class="sub">שמורים: ${practice === 1 ? 'אימון אחד' : practice + ' אימונים'}, ${tests === 1 ? 'בחינה אחת' : tests + ' בחינות'}. נשמרות עד 1,000 החלטות, ואחריהן הישנות ביותר יוצאות. הסטטיסטיקה והניתוח נבנים ממה ששמור כאן.${s.test ? ' הבחינה הפתוחה לא מופיעה ברשימה.' : ''}</p>
-      ${all.length ? `<div class="inv-chips" role="group" aria-label="בחירה מהירה">${Object.entries(PICKS).map(([k, [name]]) => `<button type="button" class="inv-chip" data-choose="${k}">${name}</button>`).join('')}</div><ul>${all.map(line).join('')}</ul>` : '<p>אין אימונים או בחינות שמורים.</p>'}
+    box.innerHTML = `<p class="sub">שמורים: ${practice ? `${practice === 1 ? 'אימון קודם אחד' : practice + ' אימונים קודמים'}, ` : ''}${tests === 1 ? 'בחינה אחת' : tests + ' בחינות'}. נשמרות עד 1,000 החלטות, ואחריהן הישנות ביותר יוצאות. הסטטיסטיקה והניתוח נבנים ממה ששמור כאן.${s.test ? ' הבחינה הפתוחה לא מופיעה ברשימה.' : ''}</p>
+      ${all.length ? `<div class="inv-chips" role="group" aria-label="בחירה מהירה">${Object.entries(PICKS).filter(([k]) => practice || k !== 'practice' && k !== 'test').map(([k, [name]]) => `<button type="button" class="inv-chip" data-choose="${k}">${name}</button>`).join('')}</div><ul>${all.map(line).join('')}</ul>` : '<p>אין בחינות שמורות.</p>'}
       <div class="form-actions"><button type="button" class="btn-primary is-danger" data-mem="drop">${icon('trash-2')} <span></span></button><button type="button" class="btn-ghost" data-mem="back"${before ? '' : ' hidden'}>החזרת מה שנמחק</button></div>`;
     const list = box.querySelector('ul'); if (list) list.scrollTop = top;
     count();

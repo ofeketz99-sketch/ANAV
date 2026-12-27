@@ -625,10 +625,10 @@ export function createTraining({ get, set, onTab }) {
   // The entries of the open test so far. Only what they brought: the papers and the reasons are told when it ends.
   const usd = v => ltr((v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(2));
   function tallyRows() {
-    const list = s.rounds.filter(r => r.test === s.test.id).map((r, i) => ({ r, n: i + 1, y: T.yieldOf(r) })), made = list.filter(x => x.y), sum = k => made.reduce((a, x) => a + x.y[k], 0);
+    const list = s.rounds.filter(r => r.test === s.test.id).map((r, i) => ({ r, n: i + 1, y: T.yieldOf(r) })), made = T.yieldSum(list.map(x => x.r));
     if (!list.length) return '<p class="sub">אחרי ההחלטה הראשונה יופיעו כאן העסקאות של הבחינה.</p>';
     const cells = y => `<td class="${tone(y.usd)}">${usd(y.usd)}</td><td class="${tone(y.pct)}">${ltr(signed(y.pct) + '%')}</td><td class="${tone(y.r)}">${R(y.r)}</td>`;
-    return `<table class="tr-tally"><thead><tr><th>גרף</th><th>החלטה</th><th>דולר</th><th>אחוז</th><th>R</th></tr></thead><tbody>${made.length ? `<tr class="is-sum"><td colspan="2">סך הכול</td>${cells({ usd: sum('usd'), pct: sum('pct'), r: sum('r') })}</tr>` : ''}${list.reverse().map(({ r, n, y }) => `<tr><td>${n}</td><td>${r.act === 'pass' ? 'ויתור' : r.side > 0 ? 'לונג' : 'שורט'}</td>${y ? cells(y) : `<td colspan="3" class="sub">${r.act === 'pass' ? 'בלי עסקה' : 'לא נכנסת'}</td>`}</tr>`).join('')}</tbody></table><p class="sub">לפי ${ltr('$' + T.STAKE)} בכל כניסה.</p>`;
+    return `<table class="tr-tally"><thead><tr><th>גרף</th><th>החלטה</th><th>דולר</th><th>אחוז</th><th>R</th></tr></thead><tbody>${made.n ? `<tr class="is-sum"><td colspan="2">סך הכול</td>${cells(made)}</tr>` : ''}${list.reverse().map(({ r, n, y }) => `<tr><td>${n}</td><td>${r.act === 'pass' ? 'ויתור' : r.side > 0 ? 'לונג' : 'שורט'}</td>${y ? cells(y) : `<td colspan="3" class="sub">${r.act === 'pass' ? 'בלי עסקה' : 'לא נכנסת'}</td>`}</tr>`).join('')}</tbody></table><p class="sub">לפי ${ltr('$' + T.STAKE)} בכל כניסה.</p>`;
   }
   const tallied = c => c.mode === 'test' && !!s.test && s.prefs.tally;
   const pastBody = c => (tallied(c) ? tallyRows() : pastRows(c));
@@ -815,7 +815,7 @@ export function createTraining({ get, set, onTab }) {
   const answered = () => s.rounds.filter(r => r.test === s.test?.id).length;
   const scoreText = st => (st.score === null ? '–' : st.score);
   function testList(list) {
-    return list.length ? `<section class="card"><h2>הבחינות שלי</h2><div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>גרפים</th><th>ציון</th><th>סך הכול</th></tr></thead><tbody>${list.map(t => `<tr class="is-link" tabindex="0" role="button" data-test="${esc(t.id)}"><td>${day(new Date(t.at).toLocaleDateString('sv'))}</td><td>${t.rounds.length}${t.rounds.length < t.size ? ` מתוך ${t.size}` : ''}</td><td><b>${scoreText(t.stats)}</b></td><td class="${tone(t.stats.total)}">${R(t.stats.total)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
+    return list.length ? `<section class="card"><h2>הבחינות שלי</h2><div class="table-wrap"><table class="table"><thead><tr><th>תאריך</th><th>גרפים</th><th>ציון</th><th>דולר</th><th>R</th></tr></thead><tbody>${list.map(t => [t, T.yieldSum(t.rounds)]).map(([t, y]) => `<tr class="is-link" tabindex="0" role="button" data-test="${esc(t.id)}"><td>${day(new Date(t.at).toLocaleDateString('sv'))}</td><td>${t.rounds.length}${t.rounds.length < t.size ? ` מתוך ${t.size}` : ''}</td><td><b>${scoreText(t.stats)}</b></td>${y.n ? `<td class="${tone(y.usd)}">${usd(y.usd)}</td><td class="${tone(y.r)}">${R(y.r)}</td>` : '<td>–</td><td>–</td>'}</tr>`).join('')}</tbody></table></div></section>` : '';
   }
   // Going through the questions of a finished test, all of them or only those that did not get all the points.
   const wrongOf = list => list.filter(r => T.pointsOf(r) !== null && T.pointsOf(r) < 100);
@@ -835,18 +835,18 @@ export function createTraining({ get, set, onTab }) {
     if (cur.review?.from === 'test') return board(cur.review);
     if (s.test && !testShown) return board(cur.test, `<section class="card tr-progress"><b>גרף ${Math.min(s.test.size, answered() + (cur.test?.phase === 'ended' ? 0 : 1))} מתוך ${s.test.size}</b><span class="q-bar"><i style="--w:${100 * answered() / s.test.size}%"></i></span><button type="button" class="btn-ghost" data-do="stop">סיום הבחינה עכשיו</button></section>`);
     const list = T.testsOf(s), one = list.find(t => t.id === testShown);
-    if (one) return `${cards(one.stats)}${walkCard(one.rounds)}${manageCard(one.rounds)}${trailCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
+    if (one) return `${cards(one.stats, T.yieldSum(one.rounds))}${walkCard(one.rounds)}${manageCard(one.rounds)}${trailCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
     return `<section class="card empty-card"><h2>בחינה חדשה</h2><p class="sub">מקבלים גרפים אחד אחרי השני, מחליטים בכל אחד ומנהלים כל פוזיציה עד היציאה. בסוף מופיעים הציון, שמות המניות ומה קרה בכל גרף. אפשר לצאת ולהמשיך אחר כך.</p>
       ${sizes()}</section>${testList(list)}`;
   }
 
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
-  function cards(st) {
+  function cards(st, made) {
     return `<section class="kpis">${kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.made.parts.length ? `החלטות ${Math.round(st.made.care)}, תוצאות ${Math.round(st.made.results)}` : 'אין כניסות, ולכן הציון מודד זהירות בלבד')}
-      ${kpi('סך הכול', st.entered ? R(st.total) : '–', `${st.entered} כניסות, ${st.passed} ויתורים`, tone(st.total))}
+      ${kpi(made.usd < 0 ? 'הפסד בכסף' : 'רווח בכסף', made.n ? usd(made.usd) : '–', made.n ? `${R(made.r)}, לפי ${ltr('$' + T.STAKE)} בכל כניסה` : 'לא הייתה כניסה', tone(made.usd))}
       ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
-      ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : 'מתוך הכניסות')}</section>`;
+      ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : `${st.entered} כניסות, ${st.passed} ויתורים`)}</section>`;
   }
   // The entry and the management are judged apart: a good entry can be managed badly, and the other way round.
   function manageCard(list) {
@@ -968,9 +968,9 @@ export function createTraining({ get, set, onTab }) {
   }
   const plots = () => { if (view === 'stats' && !cur.review) drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); };
   function rows(list, title, max = list.length, numbered = false) {
-    return `<section class="card"><h2>${title}</h2><div class="table-wrap"><table class="table"><thead><tr><th>${numbered ? '#' : 'מתי'}</th><th>מניה</th><th>החלטה</th><th>תוצאה</th><th>סיבות</th></tr></thead><tbody>${list.slice(0, max).map((r, i) => {
-      const v = T.verdictOf(r), none = ['unfilled', 'void'].includes(r.out.kind);
-      return `<tr class="is-link" tabindex="0" role="button" data-round="${esc(r.id)}"><td>${numbered ? i + 1 : day(new Date(r.at).toLocaleDateString('sv')) + (r.test ? ' <small class="sub">בחינה</small>' : '')}</td><td><b dir="ltr">${esc(r.symbol)}</b> <small class="sub">${day(r.date)}</small></td><td>${r.act === 'enter' ? (r.side > 0 ? 'לונג' : 'שורט') : 'ויתור'}</td><td>${r.act === 'pass' ? (v ? T.VERDICTS[v] : 'בבדיקה') : none ? 'לא נכנסת' : `<b class="${tone(r.out.r)}">${R(r.out.r)}</b>`}</td><td class="tr-why">${esc([...(r.idea ? [s.plans.find(p => p.id === r.idea.id)?.name].filter(Boolean) : []), ...(r.tags || []), r.note, r.lesson && 'למדתי: ' + r.lesson].filter(Boolean).join(' · ').slice(0, 140))}</td></tr>`;
+    return `<section class="card"><h2>${title}</h2><div class="table-wrap"><table class="table"><thead><tr><th>${numbered ? '#' : 'מתי'}</th><th>מניה</th><th>החלטה</th><th>תוצאה</th><th>דולר</th><th>סיבות</th></tr></thead><tbody>${list.slice(0, max).map((r, i) => {
+      const v = T.verdictOf(r), none = ['unfilled', 'void'].includes(r.out.kind), y = T.yieldOf(r);
+      return `<tr class="is-link" tabindex="0" role="button" data-round="${esc(r.id)}"><td>${numbered ? i + 1 : day(new Date(r.at).toLocaleDateString('sv')) + (r.test ? ' <small class="sub">בחינה</small>' : '')}</td><td><b dir="ltr">${esc(r.symbol)}</b> <small class="sub">${day(r.date)}</small></td><td>${r.act === 'enter' ? (r.side > 0 ? 'לונג' : 'שורט') : 'ויתור'}</td><td>${r.act === 'pass' ? (v ? T.VERDICTS[v] : 'בבדיקה') : none ? 'לא נכנסת' : `<b class="${tone(r.out.r)}">${R(r.out.r)}</b>`}</td><td>${y ? `<b class="${tone(y.usd)}">${usd(y.usd)}</b>` : '–'}</td><td class="tr-why">${esc([...(r.idea ? [s.plans.find(p => p.id === r.idea.id)?.name].filter(Boolean) : []), ...(r.tags || []), r.note, r.lesson && 'למדתי: ' + r.lesson].filter(Boolean).join(' · ').slice(0, 140))}</td></tr>`;
     }).join('')}</tbody></table></div>${list.length > max ? '<button type="button" class="btn-ghost" data-do="more">עוד שורות</button>' : ''}</section>`;
   }
   const logList = () => (T.practiceOf(s).length || (logOf = 'all'), [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)].filter(r => logOf === 'all' || !!r.test === (logOf === 'test')).sort((a, b) => (a.at < b.at ? 1 : -1)));

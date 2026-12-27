@@ -375,3 +375,7 @@ test('the chart can stand between two days, so that it slides', () => {
   const o = { bars: made(100), first: 10, slots: 160, width: 800, height: 500, plan: long, show: [] }, a = layout(o), b = layout({ ...o, off: 0.5 });
   assert.ok(Math.abs(a.x(20) - b.x(20) - a.step / 2) < 1e-9);
 });
+test('a test is summed in money, with the same sum in each entry, and a pass brings none', () => {
+  const l = [saved(), saved({ act: 'pass', why: { verdict: 'right' } }), saved()], one = T.yieldOf(l[0]), y = T.yieldSum(l);
+  assert.equal(y.n, 2); near(y.usd, 2 * one.usd); near(y.r, 2 * one.r); near(one.usd, T.STAKE * one.pct / 100); assert.deepEqual(T.yieldSum([l[1]]), { n: 0, r: 0, pct: 0, usd: 0 });
+});

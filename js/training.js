@@ -340,6 +340,12 @@ export function yieldOf(r) {
   const pct = 100 * r.out.r * Math.abs(r.entry - r.stop) / (r.out.fill || r.entry);
   return { r: r.out.r, pct, usd: STAKE * pct / 100 };
 }
+/** What a list of decisions brought together, with the same sum in each entry: { n, r, pct, usd }. A pass brings nothing. */
+export function yieldSum(rounds) {
+  const sum = { n: 0, r: 0, pct: 0, usd: 0 };
+  for (const y of rounds.map(yieldOf)) if (y) { sum.n++; for (const k of ['r', 'pct', 'usd']) sum[k] += y[k]; }
+  return sum;
+}
 /** The rounds of practice, from when there was one beside the tests; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
 export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {

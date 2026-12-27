@@ -2,7 +2,7 @@
 // A screen that uses a key for something of its own (a slider, a chart, the questionnaire) handles it first, and nothing is done here.
 import { openSheet } from './sheet.js';
 
-const BARS = '.seg, .area-tabs, .notes-mode, .inv-chips, .top-actions, .swatches, #backdropPick', PICKS = '.seg, .area-tabs, .notes-mode';
+const BARS = '.seg, .area-tabs, .notes-mode, .inv-chips, .top-actions, .swatches, .set-nav, #backdropPick', PICKS = '.seg, .area-tabs, .notes-mode';
 const LINES = '.tree', ROWS = 'tbody';
 const TYPING = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable]';
 

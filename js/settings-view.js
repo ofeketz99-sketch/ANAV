@@ -1,7 +1,7 @@
-// The settings panel's pages: the look, the currency of each screen, and the order of the screens inside each area.
+// The settings panel's pages: general, colours, background and motion, trading, the currency of each screen, and the order of the screens.
 // It draws the choices and reports them; app.js keeps them (store.settings, so a backup carries them) and applies them.
 import { ACCENTS, THEMES, TONES, accentOf } from './look.js';
-import { CURRENCIES, SHEET_MONEY, currencyOf, fetchRates } from './money.js';
+import { CURRENCIES, currencyOf, fetchRates } from './money.js';
 import { TILTS } from './motion.js';
 import { PRESSES } from './press.js';
 import { icon } from './icons.js';
@@ -18,17 +18,18 @@ const seg = (id, pairs, chosen) => {
   box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === chosen)));
 };
 const onSeg = (id, pick) => $(id).addEventListener('click', e => { const b = e.target.closest('[data-val]'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); pick(b.dataset.val); });
-const curOptions = (list, chosen) => options(list.map(c => [c, `${CURRENCIES[c][0]} ${CURRENCIES[c][1]}`]), chosen);
 
 /**
  * areas: () => [{ id, title, items: [{ key, title }] }] in their order now · rates: () => ({ USD, EUR, GBP })
- * on: { look(patch), average(n, patch), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value) }
+ * on: { look(patch), average(n, patch), shortMiss(on), money(patch), order(area, keys), rate(cur, value, source?, date?), start(value) }
  */
 export function createSettings({ get, areas, rates, on }) {
-  const TABS = { look: drawLook, money: drawMoney, order: drawOrder, data: drawStart };
+  const TABS = { data: drawStart, look: drawLook, motion: drawMotion, trade: drawTrade, money: drawMoney, order: drawOrder };
   const open = tab => {
     document.querySelectorAll('[data-settings]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.settings === tab)));
     document.querySelectorAll('[data-settings-page]').forEach(p => { p.hidden = p.dataset.settingsPage !== tab; });
+    $('settingsPages').scrollTop = 0;
+    document.querySelector(`[data-settings="${tab}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     TABS[tab]();
   };
   $('settingsTabs').addEventListener('click', e => { const b = e.target.closest('[data-settings]'); if (b) open(b.dataset.settings); });
@@ -40,7 +41,7 @@ export function createSettings({ get, areas, rates, on }) {
   }
   $('startPick').addEventListener('change', e => on.start(e.target.value));
 
-  // ── Look ──
+  // ── Colours ──
   function drawLook() {
     const s = get(), accent = accentOf(s), preset = Object.values(ACCENTS).some(([, hex]) => hex === accent);
     $('accentPick').innerHTML = Object.entries(ACCENTS).map(([k, [name, hex]]) =>
@@ -49,10 +50,6 @@ export function createSettings({ get, areas, rates, on }) {
     seg('themePick', Object.entries(THEMES), s.theme || 'light');
     $('tonesPick').innerHTML = options(Object.entries(TONES).map(([k, [name]]) => [k, name]), s.tones || 'classic');
     seg('menuPick', [['one', 'צבע אחד'], ['area', 'לפי אזור']], s.menu === 'area' ? 'area' : 'one');
-    $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="ma-row" data-average="${n}"><span>${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg><input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" /></span>
-      <select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
-    $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
-    seg('pressPick', Object.entries(PRESSES), s.press || 'on');
   }
   $('accentPick').addEventListener('click', e => {
     const b = e.target.closest('[data-accent-pick]');
@@ -68,30 +65,58 @@ export function createSettings({ get, areas, rates, on }) {
   $('tiltPick').addEventListener('change', e => on.look({ tilt: e.target.value }));
   onSeg('menuPick', v => on.look({ menu: v === 'area' ? v : undefined }));
   onSeg('pressPick', v => on.look({ press: v }));
+
+  // ── Background and motion: the background and the transitions keep their own choice (backdrop.js, transition.js) ──
+  function drawMotion() {
+    const s = get();
+    $('tiltPick').innerHTML = options(Object.entries(TILTS), s.tilt || 'all');
+    seg('pressPick', Object.entries(PRESSES), s.press || 'on');
+  }
+
+  // ── Trading ──
+  function drawTrade() {
+    const s = get();
+    seg('shortPick', [['no', 'לא פספוס'], ['yes', 'פספוס']], s.shortMiss === true ? 'yes' : 'no');
+    $('shortNote').textContent = s.shortMiss === true ? 'ויתור נבדק גם מול שורט, ושורט טוב שלא נלקח מוריד מהציון' : 'ויתור נבדק רק מול לונג, ושורט שלא נלקח לא מוריד מהציון';
+    $('averagesPick').innerHTML = Object.entries(averagesOf(s)).map(([n, a]) => `<div class="set-row" data-average="${n}"><span class="set-name">ממוצע ${n}<svg viewBox="0 0 40 8" aria-hidden="true"><path class="ma-line is-${n}" d="M2 4H38"/></svg></span>
+      <input type="color" value="${a.color}" data-part="color" title="צבע ממוצע ${n}" aria-label="צבע ממוצע ${n}" /><select data-part="width" aria-label="עובי ממוצע ${n}">${options(Object.entries(WIDTHS), String(a.width))}</select><select data-part="line" aria-label="סוג הקו של ממוצע ${n}">${options(Object.entries(LINES), a.line)}</select></div>`).join('');
+  }
+  onSeg('shortPick', v => { on.shortMiss(v === 'yes'); drawTrade(); });
   $('averagesPick').addEventListener('input', e => { const { part } = e.target.dataset; if (part) on.average(e.target.closest('[data-average]').dataset.average, { [part]: part === 'width' ? Number(e.target.value) : e.target.value }); });
-  $('lookReset').addEventListener('click', () => { for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); on.look({ theme: undefined, accent: undefined, tones: undefined, tilt: undefined, press: undefined, menu: undefined }); drawLook(); });
+
+  // ── Back to the original, each page by itself ──
+  const RESETS = {
+    look() { on.look({ theme: undefined, accent: undefined, tones: undefined, menu: undefined }); },
+    motion() { on.look({ tilt: undefined, press: undefined }); for (const q of ['#backdropPick [data-backdrop="silk"]', '#backdropMove [data-val="live"]', '#transitionPick [data-val="on"]']) document.querySelector(q).click(); },
+    trade() { on.shortMiss(false); for (const n of Object.keys(AVERAGES)) on.average(n, { color: undefined, width: undefined, line: undefined }); },
+    order() { on.order(null); },
+  };
+  $('settingsPages').addEventListener('click', e => { const k = e.target.closest('[data-set-reset]')?.dataset.setReset; if (k) { RESETS[k](); TABS[k](); } });
 
   // ── Currency ──
   function drawMoney(note = '') {
-    const s = get(), r = rates(), row = (id, title) => `<div class="set-row"><label for="cur-${id}">${title}</label><select id="cur-${id}" data-cur-sheet="${id}">${curOptions(SHEET_MONEY[id], currencyOf(s, id))}</select></div>`;
-    const calcs = areas()[0].items;
-    $('moneyPage').innerHTML = `<h3>מחשבונים</h3><p class="note">המטבע שבו מוקלדים המספרים. החלפה לא ממירה אותם.</p>${calcs.map(i => row(i.key, i.title)).join('')}
-      <h3>השקעות והוצאות</h3><p class="note">הנתונים נשארים כמו שנרשמו, והתצוגה מומרת לפי השער הנוכחי.</p>${row('holdings', 'תמונת מצב נוכחית')}${row('budgets', 'הוצאות וחיובים')}
-      <h3>שער הדולר, בשקלים</h3><p class="note">השער משותף עם אזור ההשקעות, ורענון המחירים שם מחליף אותו.</p><div class="rates">${['USD'].map(c => `<label>${CURRENCIES[c].join(' ')}<input type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr" data-rate="${c}" value="${r[c] ?? ''}" placeholder="אין שער" /></label>`).join('')}</div>
-      <button type="button" class="btn-ghost" id="ratesFetch">${icon('refresh-ccw')} עדכון מהבנק המרכזי האירופי</button><p class="note" id="ratesNote" role="status"></p>`;
+    const s = get(), r = rates(), row = (id, title) => `<div class="set-row"><span class="set-name" id="cur-${id}">${title}</span><div class="seg" role="group" aria-labelledby="cur-${id}" data-cur-sheet="${id}">${['ILS', 'USD'].map(c => `<button type="button" data-cur-pick="${c}" aria-pressed="${c === currencyOf(s, id)}" title="${CURRENCIES[c][1]}" aria-label="${CURRENCIES[c][1]}">${CURRENCIES[c][0]}</button>`).join('')}</div></div>`;
+    $('moneyPage').innerHTML = `<h4>שער הדולר</h4><div class="set-group"><div class="set-row"><label for="rateUsd">דולר אחד בשקלים<small id="ratesNote" role="status"></small></label><button type="button" class="btn-ghost" id="ratesFetch" title="עדכון מהבנק המרכזי האירופי">${icon('refresh-ccw')} עדכון</button><input type="number" id="rateUsd" min="0" step="0.0001" inputmode="decimal" dir="ltr" data-rate="USD" value="${r.USD ?? ''}" placeholder="אין שער" /></div></div>
+      <h4>השקעות והוצאות</h4><p class="set-say">הנתונים נשארים כמו שנרשמו, והתצוגה מומרת לפי השער.</p><div class="set-group">${row('holdings', 'תמונת מצב נוכחית')}${row('budgets', 'הוצאות וחיובים')}</div>
+      <h4>מחשבונים</h4><p class="set-say">המטבע שבו מוקלדים המספרים. החלפה לא ממירה אותם.</p><div class="set-group is-two">${areas()[0].items.map(i => row(i.key, i.title)).join('')}</div>`;
     say(note);
   }
   function say(note) {
     const s = get(), r = rates(), lacking = ['holdings', 'budgets'].map(k => currencyOf(s, k)).find(c => c !== 'ILS' && !r[c]);
-    $('ratesNote').textContent = note || (lacking ? `חסר שער ל${CURRENCIES[lacking][1]}, ולכן הסכומים עדיין מוצגים בשקלים.` : s.ratesDate ? 'השערים עודכנו לפי ' + dayLabel(s.ratesDate) : '');
+    $('ratesNote').textContent = note || (lacking ? `חסר שער ל${CURRENCIES[lacking][1]}, ולכן הסכומים עדיין מוצגים בשקלים.` : s.ratesDate ? 'עודכן לפי ' + dayLabel(s.ratesDate) : 'משותף עם אזור ההשקעות');
   }
   $('moneyPage').addEventListener('change', e => {
-    const { curSheet, rate } = e.target.dataset;
-    if (curSheet) { on.money({ currency: { ...get().currency, [curSheet]: e.target.value } }); say(''); }
+    const { rate } = e.target.dataset;
     if (rate) { const v = Number(e.target.value); if (v > 0) on.rate({ [rate]: v }); else e.target.value = rates()[rate] ?? ''; say(''); }
   });
   $('moneyPage').addEventListener('click', async e => {
-    const b = e.target.closest('#ratesFetch');
+    const pick = e.target.closest('[data-cur-pick]'), b = e.target.closest('#ratesFetch');
+    if (pick) {
+      const bar = pick.parentElement;
+      bar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === pick)));
+      on.money({ currency: { ...get().currency, [bar.dataset.curSheet]: pick.dataset.curPick } });
+      say('');
+    }
     if (!b) return;
     b.disabled = true;
     say('מעדכן…');
@@ -101,14 +126,12 @@ export function createSettings({ get, areas, rates, on }) {
 
   // ── Order: drag by the handle, or the arrows. A screen never leaves its area ──
   function drawOrder() {
-    $('orderPage').innerHTML = `<p class="note">גוררים או לוחצים על החיצים. הסדר חל על התפריט ועל הלשוניות.</p>` + areas().map(a =>
-      `<h3>${a.title}</h3><ul class="order-list" data-order="${a.id}">${a.items.map(i => `<li data-key="${i.key}"><span class="order-grip" aria-hidden="true">${icon('grip-vertical')}</span><span>${i.title}</span>
-        <button type="button" class="slider-tool" data-move="-1" aria-label="${i.title}: למעלה">${icon('chevron-up')}</button><button type="button" class="slider-tool" data-move="1" aria-label="${i.title}: למטה">${icon('chevron-down')}</button></li>`).join('')}</ul>`).join('')
-      + '<button type="button" class="btn-ghost set-reset" id="orderReset">חזרה לסדר המקורי</button>';
+    $('orderPage').innerHTML = `<p class="set-say">גוררים או לוחצים על החיצים. הסדר חל על התפריט ועל הלשוניות.</p><div class="order-areas">` + areas().map(a =>
+      `<section><h4>${a.title}</h4><ul class="set-group order-list" data-order="${a.id}">${a.items.map(i => `<li data-key="${i.key}"><span class="order-grip" aria-hidden="true">${icon('grip-vertical')}</span><span>${i.title}</span>
+        <button type="button" class="slider-tool" data-move="-1" aria-label="${i.title}: למעלה">${icon('chevron-up')}</button><button type="button" class="slider-tool" data-move="1" aria-label="${i.title}: למטה">${icon('chevron-down')}</button></li>`).join('')}</ul></section>`).join('') + '</div>';
   }
   const report = list => on.order(list.dataset.order, [...list.children].map(li => li.dataset.key));
   $('orderPage').addEventListener('click', e => {
-    if (e.target.closest('#orderReset')) { on.order(null); drawOrder(); return; }
     const b = e.target.closest('[data-move]');
     if (!b) return;
     const li = b.closest('li'), other = b.dataset.move < 0 ? li.previousElementSibling : li.nextElementSibling;

@@ -552,43 +552,76 @@
       <section class="float-panel card settings" id="settingsPanel" aria-label="הגדרות" hidden>
         <div class="float-head"><h2>הגדרות</h2><button type="button" class="icon-btn" id="settingsClose" aria-label="סגירה"><i data-icon="x"></i></button></div>
         <div class="settings-list">
-          <div class="seg settings-tabs" id="settingsTabs" role="group" aria-label="סוג ההגדרות">
-            <button type="button" data-settings="data" aria-pressed="true">כללי</button><button type="button" data-settings="look" aria-pressed="false">מראה</button><button type="button" data-settings="money" aria-pressed="false">מטבע</button><button type="button" data-settings="order" aria-pressed="false">סידור</button>
+          <div class="set-nav" id="settingsTabs" role="group" aria-label="נושאי ההגדרות">
+            <button type="button" data-settings="data" aria-pressed="true"><i data-icon="settings"></i>כללי</button>
+            <button type="button" data-settings="look" aria-pressed="false"><i data-icon="sun"></i>צבעים</button>
+            <button type="button" data-settings="motion" aria-pressed="false"><i data-icon="wind"></i>רקע ותנועה</button>
+            <button type="button" data-settings="trade" aria-pressed="false"><i data-icon="candles"></i>מסחר</button>
+            <button type="button" data-settings="money" aria-pressed="false"><i data-icon="coins"></i>מטבעות</button>
+            <button type="button" data-settings="order" aria-pressed="false"><i data-icon="arrow-up-down"></i>סידור התפריט</button>
           </div>
+          <div class="set-pages" id="settingsPages">
           <div data-settings-page="data">
-          <button type="button" class="tree-item tree-btn" id="installApp" hidden><i class="ico" data-icon="monitor-down"></i>התקנה כאפליקציה</button>
-          <ul>
-            <li><button type="button" class="tree-item tree-btn" data-open-files=""><i class="ico" data-icon="folder-open"></i>קבצים וגיבוי</button></li>
-            <li><button type="button" class="tree-item tree-btn" id="printBtn"><i class="ico" data-icon="printer"></i>הדפסת הדף הזה, או PDF</button></li>
-            <li data-desk><button type="button" class="tree-item tree-btn" id="keysBtn"><i class="ico" data-icon="keyboard"></i>קיצורי מקלדת</button></li>
-          </ul>
-          <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
-          <input type="file" id="workFile" hidden />
-          <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
-          <div class="set-row"><label for="startPick">מסך פתיחה</label><select id="startPick"></select></div>
+            <header class="set-head"><h3>כללי</h3></header>
+            <h4>פתיחה</h4>
+            <div class="set-group">
+              <div class="set-row"><label for="startPick">מסך פתיחה<small>מה מוצג כשנכנסים לאתר</small></label><select id="startPick"></select></div>
+              <div class="set-row" id="fullRow" hidden><span class="set-name" id="fullLabel">מסך מלא<small>בלי סרגלי הטלפון</small></span><div class="seg" role="group" aria-labelledby="fullLabel"><button type="button" data-full="on">פעיל</button><button type="button" data-full="off">כבוי</button></div></div>
+            </div>
+            <h4>כלים</h4>
+            <div class="set-group">
+              <button type="button" class="set-row set-act" data-open-files=""><i class="ico" data-icon="folder-open"></i><span class="set-name">קבצים וגיבוי<small id="saveStatus" role="status">ייבוא, ייצוא ושחזור</small></span><i class="go" data-icon="chevron-left"></i></button>
+              <button type="button" class="set-row set-act" id="printBtn"><i class="ico" data-icon="printer"></i><span class="set-name">הדפסת הדף הזה<small>או שמירה כ־PDF</small></span><i class="go" data-icon="chevron-left"></i></button>
+              <button type="button" class="set-row set-act" id="keysBtn" data-desk><i class="ico" data-icon="keyboard"></i><span class="set-name">קיצורי מקלדת</span><i class="go" data-icon="chevron-left"></i></button>
+              <button type="button" class="set-row set-act" id="installApp" hidden><i class="ico" data-icon="monitor-down"></i><span class="set-name">התקנה כאפליקציה</span><i class="go" data-icon="chevron-left"></i></button>
+            </div>
+            <input type="file" id="restoreFile" accept="application/json,.json,.anav" hidden />
+            <input type="file" id="workFile" hidden />
+            <input type="file" id="importFile" accept=".json,.anav,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,.htm,.html,.xml" multiple hidden />
           </div>
           <div data-settings-page="look" hidden>
-          <h3>צבעים</h3>
-          <div class="set-row"><span id="themeLabel">מצב תצוגה</span><div class="seg" id="themePick" role="group" aria-labelledby="themeLabel"></div></div>
-          <div class="set-block"><span id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
-          <div class="set-row"><label for="tonesPick">רווח והפסד</label><select id="tonesPick"></select><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span></div>
-          <div class="set-row"><span id="menuLabel">צבעי התפריט</span><div class="seg" id="menuPick" role="group" aria-labelledby="menuLabel"></div></div>
-          <h3 id="averagesLabel">ממוצעים בגרף הפוזיציה</h3>
-          <div id="averagesPick" role="group" aria-labelledby="averagesLabel"></div>
-          <h3>תנועה</h3>
-          <div class="set-row"><label for="tiltPick">הטיה בריחוף</label><select id="tiltPick"></select></div>
-          <div class="set-row"><span id="pressLabel">אפקטי לחיצה</span><div class="seg" id="pressPick" role="group" aria-labelledby="pressLabel"></div></div>
-          <div class="set-row"><span id="transitionLabel">מעבר בין מסכים</span><div class="seg" id="transitionPick" role="group" aria-labelledby="transitionLabel"><button type="button" data-val="on">לפי אזור</button><button type="button" data-val="none">ללא מעבר</button></div><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button></div>
-          <p class="note motion-note" id="transitionNote" role="status">בתוך אזור: היפוך, שינוי צורה, פופ ואחד אחד. בין אזורים: מפל ואיסוף לנקודה. תיבה גדולה תמיד מתחלפת בשקט במקומה.</p>
-          <h3 id="backdropLabel">רקע</h3>
-          <div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div>
-          <div class="set-row" id="fullRow" hidden><span id="fullLabel">מסך מלא, בלי סרגלי הטלפון</span><div class="seg" role="group" aria-labelledby="fullLabel"><button type="button" data-full="on">פעיל</button><button type="button" data-full="off">כבוי</button></div></div>
-          <div class="set-row"><span id="moveLabel">תנועת הרקע</span><div class="seg" id="backdropMove" role="group" aria-labelledby="moveLabel"></div></div>
-          <button type="button" class="btn-ghost set-reset" id="lookReset">חזרה למראה המקורי</button>
+            <header class="set-head"><h3>צבעים</h3><button type="button" class="btn-ghost" data-set-reset="look"><i data-icon="rotate-ccw"></i>איפוס</button></header>
+            <h4>ערכת הצבעים</h4>
+            <div class="set-group">
+              <div class="set-row"><span class="set-name" id="themeLabel">מצב תצוגה</span><div class="seg" id="themePick" role="group" aria-labelledby="themeLabel"></div></div>
+              <div class="set-row"><span class="set-name" id="accentLabel">צבע ראשי</span><div class="swatches" id="accentPick" role="group" aria-labelledby="accentLabel"></div></div>
+              <div class="set-row"><span class="set-name" id="menuLabel">צבעי התפריט</span><div class="seg" id="menuPick" role="group" aria-labelledby="menuLabel"></div></div>
+            </div>
+            <h4>מספרים</h4>
+            <div class="set-group">
+              <div class="set-row"><label for="tonesPick">רווח והפסד</label><span class="tones-now" aria-hidden="true"><b class="is-gain">+5%</b> <b class="is-loss">−5%</b></span><select id="tonesPick"></select></div>
+            </div>
           </div>
-          <div data-settings-page="money" id="moneyPage" hidden></div>
-          <div data-settings-page="order" id="orderPage" hidden></div>
-          <p class="note" id="saveStatus" role="status"></p>
+          <div data-settings-page="motion" hidden>
+            <header class="set-head"><h3>רקע ותנועה</h3><button type="button" class="btn-ghost" data-set-reset="motion"><i data-icon="rotate-ccw"></i>איפוס</button></header>
+            <h4 id="backdropLabel">רקע</h4>
+            <div id="backdropPick" role="group" aria-labelledby="backdropLabel"></div>
+            <h4>תנועה</h4>
+            <div class="set-group">
+              <div class="set-row"><span class="set-name" id="moveLabel">תנועת הרקע</span><div class="seg" id="backdropMove" role="group" aria-labelledby="moveLabel"></div></div>
+              <div class="set-row"><span class="set-name" id="transitionLabel">מעבר בין מסכים<small id="transitionNote" role="status">מעבר שונה בתוך אזור ובין אזורים</small></span><button type="button" class="btn-ghost" id="transitionTry">הדגמה</button><div class="seg" id="transitionPick" role="group" aria-labelledby="transitionLabel"><button type="button" data-val="on">לפי אזור</button><button type="button" data-val="none">ללא מעבר</button></div></div>
+              <div class="set-row"><label for="tiltPick">הטיה בריחוף<small>כרטיסים נוטים אחרי העכבר</small></label><select id="tiltPick"></select></div>
+              <div class="set-row"><span class="set-name" id="pressLabel">אפקטי לחיצה</span><div class="seg" id="pressPick" role="group" aria-labelledby="pressLabel"></div></div>
+            </div>
+          </div>
+          <div data-settings-page="trade" hidden>
+            <header class="set-head"><h3>מסחר</h3><button type="button" class="btn-ghost" data-set-reset="trade"><i data-icon="rotate-ccw"></i>איפוס</button></header>
+            <h4>אימון מסחר</h4>
+            <div class="set-group">
+              <div class="set-row"><span class="set-name" id="shortLabel">שורט שלא לקחתי<small id="shortNote" role="status"></small></span><div class="seg" id="shortPick" role="group" aria-labelledby="shortLabel"></div></div>
+            </div>
+            <h4 id="averagesLabel">ממוצעים בגרף הפוזיציה</h4>
+            <div class="set-group" id="averagesPick" role="group" aria-labelledby="averagesLabel"></div>
+          </div>
+          <div data-settings-page="money" hidden>
+            <header class="set-head"><h3>מטבעות</h3></header>
+            <div id="moneyPage"></div>
+          </div>
+          <div data-settings-page="order" hidden>
+            <header class="set-head"><h3>סידור התפריט</h3><button type="button" class="btn-ghost" data-set-reset="order"><i data-icon="rotate-ccw"></i>איפוס</button></header>
+            <div id="orderPage"></div>
+          </div>
+          </div>
         </div>
       </section>
 

@@ -134,7 +134,7 @@ export function createTraining({ get, set, onTab }) {
   const days = c => c.f.bars.slice(c.f.at + 1);
   const holds = c => T.HOLDS.filter(n => n <= days(c).length), limit = c => Math.min(T.holdOf(c.plan), days(c).length);   // the days this position may be held
   const record = (c, act, out) => {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = c.round = { id, at: new Date().toISOString(), symbol: c.symbol, date: c.date, act, ...c.plan, ...(act === 'pass' ? { auto: true } : {}), tags: c.tags, note: c.note.trim().slice(0, 1000), ...(c.idea && act === 'enter' ? { idea: c.idea } : {}), out, why: null, test: s.test.id, size: s.test.size, ...(c.acts ? { managed: true, acts: c.acts } : {}) };
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = c.round = { id, at: new Date().toISOString(), symbol: c.symbol, date: c.date, act, ...c.plan, ...(act === 'pass' ? { auto: T.countsShorts() || 'long' } : {}), tags: c.tags, note: c.note.trim().slice(0, 1000), ...(c.idea && act === 'enter' ? { idea: c.idea } : {}), out, why: null, test: s.test.id, size: s.test.size, ...(c.acts ? { managed: true, acts: c.acts } : {}) };
     s.rounds = [...s.rounds, r];
     return r;
   };
@@ -725,7 +725,7 @@ export function createTraining({ get, set, onTab }) {
     if (!w) out.push(fact('הגרף תמך במהלך?', 'בבדיקה…'));
     else if (ask1) out.push(fact('הגרף תמך במהלך?', ...ask1));
     if (passed) {
-      if (r.auto) out.push(fact('נבדק מול', r.side > 0 ? 'לונג' : 'שורט', 'הכיוון שיותר סימנים בגרף תמכו בו'));
+      if (r.auto) out.push(fact('נבדק מול', r.side > 0 ? 'לונג' : 'שורט', T.spared(r) ? 'שורט שלא לקחת לא נחשב פספוס, לפי ההגדרות' : r.auto === 'long' ? 'שורט לא נבדק, לפי ההגדרות' : 'הכיוון שיותר סימנים בגרף תמכו בו'));
       out.push(fact('אם הייתה כניסה', none(r) ? 'המחיר לא הגיע לכניסה' : R(o.r), none(r) ? '' : endText(r), none(r) ? '' : tone(o.r)));
       const [most, on] = reach(c);
       out.push(fact(`${r.side > 0 ? 'העלייה' : 'הירידה'} הגדולה`, ltr(most.toFixed(1) + '%'), `ביום ${on} מתוך ${limit(c)}`));
@@ -869,7 +869,7 @@ export function createTraining({ get, set, onTab }) {
     if (!st.passed) return '';
     const p = st.pass, max = Math.max(1, ...Object.values(p));
     return `<section class="card"><h2>כשוויתרת</h2><ul class="tr-pass">${[['right', 'is-good'], ['small', ''], ['luck', ''], ['unclear', ''], ['missed', 'is-mid']].map(([k, c]) => `<li><span>${T.VERDICTS[k]}</span><span class="q-bar ${c}"><i style="--w:${100 * p[k] / max}%"></i></span><b>${p[k]}</b></li>`).join('')}</ul>
-      <p class="sub">ויתור נכון שווה 100. מהלך שפספסת שווה 50, כי לא הפסדת בו כסף. מהלך שלא היה אפשר לדעת, מהלך שקשה לזהות ומהלך קטן לא נכנסים לציון.</p></section>`;
+      <p class="sub">ויתור נכון שווה 100. מהלך שפספסת שווה 50, כי לא הפסדת בו כסף. מהלך שלא היה אפשר לדעת, מהלך שקשה לזהות ומהלך קטן לא נכנסים לציון.${T.countsShorts() ? '' : ' שורט שלא לקחת לא נחשב פספוס. אפשר לשנות בהגדרות, תחת "מסחר".'}</p></section>`;
   }
   // Every decision of a test as a bar, up for a gain and down for a loss: full when it was entered, an outline when it was passed.
   function results(list) {

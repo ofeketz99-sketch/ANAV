@@ -44,6 +44,7 @@ import { LINKABLE, GIVES, screenOf, linksOf, canFeed, takersOf } from './links.j
 import { createTraining } from './training-view.js';
 import { createCalendar } from './calendar-view.js';
 import { createSettings } from './settings-view.js';
+import { setShortMiss } from './training.js';
 import { createFiles } from './files-view.js';
 import { addImports, restoredImports, dataOfFiles } from './imports.js';
 import { createImporter } from './import-files.js';
@@ -165,6 +166,7 @@ applyLook(store.settings);
 setAverages(store.settings);
 setTilt(store.settings?.tilt);
 setPress(store.settings?.press);
+setShortMiss(store.settings?.shortMiss);
 const lite = initLite($('liteToggle'), () => { spines.reorder(); route(); });
 const spines = createSpines(document.querySelector('.tree'));
 initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
@@ -415,7 +417,6 @@ function undo() {
   persist();
   if (step.key === current) render({ smooth: true });
   updateUndo();
-  $('saveStatus').textContent = 'הפעולה האחרונה בוטלה';
 }
 // The button in the top bar undoes on the screen that is open: a calculator, or the budget (which has its own steps).
 const areaNow = () => ['calc', 'portfolio', 'budgets', 'growth', 'home', 'quiz', 'training', 'calendar', 'list'].find(a => !$(a + 'View').hidden);
@@ -943,7 +944,6 @@ $('resetBtn').addEventListener('click', () => {
   values[current] = next;
   if (plan.locked) patchTab('goalManuals', current, { ...manualsOf(current), [plan.solve]: store.goalManuals?.[current]?.[plan.solve] });
   render({ smooth: true });
-  $('saveStatus').textContent = 'המחשבון אופס. אפשר לבטל בכפתור ביטול.';
 });
 
 // ── Pocket calculator (מחשבון כיס): the expression is read by pocket.js, never by eval ──
@@ -1537,6 +1537,7 @@ function applySettings() {
   setAverages(store.settings);
   setTilt(store.settings?.tilt);
   setPress(store.settings?.press);
+  setShortMiss(store.settings?.shortMiss);
   applyOrder();
   spines.reorder();
   settings.refresh();
@@ -1548,6 +1549,7 @@ const settings = createSettings({
   on: {
     look(patch) { setSettings(patch); applyLook(store.settings); setTilt(store.settings.tilt); setPress(store.settings.press); },
     average(n, patch) { setSettings(withAverage(store.settings, n, patch)); applyLook(store.settings); },
+    shortMiss(yes) { setSettings({ shortMiss: yes || undefined }); setShortMiss(yes); if (areaNow() === 'training') route(); },
     money(patch) { setSettings(patch); route(); },
     order(area, keys) { setSettings({ order: area ? { ...store.settings?.order, [area]: keys } : {} }); applyOrder(); spines.reorder(); },
     // The dollar goes to the investments; the others stay here.
@@ -1583,7 +1585,7 @@ const palette = createPalette({
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
     ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['הוצאה חדשה', 'coins', () => $('quickPanel').hidden && $('quickToggle').click()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],
       ['פנקס', 'sticky-note', () => $('notesPanel').hidden && $('notesToggle').click()], ['מחשבון כיס', 'calculator', () => $('calcPanel').hidden && $('calcToggle').click()],
-      ['צבעים ומראה', 'settings', () => openSettings('look')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')], ['קיצורי מקלדת', 'keyboard', showKeys],
+      ['צבעים ומראה', 'settings', () => openSettings('look')], ['רקע ותנועה', 'settings', () => openSettings('motion')], ['הגדרות מסחר: שורט וממוצעים', 'settings', () => openSettings('trade')], ['מטבעות ושערים', 'settings', () => openSettings('money')], ['סידור המסכים', 'settings', () => openSettings('order')], ['קיצורי מקלדת', 'keyboard', showKeys],
     ].map(([title, ic, run]) => ({ title, group: 'פעולה', icon: ic, run })),
   ],
   fallback: text => (budgetView.hasData() ? { title: `חיפוש "${text}" בחיובים`, group: 'הוצאות וחיובים', icon: 'search', run: () => { go('#budgets/charges'); budgetView.find(text); } } : null),

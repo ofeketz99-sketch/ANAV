@@ -145,10 +145,14 @@ export function signs(f, side) {
 }
 /** Did the signs clearly support the plan: two thirds of them. (Rounds that were judged before 27.12.2026 have six signs, now seven.) */
 export const clearly = list => list.length > 0 && list.filter(x => x[1]).length * 3 >= list.length * 2;
-/** What a pass is checked against: the first plan, for the side that more of the signs supported (a long when they are even). */
+// Is a short that was not taken a missed move? A choice of the user (settings.shortMiss); not, unless it was asked for.
+let shortMiss = false;
+export const setShortMiss = on => { shortMiss = on === true; }, countsShorts = () => shortMiss;
+/** What a pass is checked against: the first plan, for the side that more of the signs supported (a long when they are even).
+ *  When a short is no miss, always a long: that is the only thing that was given up. */
 export function passPlan(f) {
   const n = side => signs(f, side).filter(x => x[1]).length;
-  return firstPlan(f, n(-1) > n(1) ? -1 : 1);
+  return firstPlan(f, shortMiss && n(-1) > n(1) ? -1 : 1);
 }
 // Days on which the whole market moved because of something in the news. Only days that are widely agreed on.
 export const WORLD = {
@@ -199,7 +203,10 @@ export function judge(f, r, spy = null, events = null) {
   if (top && calm.r < 1) return { ...base, ...shown, verdict: 'luck', luck: true };
   return { ...base, verdict: clearly(said) ? 'missed' : 'unclear' };
 }
-export const verdictOf = r => r.mine || r.why?.verdict || null;
+/** Was this pass on a good short, which the user does not count as a miss? What the user said of a pass by hand stands. */
+export const spared = r => !shortMiss && r.act === 'pass' && r.side < 0 && !r.mine && ['missed', 'unclear'].includes(r.why?.verdict);
+/** The verdict is worked out when it is asked for, so a change of the setting also holds for what was decided before it. */
+export const verdictOf = r => r.mine || (spared(r) ? 'right' : r.why?.verdict) || null;
 
 // ── Reasons ──
 // Every reason to enter has its opposite, a reason to pass, and both are worded for the side: [to enter long, to pass on it, to enter short, to pass on it].

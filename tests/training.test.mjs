@@ -324,9 +324,19 @@ test('a loss that a following stop would have turned into a gain is counted, and
 });
 test('a pass needs no side: it is checked against the side the chart supported, and its reasons are those of both', () => {
   const up = T.frame(made(900, 0.3, 40), dateAt(500)), down = T.frame(made(900, -0.05, 100), dateAt(500));
+  T.setShortMiss(true);
   for (const [f, side] of [[up, 1], [down, -1]]) { const p = T.passPlan(f); assert.equal(p.side, side); assert.equal(T.planError(p), ''); }
   assert.equal(new Set(T.PASSES).size, T.PASSES.length);
   const all = [1, -1].flatMap(s => T.whysOf(s).pass); assert.deepEqual(all.filter(t => !T.PASSES.includes(t) && t !== 'אין שבירה'), []);
+  T.setShortMiss(false);
+});
+test('a short that was not taken is a miss only when the user asked for it, also in what was decided before', () => {
+  const down = T.frame(made(900, -0.05, 100), dateAt(500)), pass = (side, verdict, o = {}) => saved({ act: 'pass', side, why: { verdict }, ...o });
+  const list = [pass(-1, 'missed'), pass(-1, 'unclear'), pass(-1, 'small'), pass(-1, 'missed', { mine: 'missed' }), pass(1, 'missed')];
+  T.setShortMiss(true); assert.equal(T.passPlan(down).side, -1); assert.deepEqual(list.map(T.verdictOf), ['missed', 'unclear', 'small', 'missed', 'missed']);
+  T.setShortMiss(undefined); assert.equal(T.passPlan(down).side, 1); assert.deepEqual(list.map(T.verdictOf), ['right', 'right', 'small', 'missed', 'missed']);
+  assert.deepEqual(list.map(T.pointsOf), [100, 100, null, 50, 50]); assert.equal(T.stats(list).pass.missed, 2);
+  assert.equal(T.verdictOf(saved({ side: -1, why: { luck: false } })), null, 'an entry has no verdict');
 });
 test('a pass that was checked against a side of the site\'s choosing says so after it is read again', () => {
   const f = T.frame(made(900, 0.3, 40), dateAt(500)), plan = T.passPlan(f), out = { kind: 'target', r: 2, at: 5 };

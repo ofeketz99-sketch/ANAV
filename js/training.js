@@ -240,20 +240,27 @@ export const turnTags = (tags, from, to) => { const a = whysOf(from), b = whysOf
 // ── Statistics ──
 // Half of the points of a decision are for care and half for how it ended, so that neither a lucky risk nor a careful loss is all or
 // nothing. A pass is always careful: one that saved a loss is worth 100, and one on a good move 50, because no money was lost.
+/** Where most of the signs stood: 1 for the plan, -1 against it, 0 when they were even or are not known. The only place that says it, so that
+ *  every count of "most signs against" is the same one. */
+export const leanOf = r => { const l = r.why?.signs || []; return Math.sign(2 * l.filter(x => x[1]).length - l.length); };
 /** What made an entry risky, by what was known when it was made: ['signs' | 'ratio' | 'wide']. */
 export function risksOf(r) {
   if (r.act !== 'enter') return [];
-  const signs = r.why?.signs || [];
-  return [signs.length && signs.filter(x => x[1]).length < signs.length / 2 && 'signs', ratioOf(r) < 0.995 && 'ratio', r.out.wide && 'wide'].filter(Boolean);
+  return [leanOf(r) < 0 && 'signs', ratioOf(r) < 0.995 && 'ratio', r.out.wide && 'wide'].filter(Boolean);
 }
+/** Did an entry succeed, for its points: a managed position when it went +1R before the stop, also if it was closed at a loss later; one
+ *  without managing when it gained. null when nothing was bought, or when neither came. This is not the same as an entry that ended with a gain. */
+export const hitOf = r => (['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0);
 /** The points of a decision: 100, 50 or 0, or null when it says nothing (no entry, a small move, bad luck, a move the chart did not show). */
 export function pointsOf(r) {
   if (r.act === 'pass') return { right: 100, missed: 50 }[verdictOf(r)] ?? null;
   // A managed position is sold by the user's own decisions, so its entry is judged by itself: did it go the right way first.
-  const won = ['unfilled', 'void'].includes(r.out.kind) ? null : r.managed ? r.out.clean ?? null : r.out.r > 0;
+  const won = hitOf(r);
   return won === null ? null : (risksOf(r).length ? 0 : 50) + (won && !r.why?.luck ? 50 : 0);
 }
 const mean = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+/** The average points of the entries and of the passes, apart: { enter, pass }, each { n, v } with n the decisions that got points, v null for none. */
+export const careOf = rounds => Object.fromEntries(['enter', 'pass'].map(act => { const l = rounds.filter(r => r.act === act).map(pointsOf).filter(x => x !== null); return [act, { n: l.length, v: mean(l) }]; }));
 /** The score of a set of decisions, or null: { score, care, results, weight, parts }. care: the average points of the decisions.
  *  results: what the entries brought, from three measures of 0 to 100 in which 50 is neither a gain nor a loss. A few entries prove
  *  little, so results weigh nothing without entries and come near a half with many. Good results raise the score only by the entries
@@ -296,15 +303,13 @@ export function stats(rounds) {
 
 // ── Conclusions ──
 const LEAST = 2;   // each side of a comparison needs this many decisions, or nothing is said about it
-const sided = r => (r.why?.signs?.length ? r.why.signs.filter(x => x[1]).length > r.why.signs.length / 2 : null);   // most signs were for the plan
 /** What a set of decisions shows: [{ key, tone: 'good' | 'bad' | 'info', title, text, unit: '%' | 'R' | 'n' | 'p' (points of 100), bars: [[name, value, count]] }]. */
 export function conclusions(rounds) {
   const s = stats(rounds), out = [], inn = rounds.filter(r => r.act === 'enter' && !['unfilled', 'void'].includes(r.out.kind)), rs = l => l.map(r => r.out.r);
-  const rate = act => { const l = rounds.filter(r => r.act === act).map(pointsOf).filter(x => x !== null); return { n: l.length, v: mean(l) }; };
-  const e = rate('enter'), p = rate('pass');
+  const { enter: e, pass: p } = careOf(rounds);
   if (e.n > LEAST && p.n > LEAST) {
     const d = e.v - p.v;
-    out.push({ key: 'act', tone: 'info', unit: 'p', title: Math.abs(d) < 10 ? 'הכניסות והוויתורים טובים באותה מידה' : d > 0 ? 'הכניסות קיבלו ציון גבוה יותר מהוויתורים' : 'הוויתורים קיבלו ציון גבוה יותר מהכניסות', text: 'ציון ממוצע מתוך 100 לכל סוג של החלטה.', bars: [['כניסות', e.v, e.n], ['ויתורים', p.v, p.n]] });
+    out.push({ key: 'act', tone: 'info', unit: 'p', title: Math.abs(d) < 10 ? 'הכניסות והוויתורים טובים באותה מידה' : d > 0 ? 'הכניסות קיבלו ציון גבוה יותר מהוויתורים' : 'הוויתורים קיבלו ציון גבוה יותר מהכניסות', text: 'ציון ממוצע מתוך 100 לכל סוג של החלטה. בסוגריים: ההחלטות שקיבלו ניקוד.', bars: [['כניסות', e.v, e.n], ['ויתורים', p.v, p.n]] });
   }
   const risky = inn.filter(r => risksOf(r).length), why = k => risky.filter(r => risksOf(r).includes(k)).length;
   if (risky.length) out.push({ key: 'risk', tone: 'bad', unit: 'n', title: risky.length === 1 ? 'כניסה אחת הייתה מסוכנת' : `${risky.length} כניסות היו מסוכנות`, text: 'כניסה כזו מקבלת לכל היותר חצי ניקוד, גם כשהצליחה.', bars: [['רוב הסימנים נגד', why('signs'), null], ['סיכוי קטן מהסיכון', why('ratio'), null], ['סטופ שהורחק', why('wide'), null]].filter(b => b[1]) });
@@ -313,8 +318,9 @@ export function conclusions(rounds) {
     out.push({ key: 'edge', tone: ok ? 'good' : 'bad', unit: '%', title: ok ? 'הרווחים כיסו את ההפסדים' : 'הרווחים לא כיסו את ההפסדים', text: 'נדרש: חלק הכניסות שצריך להסתיים ברווח כדי לא להפסיד, לפי הרווח וההפסד הממוצעים.', bars: [['בפועל', got, inn.length], ['נדרש', need, null]] });
   }
   const compare = (key, a, b, title, text) => { if (a[1].length >= LEAST && b[1].length >= LEAST) { const x = mean(rs(a[1])), y = mean(rs(b[1])); out.push({ key, unit: 'R', text, bars: [[a[0], x, a[1].length], [b[0], y, b[1].length]], ...title(x, y) }); } };
-  compare('signs', ['רוב הסימנים בעד', inn.filter(r => sided(r) === true)], ['רוב הסימנים נגד', inn.filter(r => sided(r) === false)],
-    (x, y) => (x > y ? { tone: 'good', title: 'עם הסימנים שבגרף הלך טוב יותר' } : { tone: 'info', title: 'הסימנים שבגרף לא עזרו הפעם' }), 'תוצאה ממוצעת לכניסה, לפי ממוצעים, RSI, MACD ו־Stoch RSI ביום ההחלטה.');
+  const even = inn.filter(r => r.why?.signs?.length && !leanOf(r)).length;
+  compare('signs', ['רוב הסימנים בעד', inn.filter(r => leanOf(r) > 0)], ['רוב הסימנים נגד', inn.filter(r => leanOf(r) < 0)],
+    (x, y) => (x > y ? { tone: 'good', title: 'עם הסימנים שבגרף הלך טוב יותר' } : { tone: 'info', title: 'הסימנים שבגרף לא עזרו הפעם' }), `תוצאה ממוצעת לכניסה, לפי ממוצעים, RSI, MACD ו־Stoch RSI ביום ההחלטה.${even ? ` ${even === 1 ? 'כניסה אחת שבה' : `${even} כניסות שבהן`} חצי מהסימנים בעד וחצי נגד לא ${even === 1 ? 'נספרת' : 'נספרות'} כאן.` : ''}`);
   compare('sides', ['לונג', inn.filter(r => r.side > 0)], ['שורט', inn.filter(r => r.side < 0)], (x, y) => ({ tone: 'info', title: Math.abs(x - y) < 0.1 ? 'לונג ושורט הצליחו באותה מידה' : x > y ? 'בלונג הלך טוב יותר' : 'בשורט הלך טוב יותר' }), 'תוצאה ממוצעת לכניסה בכל כיוון.');
   const tags = s.tags.filter(t => t.n >= LEAST).sort((a, b) => b.avg - a.avg), best = tags[0], last = tags.at(-1);
   if (tags.length > 1 && best.avg - last.avg >= 0.1) out.push({ key: 'tags', tone: 'info', unit: 'R', title: `הסיבה החזקה: ${best.tag}. החלשה: ${last.tag}`, text: 'תוצאה ממוצעת לכניסה לפי הסיבה שנבחרה.', bars: [best, last].map(t => [t.tag, t.avg, t.n]) });

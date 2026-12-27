@@ -202,6 +202,16 @@ test('conclusions compare only what has enough decisions, and say which way it w
   assert.equal(by.edge.tone, 'good'); near(by.edge.bars[1][1], 100 / 3); assert.deepEqual(by.signs.bars.map(b => b[1]), [2, -1]); assert.equal(by.signs.tone, 'good');
   assert.match(by.tags.title, /מגמה.*היפוך/); assert.match(by.sides.title, /לונג/); assert.equal(by.missed.bars[0][1], 1);
 });
+test('signs that are even are neither for nor against, and the two cards that count "most signs against" agree', () => {
+  const one = (n, r) => saved({ out: { kind: 'stop', r, at: 3 }, why: { signs: Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]) } }), l = [one(5, 2), one(4, 1), one(3, 2), one(1, -1), one(2, -1)], by = Object.fromEntries(T.conclusions(l).map(c => [c.key, c]));
+  assert.deepEqual(l.map(T.leanOf), [1, 1, 0, -1, -1]); assert.equal(T.leanOf(saved({ why: null })), 0);
+  assert.equal(by.risk.bars[0][1], 2); assert.equal(by.signs.bars[1][2], 2); assert.match(by.signs.text, /כניסה אחת/);
+});
+test('an entry that succeeded is not an entry that gained, and entries and passes have a score each', () => {
+  const out = { kind: 'stop', r: -0.5, at: 3 }, l = [saved({ managed: true, out: { ...out, clean: true } }), saved({ managed: true, out: { ...out, clean: null } }), saved({ out }), saved({ out: { kind: 'void', r: 0, at: 0 } }), saved({ act: 'pass', why: { verdict: 'right' } })];
+  assert.deepEqual(l.slice(0, 4).map(T.hitOf), [true, null, false, null]);
+  assert.deepEqual(T.careOf(l), { enter: { n: 2, v: 75 }, pass: { n: 1, v: 100 } }); assert.deepEqual(T.careOf([]), { enter: { n: 0, v: null }, pass: { n: 0, v: null } });
+});
 test('the score rewards care: a pass on a good move is not a mistake, and a risky entry never gets all the points', () => {
   const why = (n, o = {}) => ({ why: { signs: Array.from({ length: 6 }, (_, i) => ['x', i < n ? 1 : 0]), ...o } }), lost = { out: { kind: 'stop', r: -1, at: 1 } }, pass = verdict => saved({ act: 'pass', why: { verdict } });
   assert.deepEqual([saved(why(3)), saved({ ...why(3), ...lost }), saved(why(2)), saved({ ...why(2), ...lost })].map(T.pointsOf), [100, 50, 50, 0]);

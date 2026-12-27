@@ -1,7 +1,7 @@
 // The part of the statistics that goes over time: the numbers on top, the charts entry after entry, the results by size, the months
 // and the strategies. The counting is in training-progress.js, and the drawing in charts.js.
 import * as G from './training-progress.js';
-import { STATES } from './training-plans.js';
+import { STATES, study } from './training-plans.js';
 import { STAKE, TOPS, ENOUGH, yieldSum, extremes, withoutTop, heldDays } from './training.js';
 import { sure } from './training-insight.js';
 import { runChart, countChart, tradesChart, COLORS, xLabel, dayLabel } from './charts.js';
@@ -15,6 +15,12 @@ const card = (title, body, cls = '') => `<section class="card ${cls}"><h2>${titl
 const table = (heads, rows) => `<div class="table-wrap"><table class="table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => (Array.isArray(c) ? `<td class="${c[1]}">${c[0]}</td>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 const colorOf = (plans, plan) => COLORS[plans.indexOf(plan)];   // a strategy keeps its colour whatever is filtered
 const SHOWN = 5;
+// The average holds the managing, and the comparison with chance does not: the two must not be read as one sum.
+export const VERSUS = '"הכניסה מול אקראי" בודק את הכניסה לבדה, כאילו נמכרה ביעד הראשון, בלי מה שהניהול הוסיף או הוריד.';
+function versusSays(list) {
+  const x = study(list), own = yieldSum(list), managed = own.r / own.n - x.avg;
+  return `${VERSUS} הכניסות לבדן: ${plain(x.avg)}. כניסה אקראית: ${plain(x.random)}. היתרון: ${plain(x.edge)}.${Math.abs(managed) < 0.005 ? '' : ` הניהול ${managed > 0 ? 'הוסיף' : 'הוריד'} ${plain(Math.abs(managed)).replace('+', '')} לעסקה, וביחד: ${plain(own.r / own.n)}.`}`;
+}
 
 export function numbers(list, unit, score, kpi) {
   // The average is always in percent here, with R under it. What the unit changes is the charts and the tables.
@@ -42,14 +48,14 @@ export function overTimeCards(list, unit) {
   return `${sub(latelySays(p, unit))}${plot('trades', 'העסקאות לפי הסדר', 'למעלה: התשואה המצטברת. למטה: כל עסקה, מהראשונה לאחרונה. לחיצה על עסקה פותחת אותה.')}<div class="q-cols tr-three">${plot('avg', 'תשואה ממוצעת מצטברת', 'הרצועה היא הטווח הסביר של הממוצע שלך, והיא מצטמצמת עם כל כניסה.')}
     ${plot('win', 'אחוז הצלחה', 'מעל הקו המקווקו הרווחים מכסים את ההפסדים.')}${plot('size', 'גודל התוצאות', 'כמה כניסות הסתיימו בכל גודל.')}</div>
     <details class="card"><summary>הנתונים בטבלה</summary>${table(['אחרי כניסה', 'תשואה מצטברת', 'ממוצע', 'הצלחה', `${G.LATELY} האחרונות`], rows.map(([n, q]) => [n, [say(q.sum), tone(q.sum)], [say(q.avg), tone(q.avg)], pc(q.win), pc(q.lately)]))}</details>
-    ${card('לפי חודש', table(['חודש', 'כניסות', 'הצלחה', 'ממוצע', 'סך הכול', 'מול אקראי'], G.months(list, unit).map(m => [xLabel(m.month, 'month'), m.n, pc(m.win), [say(m.avg), tone(m.avg)], [say(m.sum), tone(m.sum)], [plain(m.edge, 'R'), tone(m.edge)]])))}`;
+    ${card('לפי חודש', table(['חודש', 'כניסות', 'הצלחה', 'ממוצע', 'סך הכול', 'הכניסה מול אקראי'], G.months(list, unit).map(m => [xLabel(m.month, 'month'), m.n, pc(m.win), [say(m.avg), tone(m.avg)], [say(m.sum), tone(m.sum)], [plain(m.edge, 'R'), tone(m.edge)]])) + sub(versusSays(list)))}`;
 }
 const followed = (plans, list) => plans.map(p => G.overTime(p, list)).filter(x => x.n).toSorted((a, b) => b.n - a.n);
 export function strategiesCard(plans, list) {
   const all = followed(plans, list);
   if (!all.length) return card('אסטרטגיות לאורך זמן', `${sub(plans.length ? 'עוד אין כניסות עם אסטרטגיה בנתונים האלה.' : 'כשתגדיר אסטרטגיות ותבחר אחת בכל כניסה, תראה כאן אילו מהן ממשיכות לעבוד.')}<button type="button" class="btn-ghost is-strong" data-tab="plans">לאסטרטגיות</button>`);
   return card('אסטרטגיות לאורך זמן', `${sub('כל אסטרטגיה מהכניסה הראשונה שלה. אסטרטגיה שעובדת טובה מכניסה אקראית גם בחצי הראשון וגם בחצי השני.')}<div class="tr-plot" data-plot="plans"></div>
-    ${table(['אסטרטגיה', 'כניסות', 'הצלחה', 'סך הכול', 'מול אקראי', 'חצי ראשון', 'חצי שני', 'עבדה', 'מצב'], all.toSorted((a, b) => b.study.edge - a.study.edge).map(x => [esc(x.plan.name), x.n, pc(x.win), [plain(x.sum), tone(x.sum)], [plain(x.study.edge), tone(x.study.edge)], plain(x.first), plain(x.second), G.LASTS[x.lasts], STATES[x.study.state]]))}`);
+    ${table(['אסטרטגיה', 'כניסות', 'הצלחה', 'סך הכול', 'הכניסה מול אקראי', 'חצי ראשון', 'חצי שני', 'עבדה', 'מצב'], all.toSorted((a, b) => b.study.edge - a.study.edge).map(x => [esc(x.plan.name), x.n, pc(x.win), [plain(x.sum), tone(x.sum)], [plain(x.study.edge), tone(x.study.edge)], plain(x.first), plain(x.second), G.LASTS[x.lasts], STATES[x.study.state]]))}`);
 }
 /** Draws every box by its own width. */
 export function drawPlots(root, { list, plans, unit }) {

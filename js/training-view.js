@@ -34,7 +34,7 @@ export function createTraining({ get, set, onTab }) {
   let s = T.readTraining(get()), view = 'test', cur = {}, look = { of: 'test', plan: '', side: 0, unit: 'R' }, logOf = 'all', logMax = 60, testShown = null, good = null, timer = 0, hold = null, chart = null, serial = 0;
   const save = () => set(s);
   // A finished test that is being looked at stands before the one that is still open.
-  const now = () => (view === 'log' || view === 'test' && (testShown || cur.review?.from === 'test') ? cur.review : cur[view]);
+  const now = () => (['log', 'stats'].includes(view) || view === 'test' && (testShown || cur.review?.from === 'test') ? cur.review : cur[view]);
   const rangeOf = d => { const { from, to } = T.rangeOf(d), t = today(); return { from, to: to < t ? to : t }; };
   const frames = new Map();   // charts already loaded, so that going from one trade to the next does not wait
   function frameOf(r) {
@@ -316,7 +316,7 @@ export function createTraining({ get, set, onTab }) {
   const RISKS = { signs: 'רוב הסימנים בגרף היו נגד', ratio: 'הסיכוי היה קטן מהסיכון', wide: 'הסטופ הורחק' };
   function reviewBar(c) {
     const i = c.list.indexOf(c.round.id), n = c.list.length, by = new Map(s.rounds.map(r => [r.id, r]));
-    return `<nav class="card tr-progress tr-nav" aria-label="מעבר בין עסקאות"><button type="button" class="btn-ghost is-strong" data-do="back">${icon('chevron-left', 'is-back')} ${c.from === 'test' ? 'חזרה לסיכום הבחינה' : 'חזרה לרשימה'}</button><b>עסקה ${i + 1} מתוך ${n}</b>
+    return `<nav class="card tr-progress tr-nav" aria-label="מעבר בין עסקאות"><button type="button" class="btn-ghost is-strong" data-do="back">${icon('chevron-left', 'is-back')} ${c.from === 'test' ? 'חזרה לסיכום הבחינה' : c.from === 'stats' ? 'חזרה לסטטיסטיקה' : 'חזרה לרשימה'}</button><b>עסקה ${i + 1} מתוך ${n}</b>
       ${n > 1 && n <= 20 ? `<div class="tr-dots">${c.list.map((id, k) => { const r = by.get(id); return r ? `<button type="button" class="${mark(r)}" data-round="${esc(id)}" aria-label="עסקה ${k + 1}, ${esc(r.symbol)}, ${word(r)}" title="${esc(r.symbol)}, ${word(r)}"${k === i ? ' aria-current="true"' : ''}>${k + 1}</button>` : ''; }).join('')}</div>` : '<span class="tr-gap"></span>'}
       <span class="tr-moves"><button type="button" class="btn-ghost" data-do="before"${i ? '' : ' disabled'}>${icon('chevron-left', 'is-back')} הקודמת</button><button type="button" class="btn-ghost is-strong" data-do="after"${i < n - 1 ? '' : ' disabled'}>הבאה ${icon('chevron-left')}</button></span></nav>`;
   }
@@ -938,6 +938,7 @@ export function createTraining({ get, set, onTab }) {
   const reasonsTable = l => `<div class="table-wrap"><table class="table"><thead><tr><th>כיוון וסיבות</th><th>כניסות</th><th>ממוצע</th><th>מול אקראי</th></tr></thead><tbody>${l.slice(0, 10).map(r => `<tr${r.sure ? '' : ' class="is-few"'}><td>${r.sure ? '✓ ' : ''}${esc(r.name)}</td><td>${r.n}</td><td>${R(r.avg)}</td><td class="${tone(r.edge)}">${R(r.edge)}</td></tr>`).join('')}</tbody></table></div>`;
   const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
   function statsPage() {
+    if (cur.review?.from === 'stats') return board(cur.review);
     const list = counted(), st = T.stats(list), chips = (name, key, all) => `<div class="seg" role="group" aria-label="${name}">${all.map(([k, t]) => `<button type="button" data-look="${key}:${k}" aria-pressed="${String(look[key]) === String(k)}">${t}</button>`).join('')}</div>`;
     const pick = `<section class="card tr-look"><div class="tr-looks">${T.practiceOf(s).length ? chips('מאיפה הנתונים', 'of', [['test', 'בחינות'], ['practice', 'אימונים קודמים'], ['all', 'הכול']]) : ''}${s.plans.length ? `<select id="statPlan" aria-label="אסטרטגיה"><option value="">כל האסטרטגיות</option>${s.plans.map(p => `<option value="${esc(p.id)}"${p.id === look.plan ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}${chips('כיוון', 'side', [[0, 'שני הכיוונים'], [1, 'לונג'], [-1, 'שורט']])}${chips('יחידה', 'unit', [['R', 'R'], ['pct', '%']])}${memory()}</div>
       ${st.entered ? `<nav class="inv-chips" aria-label="מעבר לחלק">${CHAPTERS.map(([k, t]) => `<button type="button" class="inv-chip" data-jump="${k}">${t}</button>`).join('')}</nav>` : ''}</section>`;
@@ -995,7 +996,7 @@ export function createTraining({ get, set, onTab }) {
     skip: () => { const c = now(); c.shown = c.until; if (c.phase === 'manage') reached(c); else end(c); },
     rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },
-    back: () => { cur.review = null; render(); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
+    back: () => { const from = cur.review?.from; cur.review = null; render(); if (from === 'stats') root.querySelector('[data-plot="trades"]')?.parentElement.scrollIntoView({ block: 'center' }); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
     retry: () => { const c = now(); if (c.mode === 'review') review(c.round.id, c.from, c.list); else load(s.test?.open); },
     stop: async () => {
       const n = answered();
@@ -1060,7 +1061,7 @@ export function createTraining({ get, set, onTab }) {
     else if (d.size) { testShown = null; s.test = { id: 't' + Date.now().toString(36), size: Number(d.size), at: new Date().toISOString(), open: null }; save(); load(); scrollTo({ top: 0 }); }
     else if (d.log) { logOf = d.log; logMax = 60; render(); }
     else if (d.tab) onTab(d.tab);
-    else if (d.round) review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : logList()).map(r => r.id));
+    else if (d.round) review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : view === 'stats' ? counted().filter(r => r.act === 'enter').toSorted((a, b) => (a.at < b.at ? -1 : 1)) : logList()).map(r => r.id));
     else if (d.test) { testShown = d.test; cur.review = null; if (view === 'test') render(); else onTab('test'); scrollTo({ top: 0 }); }
   }
   root.addEventListener('click', press);

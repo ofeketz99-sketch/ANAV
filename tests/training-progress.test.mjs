@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/training-progress.js';
 import { randomR } from '../js/training-plans.js';
-import { runChart, countChart } from '../js/charts.js';
+import { runChart, countChart, tradesChart } from '../js/charts.js';
 import { yieldOf } from '../js/training.js';
 
 let n = 0;
@@ -38,4 +38,14 @@ test('a strategy works over time only when both halves are better than chance', 
 test('the charts: names are text, and no number is broken', () => {
   const say = v => String(v), g = runChart({ from: 0, width: 500, say, head: String, lines: [{ name: '<b>', color: 'red', values: [0, 1, null, 3] }, { name: 'x', dash: true, values: [0, 0, 0, 0] }], band: { lo: [null, 0, 1, 2], hi: [null, 2, 3, 4] } });
   assert.ok(!g.includes('<b>&') && !g.includes('NaN') && g.includes('&lt;b&gt;')); assert.ok(!countChart({ width: 300, total: 0, bars: [{ name: 'a', n: 0, color: 'red' }] }).includes('NaN'));
+});
+test('every entry has its place in the order, one press opens it, and each day is dated once', () => {
+  const day = i => `2026-0${1 + Math.floor(i / 20)}-01`, trades = Array.from({ length: 60 }, (_, i) => ({ id: 'a"' + i, v: i % 3 ? -1 : 2.5, day: day(i), head: '<i>', rows: [['x', 'y'], null] }));
+  let a = 0; const g = tradesChart({ width: 600, say: String, trades, lines: [{ name: 'sum', color: 'red', values: trades.map(t => (a += t.v)) }] });
+  assert.equal(g.split('data-round="').length - 1, 60); assert.ok(!g.includes('NaN') && !g.includes('a"0') && g.includes('a&quot;0') && g.includes('&lt;i&gt;'));
+  assert.equal(g.split('01/01/26').length - 1, 1); assert.equal(g.split('01/03/26').length - 1, 1);
+  assert.ok(!tradesChart({ width: 300, say: String, trades: [{ id: '1', v: 0, day: '2026-01-01', head: 'h', rows: [] }], lines: [{ name: 's', color: 'red', values: [0] }] }).includes('NaN'));
+  const one = tradesChart({ width: 600, say: String, trades: [1, -1, 1, -1, 60].map((v, i) => ({ id: String(i), v, day: '2026-01-01', head: 'h', rows: [] })), lines: [{ name: 's', color: 'red', values: [1, 0, 1, 0, 60] }] });
+  assert.ok(one.includes('>60R<'), 'a result far from the others is cut and has its number');
+  assert.ok(!tradesChart({ width: 300, say: String, trades: [], lines: [] }).includes('<svg'));
 });

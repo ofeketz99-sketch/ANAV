@@ -353,10 +353,15 @@ export function yieldOf(r) {
   const pct = 100 * r.out.r * Math.abs(r.entry - r.stop) / (r.out.fill || r.entry);
   return { r: r.out.r, pct, usd: STAKE * pct / 100 };
 }
+/** The entries that brought the most and the least money, whether these are gains or losses: { best, worst }, each { r, y } or null. */
+export function ends(rounds) {
+  const l = rounds.map(r => ({ r, y: yieldOf(r) })).filter(x => x.y).sort((a, b) => a.y.usd - b.y.usd);
+  return { best: l.at(-1) || null, worst: l[0] || null };
+}
 /** The entry that gained the most money and the one that lost the most: { best, worst }, each { r, y } or null. */
 export function extremes(rounds) {
-  const l = rounds.map(r => ({ r, y: yieldOf(r) })).filter(x => x.y).sort((a, b) => a.y.usd - b.y.usd), top = l.at(-1), low = l[0];
-  return { best: top?.y.usd > 0 ? top : null, worst: low?.y.usd < 0 ? low : null };
+  const { best, worst } = ends(rounds);
+  return { best: best?.y.usd > 0 ? best : null, worst: worst?.y.usd < 0 ? worst : null };
 }
 export const TOPS = 3, ENOUGH = 10;   // the best entries that are taken away, and how many entries are needed for it to say something
 /** What is left without the best entries, so that a few lucky ones do not hide the rest: { usd, pct } with pct the average, or null. */
@@ -378,8 +383,6 @@ export function yieldSum(rounds) {
   for (const y of rounds.map(yieldOf)) if (y) { sum.n++; for (const k of ['r', 'pct', 'usd']) sum[k] += y[k]; }
   return sum;
 }
-/** The same sum beside all the money that was put in, one stake in each entry: { put, pct }, or null when nothing was bought. */
-export const onPut = y => (y.n ? { put: y.n * STAKE, pct: 100 * y.usd / (y.n * STAKE) } : null);
 /** The rounds of practice, from when there was one beside the tests; or the finished tests, newest first: [{ id, at, size, rounds, stats }]. The open test is not counted. */
 export const practiceOf = s => s.rounds.filter(r => !r.test);
 export function testsOf(s) {

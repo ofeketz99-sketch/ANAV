@@ -2,7 +2,7 @@
 // The days go by until something calls for a decision; what was decided there is kept, and the same days with the same decisions
 // always give the same result. No page, no network and no storage.
 import { closes, sma, atr } from './indicators.js';
-import { play, holdOf, FAR } from './training.js';
+import { play, holdOf, yieldSum, FAR, STAKE } from './training.js';
 import { goodIdea } from './training-plans.js';
 
 const NEAR = 0.9, QUIET = 20, HELD = 10;      // how much of the way to the target is close to it; days between two stops at the average; closes on its good side before a break counts
@@ -25,6 +25,33 @@ function trade(b, a, price, side, risk) {
   else if (a.do === 'buy' && canBuy(b, a.part)) { const q = b.qty * a.part; b.avg = (b.avg * b.qty + price * q) / (b.qty + q); b.qty += q; }
 }
 export const canBuy = (b, part) => b.qty * (1 + part) <= MOST_HELD + 1e-9;
+
+// ── The money that was put in, and whether the stop stood where it was first set ──
+const buys = r => (r.acts || []).some(a => a.do === 'buy'), follows = r => (r.acts || []).some(a => a.trail), moves1 = r => (r.acts || []).some(a => Number.isFinite(a.stop) && a.stop !== r.stop);
+/** What only the prices can tell of a position, to be kept with its result: { put?, moved? }. put: all that was bought, in times of the first
+ *  stake. moved: whether a stop that follows really left its first place. What the decisions tell by themselves is not here. */
+export function traced(plan, f, acts, fill) {
+  const r = { stop: plan.stop, acts }, out = {};
+  if (buys(r)) {
+    const b = book(plan, f, [], fill), risk = Math.abs(plan.entry - plan.stop);
+    out.put = 1;
+    for (const a of acts) { const was = b.qty, price = f.bars[f.at + 1 + a.i][4]; trade(b, a, price, plan.side, risk); if (b.qty > was) out.put += (b.qty - was) * price / fill; }
+    out.put = cut(out.put, 4);
+  }
+  if (follows(r) && !moves1(r)) out.moved = manage(plan, f, acts, false, () => []).moves.length > 0;
+  return out;
+}
+/** All that was put into an entry in times of the first stake, and whether its stop was moved; null while it waits for the prices. */
+export const putOf = r => (buys(r) ? r.out.put ?? null : 1), movedOf = r => moves1(r) || (follows(r) ? r.out.moved ?? null : false);
+export const untraced = r => canTrail(r) && (putOf(r) === null || movedOf(r) === null);
+const each = (rounds, of) => { const v = rounds.filter(r => r.act === 'enter' && !AFTER_ENTRY.includes(r.out.kind)).map(of); return v.includes(null) ? null : v; };
+/** All the money that was put into the entries, additions too, and the result as a part of it: { put, pct }. null when nothing was bought, or while it is not known. */
+export function onPut(rounds) {
+  const v = each(rounds, putOf), put = v?.length ? STAKE * v.reduce((a, b) => a + b, 0) : null;
+  return put && { put, pct: 100 * yieldSum(rounds).usd / put };
+}
+/** How many entries ended with a loss at the stop they were entered with, before it was moved; null while it is not known. */
+export const firstStops = rounds => each(rounds, r => (r.out.kind !== 'stop' || r.out.r >= 0 ? false : movedOf(r) === null ? null : !movedOf(r)))?.filter(Boolean).length ?? null;
 /** The lines as they stood along the way: [{ from: the bar it starts at, stop, target, avg }]. moves: where the stop stood, as manage() gives them. */
 export function path(plan, f, acts, { start, fill }, moves = []) {
   const out = [{ from: f.at + 1 + start, stop: plan.stop, target: plan.target, avg: fill }];

@@ -13,6 +13,7 @@ import { ask } from './ask.js';
 import { openMenu } from './more-menu.js';
 import { openMemory } from './training-memory.js';
 import { insight, better, helper, past, marketOn, LEAST, FEW } from './training-insight.js';
+import { progress } from './training-progress.js';
 import { motionOff } from './motion.js';
 import { plansFor, goodIdea, roundsOf } from './training-plans.js';
 import { VERSUS, numbers as progressNumbers, overTimeCards, strategiesCard, drawPlots } from './training-stats-view.js';
@@ -87,8 +88,8 @@ export function createTraining({ get, set, onTab }) {
     for (const r of list.filter(x => !x.why && !asked.has(x.id))) { asked.add(r.id); try { await explain(r.id, await frameOf(r)); } catch (_) { /* asked again on the next visit */ } }
   }
   // Positions from before a following stop was measured are measured here, once, and the page is drawn again when they are all done.
-  const noTrail = r => M.canTrail(r) && !r.out.trails && !tried.has(r.id), tried = new Set();
-  const trailOn = (r, f) => { r.out = { ...r.out, trails: M.trailed(r, f, r.out.at) }; };
+  const lacks = r => M.canTrail(r) && !r.out.trails || M.untraced(r), noTrail = r => lacks(r) && !tried.has(r.id), tried = new Set();
+  const trailOn = (r, f) => { r.out = { ...r.out, trails: r.out.trails || M.trailed(r, f, r.out.at), ...M.traced(r, f, r.acts || [], r.out.fill || r.entry) }; };
   async function measure(list) {
     let done = 0;
     for (const r of list.filter(noTrail).slice(-60)) {
@@ -207,7 +208,7 @@ export function createTraining({ get, set, onTab }) {
   const toAsk = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid) && !now()?.asking) $('trainSide').scrollIntoView({ block: 'nearest' }); };
   function reached(c) {
     if (c.sim.over && c.shown > c.sim.out.at) {
-      const { id } = record(c, 'enter', { ...c.sim.out, trails: M.trailed(c.plan, c.f, c.sim.out.at) });
+      const { id } = record(c, 'enter', { ...c.sim.out, ...(M.AFTER_ENTRY.includes(c.sim.out.kind) ? {} : M.traced(c.plan, c.f, c.acts, c.sim.out.fill)), trails: M.trailed(c.plan, c.f, c.sim.out.at) });
       follow(c);
       c.phase = 'ended';
       s.test.open = null;
@@ -290,7 +291,7 @@ export function createTraining({ get, set, onTab }) {
     try {
       const f = await frameOf(r);
       c.f = f;
-      if (M.canTrail(r) && !r.out.trails) { trailOn(r, f); save(); }
+      if (lacks(r)) { trailOn(r, f); save(); }
       if (r.managed && r.act === 'enter') c.moves = M.manage(c.plan, f, c.acts || [], false, () => []).moves;
       c.until = r.act === 'enter' ? r.out.at + 1 : limit(c);
       Object.assign(c, { phase: 'done', shown: Math.max(T.AFTER, c.until) });
@@ -838,37 +839,45 @@ export function createTraining({ get, set, onTab }) {
     if (cur.review?.from === 'test') return board(cur.review);
     if (s.test && !testShown) return board(cur.test, `<section class="card tr-progress"><b>גרף ${Math.min(s.test.size, answered() + (cur.test?.phase === 'ended' ? 0 : 1))} מתוך ${s.test.size}</b><span class="q-bar"><i style="--w:${100 * answered() / s.test.size}%"></i></span><button type="button" class="btn-ghost" data-do="stop">סיום הבחינה עכשיו</button></section>`);
     const list = T.testsOf(s), one = list.find(t => t.id === testShown);
-    if (one) return `${cards(one.stats, T.yieldSum(one.rounds))}${walkCard(one.rounds)}${manageCard(one.rounds)}${trailCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
+    if (one) return `${cards(one.stats, one.rounds)}${walkCard(one.rounds)}<div class="q-cols">${results(one.rounds)}${split2(one.rounds)}</div>${manageCard(one.rounds, one.stats)}${trailCard(one.rounds, true)}${found(one.rounds)}<div class="q-cols">${curve(one.stats.curve)}${passCard(one.stats)}</div>${rows(one.rounds, 'הגרפים בבחינה', one.rounds.length, true)}${nextTest()}${s.test ? '' : '<div class="form-actions"><button type="button" class="btn-ghost" data-do="tests">לכל הבחינות</button></div>'}`;
     return `<section class="card empty-card"><h2>בחינה חדשה</h2><p class="sub">מקבלים גרפים אחד אחרי השני, מחליטים בכל אחד ומנהלים כל פוזיציה עד היציאה. בסוף מופיעים הציון, שמות המניות ומה קרה בכל גרף. אפשר לצאת ולהמשיך אחר כך.</p>
       ${sizes()}</section>${testList(list)}`;
   }
 
   // ── Statistics and the journal ──
   const kpi = (name, value, note, cls = '') => `<article class="card kpi"><span class="kpi-label">${name}</span><strong class="kpi-value ${cls}">${value}</strong><span class="kpi-note">${note}</span></article>`;
-  function cards(st, made) {
-    const all = T.onPut(made);
-    return `<section class="kpis">${kpi('הציון', st.score === null ? '–' : `<bdi dir="ltr">${st.score}<small class="tr-of">/100</small></bdi>`, !st.decided ? 'אין עדיין החלטות לספירה' : st.made.parts.length ? `החלטות ${Math.round(st.made.care)}, תוצאות ${Math.round(st.made.results)}` : 'אין כניסות, ולכן הציון מודד זהירות בלבד')}
-      ${kpi(made.usd < 0 ? 'הפסד בכסף' : 'רווח בכסף', made.n ? usd(made.usd) : '–', all ? `<b class="${tone(all.pct)}">${ltr(signed(all.pct) + '%')}</b> על ${ltr('$' + all.put.toLocaleString('en-US'))}<br>${made.n === 1 ? 'פוזיציה אחת' : `${made.n} פוזיציות`}, כל עסקה ${ltr('$' + T.STAKE)}` : 'לא הייתה כניסה', tone(made.usd))}
-      ${kpi('ממוצע לכניסה', st.avg === null ? '–' : R(st.avg), st.avgWin === null || st.avgLoss === null ? 'R הוא הסכום שבסיכון' : `רווח ממוצע ${R(st.avgWin)}, הפסד ${R(st.avgLoss)}`, tone(st.avg))}
-      ${kpi('כניסות ברווח', st.winRate === null ? '–' : Math.round(st.winRate * 100) + '%', st.badLuck ? `${st.badLuck} הפסדים בגלל יום חריג` : `${st.entered === 1 ? 'כניסה אחת' : `${st.entered} כניסות`}, ${st.passed === 1 ? 'ויתור אחד' : `${st.passed} ויתורים`}`)}</section>`;
+  // The summary of a test: five cards of two numbers each. A dash is what cannot be known, and only a gain or a loss has a colour.
+  function cards(st, list) {
+    const made = T.yieldSum(list), all = M.onPut(list), { best, worst } = T.ends(list), need = progress(list).need, first = M.firstStops(list);
+    const one = (title, ...two) => `<section class="card"><h2>${title}</h2><dl>${two.map(([name, value, cls = '']) => `<div><dt>${name}</dt><dd class="${cls}">${value ?? '–'}</dd></div>`).join('')}</dl></section>`, part = v => (v === null ? null : Math.round(v * 100) + '%');
+    const end = (name, x) => [name, x && `<span class="tr-end" role="button" tabindex="0" data-round="${esc(x.r.id)}" title="לפתיחת העסקה"><b dir="ltr">${esc(x.r.symbol)}</b> <span class="${tone(x.y.usd)}">${usd(x.y.usd)}</span> <span class="${tone(x.y.usd)}">${ltr(signed(x.y.pct) + '%')}</span></span>`, 'is-end'];
+    return `<div class="tr-sums">${one('תשואה', [made.usd < 0 ? 'הפסד' : 'רווח', made.n ? usd(made.usd) : null, tone(made.usd)], ['מהכסף שהושקע', all && ltr(signed(all.pct) + '%'), all ? tone(all.pct) : ''])}
+      ${one('אחוז הצלחה', ['WR בפועל', part(st.winRate)], ['WR נדרש', part(need)])}
+      ${one('עסקאות קיצון', end('הכי טובה', best), end('הכי גרועה', worst))}
+      ${one('כניסות', ['נכנסת', st.entered], ['נעצרו בסטופ המקורי', first])}
+      ${one('סיכום', ['הושקעו', all && ltr('$' + Math.round(all.put).toLocaleString('en-US'))], ['ציון מתוך 100', st.score])}</div>`;
   }
   // The entry and the management are judged apart: a good entry can be managed badly, and the other way round.
-  function manageCard(list) {
+  // st: the numbers of a test, whose average, gain and loss in R stand here too.
+  function manageCard(list, st = null) {
     const m = M.manageStats(list), sure = m.good + m.bad, all = T.yieldSum(list).n, before = all - m.n, open = m.n - sure;
-    if (!m.n) return '';
+    const own = st?.entered ? fact('ממוצע לכניסה', R(st.avg), 'R הוא הסכום שבסיכון', tone(st.avg)) + fact('רווח ממוצע', st.avgWin === null ? '–' : R(st.avgWin), 'בכניסות שהסתיימו ברווח', tone(st.avgWin)) + fact('הפסד ממוצע', st.avgLoss === null ? '–' : R(st.avgLoss), 'בכניסות שהסתיימו בהפסד', tone(st.avgLoss)) : '';
+    if (!m.n) return own && `<section class="card"><h2>כניסה מול ניהול</h2><dl class="tr-facts is-wide">${own}</dl></section>`;
     const who = [before && `${m.n} מתוך ${all} הכניסות. השאר נעשו לפני שהיה ניהול, ולא נספרות כאן.`, open && `${open === 1 ? 'פוזיציה אחת נסגרה' : `${open} פוזיציות נסגרו`} לפני ${ltr('+1R')} ולפני הסטופ, ולכן לא הוכרעו.`].filter(Boolean).join(' ');
-    return `<section class="card"><h2>כניסה מול ניהול</h2>${who ? `<p class="sub">${who}</p>` : ''}<dl class="tr-facts is-wide">${fact('הכניסות', sure ? `${m.good} מתוך ${sure} טובות` : 'אף אחת לא הוכרעה', `המחיר הגיע ל־${ltr('+1R')} לפני הסטופ`)}
+    return `<section class="card"><h2>כניסה מול ניהול</h2>${who ? `<p class="sub">${who}</p>` : ''}<dl class="tr-facts is-wide">${own}${fact('הכניסות', sure ? `${m.good} מתוך ${sure} טובות` : 'אף אחת לא הוכרעה', `המחיר הגיע ל־${ltr('+1R')} לפני הסטופ`)}
       ${fact('רווח שנשמר', m.kept === null ? '–' : Math.round(m.kept * 100) + '%', m.up ? `מהשיא של כל פוזיציה, ב־${m.up} פוזיציות שהגיעו ל־${ltr('+1R')}` : `אף פוזיציה לא הגיעה ל־${ltr('+1R')}`)}
       ${fact('מול החזקה עד הסוף', R(m.held), 'מה שההחלטות בדרך הוסיפו, בממוצע לפוזיציה', tone(m.held))}${fact('מול מכירה ביעד', R(m.fixed), 'אותה כניסה עם יעד קשיח, בממוצע לפוזיציה', tone(m.fixed))}
       ${m.wide ? fact('הרחקת סטופ', R(m.cost), `סך הכול, ב${m.wide === 1 ? 'פוזיציה אחת' : `־${m.wide} פוזיציות`} שבהן הסטופ הורחק`, tone(m.cost)) : ''}</dl></section>`;
   }
   // A loss that a following stop would have turned into a gain, and what the same stop would have cost in the gains.
-  function trailCard(list) {
+  // In a test it is folded while there are few positions.
+  function trailCard(list, fold = false) {
     const t = M.trailStats(list);
     if (!t.all) return '';
     const b = t.best, say = !t.n ? 'מחשב לפי המחירים של כל פוזיציה…' : !t.lost ? 'אין הפסדים בפוזיציות שנמדדו.' : `${b.saved ? `${b.saved} מתוך ${t.lost} ההפסדים היו נגמרים ברווח עם סטופ נגרר ${ltr(M.TRAILS[b.k])}, הפרש של ${R(b.back)}.` : `אף אחד מ־${t.lost} ההפסדים לא היה נגמר ברווח עם סטופ נגרר ${ltr(M.TRAILS[b.k])}.`} ${b.diff > 0 ? `על כל הפוזיציות יחד הוא היה מוסיף ${R(b.diff)} לפוזיציה.` : 'על כל הפוזיציות יחד אף סוג לא היה משפר את התוצאה.'}`;
-    return `<section class="card"><h2>אם היית מקפיד על סטופ נגרר</h2><p class="sub">${say}</p>${t.n ? `<div class="table-wrap"><table class="table"><thead><tr><th>סוג</th><th>הפסדים שהיו רווח</th><th>רווחים שהיו קטנים</th><th>ממוצע</th><th>מול מה שעשית</th></tr></thead><tbody>${t.kinds.map(q => `<tr${t.n < FEW ? ' class="is-few"' : ''}><td title="${TRAIL_SAYS[q.k]}">${ltr(M.TRAILS[q.k])}</td><td>${q.saved} מתוך ${t.lost}</td><td>${q.cut} מתוך ${t.won}</td><td class="${tone(q.avg)}">${R(q.avg)}</td><td class="${tone(q.diff)}">${R(q.diff)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="sub">אותה כניסה, עם סטופ נגרר מהיום הראשון ובלי שום החלטה אחרת. התוצאה שלך: ${R(t.own)} בממוצע.${t.n < FEW ? ` פחות מ־${FEW} פוזיציות, ולכן זה עוד לא מסקנה.` : ''}${t.n < t.all ? ` נמדדו ${t.n} מתוך ${t.all}.` : ''}</p>` : ''}</section>`;
+    const name = 'אם היית מקפיד על סטופ נגרר', [open, close] = fold && t.all < FEW ? [`<details class="card"><summary>${name}</summary>`, '</details>'] : [`<section class="card"><h2>${name}</h2>`, '</section>'];
+    return `${open}<p class="sub">${say}</p>${t.n ? `<div class="table-wrap"><table class="table"><thead><tr><th>סוג</th><th>הפסדים שהיו רווח</th><th>רווחים שהיו קטנים</th><th>ממוצע</th><th>מול מה שעשית</th></tr></thead><tbody>${t.kinds.map(q => `<tr${t.n < FEW ? ' class="is-few"' : ''}><td title="${TRAIL_SAYS[q.k]}">${ltr(M.TRAILS[q.k])}</td><td>${q.saved} מתוך ${t.lost}</td><td>${q.cut} מתוך ${t.won}</td><td class="${tone(q.avg)}">${R(q.avg)}</td><td class="${tone(q.diff)}">${R(q.diff)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="sub">אותה כניסה, עם סטופ נגרר מהיום הראשון ובלי שום החלטה אחרת. התוצאה שלך: ${R(t.own)} בממוצע.${t.n < FEW ? ` פחות מ־${FEW} פוזיציות, ולכן זה עוד לא מסקנה.` : ''}${t.n < t.all ? ` נמדדו ${t.n} מתוך ${t.all}.` : ''}</p>` : ''}${close}`;
   }
   function passCard(st) {
     if (!st.passed) return '';
@@ -878,8 +887,8 @@ export function createTraining({ get, set, onTab }) {
   }
   // Every decision of a test as a bar, up for a gain and down for a loss: full when it was entered, an outline when it was passed.
   function results(list) {
-    const idle = r => ['unfilled', 'void'].includes(r.out.kind), v = list.map(r => (idle(r) ? 0 : r.out.r)), hi = Math.max(0, ...v), lo = Math.min(0, ...v), all = hi - lo || 1;
-    return `<section class="card"><h2>כל ההחלטות, אחת אחת</h2><div class="tr-bars" dir="ltr" style="--up:${(100 * hi / all).toFixed(2)}%">${list.map((r, i) => {
+    const idle = r => ['unfilled', 'void'].includes(r.out.kind), v = list.map(r => (idle(r) ? 0 : r.out.r)), hi = Math.max(0, ...v), lo = Math.min(0, ...v), all = hi - lo || 1, passes = list.filter(r => r.act === 'pass').length;
+    return `<section class="card"><h2>כל ההחלטות, אחת אחת <span class="sub">${passes === 0 ? 'בלי ויתורים' : passes === 1 ? 'מהן ויתור אחד' : `מהן ${passes} ויתורים`}</span></h2><div class="tr-bars" dir="ltr" style="--up:${(100 * hi / all).toFixed(2)}%">${list.map((r, i) => {
       const passed = r.act === 'pass', say = `${i + 1}. ${r.symbol}: ${passed ? 'ויתור' : r.side > 0 ? 'לונג' : 'שורט'}, ${idle(r) ? 'המחיר לא הגיע לכניסה' : (passed ? 'התוכנית הייתה מביאה ' : '') + R(v[i]).replace(/<[^>]+>/g, '')}. ${word(r)}`;
       return `<button type="button" data-round="${esc(r.id)}" aria-label="${esc(say)}" title="${esc(say)}"><span class="tr-bar ${v[i] < 0 ? 'is-down' : 'is-up'}${passed ? ' is-pass' : ''}${v[i] ? '' : ' is-nil'}" style="--h:${(100 * Math.abs(v[i]) / all).toFixed(2)}%"><i></i><small dir="ltr">${idle(r) ? '–' : signed(v[i])}</small></span><b class="${mark(r)}">${markSign(r)}</b><em>${i + 1}</em></button>`;
     }).join('')}</div><ul class="tr-legend"><li><i></i>כניסה, ב־R</li><li><i class="is-pass"></i>ויתור: מה שהתוכנית הייתה מביאה</li><li>${icon('check')}ניקוד מלא</li><li><b>½</b>חצי ניקוד</li><li>${icon('x')}בלי ניקוד</li><li>– לא נספר</li></ul></section>`;
@@ -1097,7 +1106,7 @@ export function createTraining({ get, set, onTab }) {
     else if (d.test) { testShown = d.test; cur.review = null; if (view === 'test') render(); else onTab('test'); scrollTo({ top: 0 }); }
   }
   root.addEventListener('click', press);
-  root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[role="button"]')) { e.preventDefault(); press(e); } });
+  root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches(':is(tr, .tr-end)[role="button"]')) { e.preventDefault(); press(e); } });
   root.addEventListener('focusin', e => { const c = now(); if (e.target.dataset?.num && c?.phase === 'manage' && !c.asking) pause(); });
   root.addEventListener('input', e => {
     const c = now(), t = e.target;

@@ -399,7 +399,24 @@ test('the chart can stand between two days, so that it slides', () => {
 test('a test is summed in money, with the same sum in each entry, and a pass brings none', () => {
   const l = [saved(), saved({ act: 'pass', why: { verdict: 'right' } }), saved()], one = T.yieldOf(l[0]), y = T.yieldSum(l);
   assert.equal(y.n, 2); near(y.usd, 2 * one.usd); near(y.r, 2 * one.r); near(one.usd, T.STAKE * one.pct / 100); assert.deepEqual(T.yieldSum([l[1]]), { n: 0, r: 0, pct: 0, usd: 0 });
-  assert.deepEqual(T.onPut({ n: 10, usd: 50 }), { put: 1000, pct: 5 }); assert.equal(T.onPut(T.yieldSum([l[1]])), null, 'a pass puts nothing in');
+  near(M.onPut(l).put, 200); near(M.onPut(l).pct, one.pct); assert.equal(M.onPut([l[1]]), null, 'a pass puts nothing in');
+});
+test('what was added to a position is money that was put in, and while it is not known there is no sum', () => {
+  const f = { at: 0, bars: [[0, 100, 100, 100, 100], ...Array.from({ length: 20 }, (_, i) => [i + 1, 100, 111, 99, 110])] }, plan = { side: 1, entry: 100, stop: 90, target: 130, hold: 60 };
+  const acts = [{ i: 2, do: 'buy', part: 0.5 }, { i: 4, do: 'sell', part: 0.5 }, { i: 6, do: 'buy', part: 1 }];
+  near(M.traced(plan, f, acts, 100).put, 1 + 0.5 * 1.1 + 0.75 * 1.1, 1e-3); assert.deepEqual(M.traced(plan, f, [{ i: 2, do: 'hold' }], 100), {});
+  const added = saved({ managed: true, acts, out: { kind: 'left', r: 1, at: 9, put: 2.375 } }), old = saved({ managed: true, acts, out: { kind: 'left', r: 1, at: 9 } });
+  near(M.onPut([added, saved()]).put, 337.5); assert.equal(M.onPut([old, saved()]), null); assert.ok(M.untraced(old) && !M.untraced(added));
+});
+test('only a loss at the stop of the entry counts as stopped there: not one that was moved, nor a sale by hand', () => {
+  const stop = { kind: 'stop', r: -1, at: 3 }, own = (acts, out = stop) => saved({ managed: true, acts, out }), base = saved(), hold = { i: 1, do: 'hold' };
+  assert.equal(M.firstStops([own([]), own([hold]), own([{ ...hold, target: base.target + 9 }]), own([{ ...hold, trail: 'r2' }], { ...stop, moved: false })]), 4);
+  assert.equal(M.firstStops([own([{ ...hold, stop: base.stop + 1 }]), own([{ ...hold, trail: 'r2' }], { ...stop, moved: true }), own([], { kind: 'left', r: -0.5, at: 3 }), saved({ act: 'pass', out: stop })]), 0);
+  assert.equal(M.firstStops([own([{ ...hold, trail: 'r2' }])]), null, 'the prices have not told yet'); assert.equal(M.firstStops([]), 0);
+});
+test('a test of gains only still has a worst trade, and a test with no entries has neither', () => {
+  const x = T.ends([saved({ id: 'a' }), saved({ id: 'b', out: { kind: 'left', r: 5, at: 3 } })]); assert.deepEqual([x.best.r.id, x.worst.r.id], ['b', 'a']); assert.ok(x.worst.y.usd > 0);
+  assert.deepEqual(T.ends([saved({ act: 'pass' })]), { best: null, worst: null });
 });
 test('the largest gain and loss are by money, and a pass or a list with none of them gives nothing', () => {
   const far = saved({ id: 'far', stop: 80, out: { kind: 'left', r: 1, at: 3 } }), near1 = saved({ id: 'near' }), lost = saved({ id: 'lost', out: { kind: 'stop', r: -1, at: 1 } }), x = T.extremes([near1, far, lost, saved({ act: 'pass' })]);

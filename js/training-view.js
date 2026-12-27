@@ -13,6 +13,7 @@ import { ask } from './ask.js';
 import { openMenu } from './more-menu.js';
 import { openMemory } from './training-memory.js';
 import { insight, better, helper, past, marketOn, LEAST, FEW } from './training-insight.js';
+import { motionOff } from './motion.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -647,19 +648,19 @@ export function createTraining({ get, set, onTab }) {
   const actName = (c, a) => (a.do === 'buy' ? (c.plan.side > 0 ? 'קנייה של עוד' : 'הגדלת השורט ב־') : c.plan.side > 0 ? 'מכירה של' : 'כיסוי של') + (a.do === 'buy' && c.plan.side < 0 ? '' : ' ') + pctText(a.do === 'half' ? 0.5 : a.part);
   const actText = (c, a) => [['half', 'sell', 'buy'].includes(a.do) ? `${actName(c, a)} ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : a.do === 'close' ? `יציאה ב־${ltr(c.f.bars[c.f.at + 1 + a.i][4].toFixed(1))}` : '', a.stop === undefined ? '' : `סטופ ל־${ltr(a.stop.toFixed(1))}`, a.target === undefined ? '' : `יעד ל־${ltr(a.target.toFixed(1))}`, a.trail === undefined ? '' : a.trail ? `סטופ נגרר, ${ltr(M.TRAILS[a.trail])}` : 'הפסקת הסטופ הנגרר'].filter(Boolean).join(' · ');
   const wideText = v => (Math.abs(v) < 0.005 ? 'לא שינה את התוצאה' : v < 0 ? `עלה לך ${R(v)}` : `הוסיף ${R(v)}, הפעם`);
-  /** Could it be known on the day of the decision, by the chart? [answer, why], or null when there is nothing to ask. */
-  function known(r) {
-    const w = r.why, n = w.signs.filter(x => x[1]).length, all = w.signs.length, to = r.side > 0 ? 'לונג' : 'שורט', count = `${n} מתוך ${all} סימנים בגרף תמכו ב${to}`, few = n ? `רק ${count}` : `אף סימן בגרף לא תמך ב${to}`, v = T.verdictOf(r), clear = T.clearly(w.signs);
-    if (w.luck || v === 'luck') return ['לא', w.luck ? 'התוצאה נקבעה ביום חריג' : 'כך סיווגת את המהלך'];
-    if (r.act === 'pass' && !['missed', 'unclear'].includes(v)) return null;
+  /** Did the chart support the plan on the day of the decision? [answer, why], or null when there is nothing to ask. The answer is
+   *  only what the signs said: they hardly tell what comes next, so it is never whether the result could be known. */
+  function backed(r) {
+    const w = r.why, n = w.signs.filter(x => x[1]).length, all = w.signs.length, to = r.side > 0 ? 'לונג' : 'שורט', clear = T.clearly(w.signs), luck = w.luck || T.verdictOf(r) === 'luck';
+    if (r.act === 'pass' && !luck && !['missed', 'unclear'].includes(T.verdictOf(r))) return null;
     if (none(r) && r.act === 'enter') return null;
-    if (r.act === 'pass' || r.out.r > 0) return [clear && v !== 'unclear' ? 'כן' : n >= 2 ? 'בקושי' : 'לא', clear ? count : few];
-    return clear ? ['לא', count] : ['כן, היו סימני אזהרה', few];
+    const said = n ? `${clear ? '' : 'רק '}${n} מתוך ${all} סימנים בגרף תמכו ב${to}` : `אף סימן בגרף לא תמך ב${to}`;
+    return [clear ? 'כן' : n >= 2 ? 'חלקית' : 'לא', said + (w.luck ? '. התוצאה נקבעה ביום חריג' : '')];
   }
   function facts(c) {
-    const r = c.round, o = r.out, w = r.why, passed = r.act === 'pass', out = [], ask1 = w && known(r), j = w?.jump, open = !passed && !none(r);
-    if (!w) out.push(fact('היה אפשר לדעת?', 'בבדיקה…'));
-    else if (ask1) out.push(fact('היה אפשר לדעת?', ...ask1));
+    const r = c.round, o = r.out, w = r.why, passed = r.act === 'pass', out = [], ask1 = w && backed(r), j = w?.jump, open = !passed && !none(r);
+    if (!w) out.push(fact('הגרף תמך במהלך?', 'בבדיקה…'));
+    else if (ask1) out.push(fact('הגרף תמך במהלך?', ...ask1));
     if (passed) {
       if (r.auto) out.push(fact('נבדק מול', r.side > 0 ? 'לונג' : 'שורט', 'הכיוון שיותר סימנים בגרף תמכו בו'));
       out.push(fact('אם הייתה כניסה', none(r) ? 'המחיר לא הגיע לכניסה' : R(o.r), none(r) ? '' : endText(r), none(r) ? '' : tone(o.r)));
@@ -908,7 +909,7 @@ export function createTraining({ get, set, onTab }) {
   const act = {
     commit: () => decide(now().pick ? 'enter' : 'pass'), next: async () => { await load('practice'); toBoard(); },
     play: () => { if (timer && now().phase === 'manage') pause(); else run(!timer); }, step: () => { run(false); step(now()); keep(now()); }, go: () => { if (complete()) finish(); else load('test').then(toBoard); }, leave: leaveNow,
-    hold: holdOn, walk: () => walk(false), wrong: () => walk(true), fresh: () => { $('trainNew').scrollIntoView({ block: 'center' }); $('trainNew').querySelector('button').focus({ preventScroll: true }); },
+    hold: holdOn, walk: () => walk(false), wrong: () => walk(true), fresh: () => { $('trainNew').scrollIntoView({ block: 'center', behavior: motionOff() ? 'instant' : 'smooth' }); $('trainNew').querySelector('button').focus({ preventScroll: true }); },
     skip: () => { const c = now(); c.shown = c.until; if (c.phase === 'manage') reached(c); else end(c); },
     rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },

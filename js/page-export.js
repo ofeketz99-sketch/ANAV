@@ -131,6 +131,7 @@ const headOf = title => { const el = document.createElement('header'); el.classN
 export function printPage(name, title) {
   const head = headOf(title), css = document.createElement('style'), was = document.title, w = Math.round(document.getElementById('main').offsetWidth) + 56;
   css.textContent = innerWidth < WIDE ? '@page { size: A4; margin: 10mm; }' : `@page { size: ${w}px ${Math.round(w / 1.414)}px; margin: 24px 28px; }`;
+  head.classList.toggle('is-plain', innerWidth < WIDE);
   document.head.append(css);
   document.getElementById('main').prepend(head);
   const thaw = innerWidth < WIDE ? () => {} : freezeLayout();

@@ -1705,12 +1705,26 @@ button.tr-signs { display: flex; align-items: center; justify-content: center; g
 .tr-deep .is-few { color: var(--ink-3); } .tr-deep .is-few td { opacity: .75; } .tr-deep .sub { margin: 4px 0 8px; }
 /* The deeper analysis in pictures: a small bar under an average, and two dots for an indicator. */
 /* The bar stands beside the number and not under it, so the number is on the line of its row. */
+@media (max-width: 640px) { .tr-avg:has(small) .tr-track { display: none; } .tr-avg small.sub { white-space: nowrap; } }
 .tr-beside { display: inline-flex; align-items: center; gap: 8px; } .tr-beside > bdi { min-width: 3.4em; } .tr-avg .tr-track { width: clamp(28px, 4vw, 56px); height: 5px; } .tr-avg .tr-track::after { inset-block: -2px; } .tr-avg small.sub { display: block; margin: 3px 0 0; }
 .tr-deep .tr-bars { margin-top: 0; } .tr-deep .tr-bar { height: 120px; } .tr-deep .tr-bars.is-still .is-few { opacity: .6; } .tr-deep .tr-facts { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-block: 14px; } .tr-deep .tr-facts div { align-content: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .tr-pairs { display: grid; gap: 4px; margin: 10px 0; padding: 0; list-style: none; font-size: 13px; } .tr-pairs li { display: grid; grid-template-columns: 8.6em 1fr 4.4em; align-items: center; gap: 8px; min-height: 30px; } .tr-pairs li b { text-align: end; } .tr-pairs .is-few .tr-pair { opacity: .6; }
 .tr-pair { position: relative; height: 30px; background: linear-gradient(var(--line-strong), var(--line-strong)) var(--zero) 0 / 1px 100% no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
 .tr-pair i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); } .tr-pair .is-line { height: 2px; margin: -1px 0 0; border: 0; border-radius: 0; background: var(--accent); box-shadow: none; opacity: .45; }
 .tr-pair .is-yes, .tr-legend i.is-yes { background: var(--accent); } .tr-pair .is-no, .tr-legend i.is-no { background: var(--surface); } .tr-legend i:is(.is-yes, .is-no) { border: 2px solid var(--accent); border-radius: 50%; }
+.tr-paper-only { display: none; } div.tr-deep:not(.q-cols) > .card { margin: 0; }
+/* Paper: the colours of the charts are part of what they say, so they are printed as they are. A card, or a conclusion, is not cut between two pages; only the list of the tests is. */
+@media print {
+  #trainingView * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #trainingView :is(.tr-screen, .tr-look) { display: none !important; } #trainingView .tr-paper-only { display: block; margin: 0 0 14px; color: var(--ink-2); font-size: 13.5px; }
+  #trainingView :is(.card, .q-cols, .tr-found > article, .tr-plot, .kpis) { break-inside: avoid; } #trainingView .table td { padding-block: 2px; } #trainingView .card:has(tbody > tr:nth-child(16)) { break-inside: auto; }
+  /* A grid does not keep its rows whole on paper, and a title could stay alone at the foot of a page: here the page is one part under the other. */
+  #trainingBody { display: block; } #trainingBody > * { margin-block: 0 12px !important; } #trainingBody > .tr-chapter { margin-block: 20px 10px !important; } #trainingBody > .card, #trainingBody > .q-cols > .card { padding-block: 14px; }
+  #trainingBody .tr-plot, #trainingBody .tr-plot[data-plot="trades"] { min-height: 0; } #trainingBody > .tr-chapter:first-child { margin-top: 0 !important; }
+  #trainingView .tr-chapter, #trainingView .tr-chapter + .sub { break-after: avoid; }
+}
+/* On a plain page, as from a phone, the cards stand one under the other, and each goes to the page it fits in. */
+@media print { .main:has(> .print-head.is-plain) #trainingView .q-cols { display: block; break-inside: auto; } .main:has(> .print-head.is-plain) #trainingView .q-cols > * + * { margin-top: 12px; } .main:has(> .print-head.is-plain) #trainingBody .tr-plot svg { max-height: 300px; } }
 .tr-memory { display: grid; gap: 12px; } .tr-memory p { margin: 0; } .tr-memory ul { max-height: min(46vh, 460px); margin: 0; padding: 0; overflow: auto; list-style: none; border-block: 1px solid var(--line); scrollbar-width: thin; } .tr-memory li + li { border-top: 1px solid var(--line); }
 .tr-memory li label { display: flex; flex-direction: row; align-items: center; font-weight: 400; gap: 12px; min-height: 42px; padding-inline: 6px; cursor: pointer; } .tr-memory label:hover { background: var(--hover); } .tr-memory input { flex: none; width: 17px; height: 17px; min-height: 0; accent-color: var(--accent); } .tr-mem-what { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; } .tr-memory small { color: var(--ink-3); font-size: 12.5px; }
 .tr-found { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 12px; margin: 10px 0; }

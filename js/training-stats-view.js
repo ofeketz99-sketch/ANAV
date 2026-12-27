@@ -50,9 +50,9 @@ const plot = (key, title, note) => card(title, `${sub(note)}<div class="tr-plot"
 export function overTimeCards(list, unit) {
   const p = G.progress(list, unit), say = v => plain(v, unit), every = Math.max(5, Math.ceil(p.n / 12)), rows = p.points.map((q, i) => [i + 1, q]).filter(([n]) => n % every === 0 || n === p.n).reverse();
   if (p.n < 2) return card('לאורך זמן', sub('הגרפים מתחילים מהכניסה השנייה.'));
-  return `${sub(latelySays(p, unit))}${plot('trades', 'העסקאות לפי הסדר', 'למעלה: התשואה המצטברת. למטה: כל עסקה, מהראשונה לאחרונה. לחיצה על עסקה פותחת אותה.')}<div class="q-cols tr-three">${plot('avg', 'תשואה ממוצעת מצטברת', 'הרצועה היא הטווח הסביר של הממוצע שלך, והיא מצטמצמת עם כל כניסה.')}
+  return `${sub(latelySays(p, unit))}${plot('trades', 'העסקאות לפי הסדר', 'למעלה: התשואה המצטברת. למטה: כל עסקה, מהראשונה לאחרונה.<span class="tr-screen"> לחיצה על עסקה פותחת אותה.</span>')}<div class="q-cols tr-three">${plot('avg', 'תשואה ממוצעת מצטברת', 'הרצועה היא הטווח הסביר של הממוצע שלך, והיא מצטמצמת עם כל כניסה.')}
     ${plot('win', 'אחוז הצלחה', 'מעל הקו המקווקו הרווחים מכסים את ההפסדים.')}${plot('size', 'גודל התוצאות', 'כמה כניסות הסתיימו בכל גודל.')}</div>
-    <details class="card"><summary>הנתונים בטבלה</summary>${table(['אחרי כניסה', 'תשואה מצטברת', 'ממוצע', 'הצלחה', `${G.LATELY} האחרונות`], rows.map(([n, q]) => [n, [say(q.sum), tone(q.sum)], [say(q.avg), tone(q.avg)], pc(q.win), pc(q.lately)]))}</details>
+    <details class="card tr-screen"><summary>הנתונים בטבלה</summary>${table(['אחרי כניסה', 'תשואה מצטברת', 'ממוצע', 'הצלחה', `${G.LATELY} האחרונות`], rows.map(([n, q]) => [n, [say(q.sum), tone(q.sum)], [say(q.avg), tone(q.avg)], pc(q.win), pc(q.lately)]))}</details>
     ${card('לפי חודש', table(['חודש', 'כניסות', 'הצלחה', 'ממוצע', 'סך הכול', 'הכניסה מול אקראי'], G.months(list, unit).map(m => [xLabel(m.month, 'month'), m.n, pc(m.win), [say(m.avg), tone(m.avg)], [say(m.sum), tone(m.sum)], [plain(m.edge, 'R'), tone(m.edge)]])) + sub(versusSays(list)))}`;
 }
 const followed = (plans, list) => plans.map(p => G.overTime(p, list)).filter(x => x.n).toSorted((a, b) => b.n - a.n);

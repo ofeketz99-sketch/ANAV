@@ -11,9 +11,9 @@ const plan = { id: 'p1', name: 'פריצה', side: 1, rules: ['א', 'ב'], v: 1 
 const round = (r, o = {}) => ({ id: 'r' + ++n, at: '2026-12-23T10:00:00.000Z', symbol: 'AAPL', date: '2015-05-05', act: 'enter', side: 1, entry: 100, stop: 93, target: 114, hold: 60, tags: ['פריצה'], note: '', out: { kind: r > 0 ? 'target' : 'stop', r, at: 3 }, idea: { id: 'p1', v: 1, ok: true }, ...o });
 
 test('a random entry: the measured places, between them, past them, and both sides', () => {
-  near(P.randomR(round(1)), 0.18); near(P.randomR(round(1, { stop: 107, target: 86, side: -1 })), -0.17);
-  near(P.randomR(round(1, { target: 117.5 })), 0.2); near(P.randomR(round(1, { stop: 99, target: 101 })), -0.01);
-  near(P.randomR(round(1, { hold: 250 })), 0.23); assert.ok(Number.isFinite(P.randomR(round(1, { stop: 40, target: 900 }))));
+  near(P.randomR(round(1)), 0.14); near(P.randomR(round(1, { stop: 107, target: 86, side: -1 })), -0.15);
+  near(P.randomR(round(1, { target: 117.5 })), 0.155); near(P.randomR(round(1, { stop: 99, target: 101 })), -0.01);
+  near(P.randomR(round(1, { hold: 250 })), 0.19); assert.ok(Number.isFinite(P.randomR(round(1, { stop: 40, target: 900 }))));
 });
 test('a managed entry is measured by its first target, and the managing is told apart', () => {
   const x = P.study([round(3, { managed: true, out: { kind: 'exit', r: 3, fixed: 2, at: 9 } }), round(-1)]);

@@ -3,7 +3,7 @@
 // round is over, and in a test only once the whole test is.
 import { dayLabel } from './charts.js';
 import * as T from './training.js';
-import { PAPERS } from './training-papers.js';
+import { PAPERS, DRAWN } from './training-papers.js';
 import * as M from './training-manage.js';
 import { daysShown, layout, INDICATORS, tradeChart, computeAll, dragTo, holdTo, edgeOf, stretch, mostOf, priceAt } from './trade-chart.js';
 import { MarketData } from './market-data.js';
@@ -57,9 +57,9 @@ export function createTraining({ get, set, onTab }) {
       const { from, to } = rangeOf(open.date), f = T.frame(await bars(open.symbol, from, to), open.date);
       if (f) return { ...open, f };
     }
-    const recent = [...s.rounds.slice(-25).map(r => r.symbol), s.test?.open?.symbol];
+    const recent = [...s.rounds.slice(-200).map(r => r.symbol), s.test?.open?.symbol];
     for (let n = 0; n < 8; n++) {
-      const d = T.draw(PAPERS, today(), recent), list = await bars(d.paper.symbol, d.from, d.to), at = T.pickDay(list), f = at < 0 ? null : T.frame(list, list[at][0]);
+      const d = T.draw(DRAWN, today(), recent), list = await bars(d.paper.symbol, d.from, d.to), at = T.pickDay(list), f = at < 0 ? null : T.frame(list, list[at][0]);
       if (f) return { symbol: d.paper.symbol, date: list[at][0], f };
       recent.push(d.paper.symbol);
     }

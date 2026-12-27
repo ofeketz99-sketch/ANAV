@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../js/training.js';
 import * as M from '../js/training-manage.js';
 import { sma, ema, rsi, stochRsi, macd, atr } from '../js/indicators.js';
-import { PAPERS } from '../js/training-papers.js';
+import { PAPERS, DRAWN } from '../js/training-papers.js';
 import { daysShown, niceTicks, spread, tradeChart, INDICATORS, dragTo, edgeOf, stretch, layout, holdTo, mostOf } from '../js/trade-chart.js';
 import { closedGroups } from '../js/menu-groups.js';
 import { handle, normalizeFilings, resetEventsCache } from '../netlify/functions/market.mjs';
@@ -32,7 +32,8 @@ test('an indicator never looks at days that were not shown yet', () => {
   for (const f of [v => sma(v, 20), v => ema(v, 21), rsi, v => stochRsi(v).d, v => macd(v).signal]) assert.deepEqual(f(wave).slice(0, 150), f(cut));
 });
 test('the papers: known symbols, once each', () => {
-  assert.ok(PAPERS.length > 100);
+  assert.ok(DRAWN.length > 400 && DRAWN.length < PAPERS.length);
+  assert.ok(DRAWN.every(p => p.since <= 2022));   // enough days left to choose one from
   assert.equal(new Set(PAPERS.map(p => p.symbol)).size, PAPERS.length);
   assert.ok(PAPERS.every(p => /^[A-Z.]{1,5}$/.test(p.symbol) && p.name && /^\d+$/.test(p.cik) && p.since > 1950));
 });

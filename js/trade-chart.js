@@ -191,7 +191,7 @@ export function tradeChart(o) {
     <line class="tc-now" x1="${(L.x(o.cut) + L.step / 2).toFixed(1)}" x2="${(L.x(o.cut) + L.step / 2).toFixed(1)}" y1="0" y2="${L.height - 20}"/>${mark}
     ${plan ? position(plan, L, o) : ''}
     ${L.panes.map(k => pane(k, L, data)).join('')}
-    ${tags.map(([k, v], i) => `<g class="tc-tag is-${k}" transform="translate(${L.plotW + 3} ${tagY[i].toFixed(1)})"><rect y="-10" width="${AXIS - 6}" height="20" rx="5"/><text x="${(AXIS - 6) / 2}" y="4">${num(v)}</text></g>`).join('')}
+    ${tags.map(([k, v], i) => `<g class="tc-tag is-${k}"${['target', 'entry', 'stop'].includes(k) && o.edit && (!o.edit.length || o.edit.includes(k)) ? ` data-line="${k}"` : ''} transform="translate(${L.plotW + 3} ${tagY[i].toFixed(1)})"><rect y="-10" width="${AXIS - 6}" height="20" rx="5"/><text x="${(AXIS - 6) / 2}" y="4">${num(v)}</text></g>`).join('')}
     <g class="tc-cross" hidden><line class="v" y1="0" y2="${L.height - 20}"/><line class="h" x1="0" x2="${L.plotW}"/></g>
   </svg>`;
   return { svg, L, data };

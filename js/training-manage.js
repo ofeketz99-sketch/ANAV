@@ -5,7 +5,9 @@ import { closes, sma, atr } from './indicators.js';
 import { play, holdOf, FAR } from './training.js';
 import { goodIdea } from './training-plans.js';
 
-const NEAR = 0.9, QUIET = 10;      // how much of the way to the target is close to it; days between two stops at the average
+const NEAR = 0.9, QUIET = 20, HELD = 10;      // how much of the way to the target is close to it; days between two stops at the average; closes on its good side before a break counts
+// A fall is worth a stop when a third of the best gain is gone, and at least 1R; again only after a new high that is clearly higher.
+const fallOf = best => Math.max(1, best / 3), CLEAR = 0.5;
 const cut = (v, d = 3) => Number(v.toFixed(d));
 export const DOES = ['hold', 'sell', 'buy', 'close', 'half'];   // half: a sale of a half, as it was kept before there were parts
 export const PARTS = [0.3, 0.5, 1], MOST_HELD = 4;               // parts of what is held now; the most that can be held, in times of the first size
@@ -101,11 +103,14 @@ export function manage(plan, f, acts = [], firm = false, ask = (_, alerts) => al
     const alerts = [], k = f.at + 1 + i;
     if (reached !== target && (along - target) * side >= 0) { alerts.push('target'); reached = near = target; }
     else if (near !== target && (along - plan.entry - NEAR * (target - plan.entry)) * side >= 0) { alerts.push('near'); near = target; }
-    if (best >= 1 && fell !== best && best - r(close) >= 1) { alerts.push('drop'); fell = best; }
-    if (i > start && i - quiet >= QUIET && avg[k - 1] !== null && beyond(k - 1) > 0 && beyond(k) < 0) alerts.push('average');
-    if (alerts.length) quiet = i;
+    // It waits for its turn: a fall that came right after a decision asks a few days later, if it is still there.
+    const fallen = best >= 1 && (fell === null || best >= fell + CLEAR) && best - r(close) >= fallOf(best);
+    if (fallen) alerts.push('drop');
+    // The average is a trend that breaks: only after a gain, and after days in a row on its good side.
+    if (best >= 1 && i - quiet >= QUIET && beyond(k) < 0 && Array.from({ length: HELD }, (_, n) => k - 1 - n).every(n => avg[n] !== null && beyond(n) > 0)) { alerts.push('average'); quiet = i; }
     if (i === limit) alerts.unshift('time');
     const act = acts.find(a => a.i === i), was = stop;
+    if (act && fallen) fell = best;
     if (act?.do === 'close') return end('left', i, close);
     if (act) {
       trade(b, act, close, side, risk);

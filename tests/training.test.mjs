@@ -232,6 +232,13 @@ test('a managed position stops where there is something to decide, and the targe
   const out = M.manage(managed, f, [{ i: 1, do: 'hold' }, { i: 2, do: 'half' }, { i: 4, do: 'close' }]).out;
   assert.equal(out.kind, 'left'); near(out.r, 2.4); assert.equal(out.best, 3.6); assert.equal(out.clean, true); near(out.held, 1.6); assert.equal(out.fixed, 2);
 });
+test('a fall stops the days when a third of the best gain is gone, and at least 1R, and the average only after a gain', () => {
+  const far = { ...managed, target: 200 }, stops = (list, acts = [], kinds = ['drop', 'average']) => { const m = M.manage(far, ahead(list), acts, false, (_, a) => a.filter(k => kinds.includes(k))); return m.over ? null : [m.at, m.alerts[0]]; };
+  assert.deepEqual(stops([110, 120, 130, 122, 119]), [4, 'drop'], '6R: a fall of 1.6R is not yet a third of it, 2.2R is');
+  assert.deepEqual(stops([106, 102, 100.5]), [2, 'drop'], '1.2R: a fall of less than 1R is not worth a stop');
+  assert.equal(stops([110, 120, 130, 119, 130.5, 119], [{ i: 3, do: 'hold' }], ['drop']), null, 'the same fall from nearly the same high does not ask twice');
+  assert.equal(stops([101, 101, 101, 101, 101, 101, 101, 101, 101, 101, 101, 101, 96]), null, 'with no gain there is no trend that breaks');
+});
 test('a moved stop sells, a position nobody touched ends with the time, and a decision never sees the days after it', () => {
   const f = ahead([103, 112, 106, 90]), out = M.manage(managed, f, [{ i: 1, do: 'hold', stop: 108 }]).out; assert.deepEqual([out.kind, out.at, out.exit], ['stop', 2, 108]);
   assert.equal(M.manage(managed, ahead([101, 102]), []).out.kind, 'time'); assert.equal(M.manage(managed, ahead([97, 90]), []).out.clean, false);

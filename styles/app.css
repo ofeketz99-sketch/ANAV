@@ -1586,7 +1586,7 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .tc-label { pointer-events: none; }
 .tc-grab { fill: transparent; cursor: ns-resize; touch-action: none; }
 .tc-path { stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 5 4; } .tc-dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
-.tc-tag rect { fill: var(--c); } .tc-tag text { fill: var(--on-accent); font-size: 12px; font-weight: 700; text-anchor: middle; }
+.tc-tag[data-line] { cursor: ns-resize; touch-action: none; } .tc-tag:not([data-line]) { pointer-events: none; } .tc-tag rect { fill: var(--c); } .tc-tag text { fill: var(--on-accent); font-size: 12px; font-weight: 700; text-anchor: middle; }
 .tc-mark circle { fill: var(--warn-ink); } .tc-mark.is-act circle { fill: var(--accent); } .tc-mark.is-buy circle { fill: var(--gain); } .tc-mark.is-sell circle { fill: var(--loss); } .tc-mark text { fill: var(--on-accent); font-size: 12px; font-weight: 800; text-anchor: middle; }
 .tc-cross { pointer-events: none; } .tc-cross line { stroke: var(--ink-3); stroke-dasharray: 3 3; stroke-opacity: .7; }
 .tr-panel { display: grid; gap: 10px; align-content: start; }
@@ -1643,7 +1643,10 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* A held position: one panel for the days that go by and for a stop, so what cannot be pressed now only fades in its place. */
 .tr-pace { display: grid; gap: 7px; } .tr-pace > * { margin: 0; } .tr-pace .tr-hold > span { min-width: 82px; } .tr-panel .tr-pace .sub { font-size: 12px; } .tr-panel .tr-next { min-height: 1.5em; font-size: 12.5px; }
 .tr-by { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .tr-by > * { justify-content: center; } .tr-by svg { width: 14px; height: 14px; } .tr-by button:disabled { opacity: .4; cursor: default; }
-.tr-panel .tr-mid > :is(.tr-nums, .tr-hold) { transition: opacity .2s ease; } .tr-panel.is-running .tr-mid > .tr-nums { opacity: .5; } .is-running .tr-mid :disabled { cursor: default; }
+/* What is marked and waits for the main button. */
+:root .tr-panel .tr-trade button[aria-pressed="true"] { background: var(--c); color: var(--on-accent); font-weight: 800; } .tr-trade.is-sell { --c: var(--loss); } .tr-trade.is-buy { --c: var(--gain); } .tr-trade .slide-mark { display: none; }
+.tr-panel .btn-primary * { pointer-events: none; }
+.tr-panel .tr-mid > :is(.tr-nums, .tr-hold) { transition: opacity .2s ease; } .is-running .tr-mid :disabled { cursor: default; }
 .tr-panel .tr-keys { margin: 0; font-size: 12px; } .tr-keys kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; font: inherit; } .tr-keys kbd + kbd, .tr-keys kbd:last-of-type { margin-inline-start: 8px; } @media (hover: none), (max-width: 640px) { .tr-panel .tr-keys { display: none; } }
 .tr-play { display: flex; flex-wrap: wrap; gap: 8px; } .tr-play svg { width: 14px; height: 14px; }
 .tr-paper { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .tr-paper b { font-size: 16px; } .tr-paper .sub { margin: 0; }
@@ -2164,5 +2167,4 @@ html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: non
 .quick-parts { list-style: none; margin: 0; padding: 0; } .sheet ul.quick-parts li label { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); } .sheet ul.quick-parts li:first-child label { border-top: 0; } .quick-parts select { width: 170px; }
 @media (max-width: 900px) { .quick-live { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .quick-top dl { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .quick-ask { grid-template-columns: 1fr 1fr; } .quick-ask > .inv-chips { grid-column: 1 / -1; } .quick-list li { grid-template-columns: 62px minmax(0, 1fr) auto 40px; } .quick-part > div:last-child { flex-direction: column; } .quick-live > .card > .quick-list { max-height: none; } }
-.phone .tr-toast { bottom: calc(var(--nav) + 76px); }
 @media print { .quick-toast, .quick-live :is(button) { display: none; } }

@@ -8,8 +8,10 @@ import { memoryOf, without } from '../js/training-memory.js';
 let n = 0;
 const round = (r, o = {}) => ({ id: 'r' + ++n, at: '2026-12-23T10:00:00.000Z', symbol: 'AAPL', date: '2015-05-05', act: 'enter', side: 1, entry: 100, stop: 95, target: 110, tags: [], out: { kind: r > 0 ? 'target' : 'stop', r, at: 3 }, ...o });
 
-test('the three indicators are reasons of their own to pass', () => {
-  assert.deepEqual(T.SIGNALS, ['RSI', 'Stoch RSI', 'MACD']); for (const x of T.SIGNALS) assert.ok(T.PASSES.includes(T.signalTag(x)));
+test('the older reasons of one indicator are counted under the one that replaced them', () => {
+  const pass = tags => round(0, { act: 'pass', tags, why: { verdict: 'right' } });
+  const [line] = past([pass(['RSI נגד']), pass(['MACD נגד', 'Stoch RSI נגד']), pass(['אינדיקטורים נגד']), pass(['מתוח'])], 0, ['אינדיקטורים נגד']);
+  assert.equal(line.n, 3);
 });
 test('every paper of the training has a sector', () => assert.deepEqual(PAPERS.filter(p => sectorOf(p.symbol) === 'אחר').map(p => p.symbol), []));
 test('a pass, and an entry that never happened, are not counted', () => assert.equal(insight([round(1, { act: 'pass' }), round(0, { out: { kind: 'unfilled', r: 0, at: 0 } })]).n, 0));

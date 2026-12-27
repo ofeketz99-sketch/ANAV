@@ -335,7 +335,7 @@ test('a pass needs no side: it is checked against the side the chart supported, 
   T.setShortMiss(true);
   for (const [f, side] of [[up, 1], [down, -1]]) { const p = T.passPlan(f); assert.equal(p.side, side); assert.equal(T.planError(p), ''); }
   assert.equal(new Set(T.PASSES).size, T.PASSES.length);
-  for (const t of ['אין מגמה', 'צלב מוות', 'צלב זהב', 'תמיכה', 'התנגדות']) assert.ok(T.PASSES.includes(t));
+  assert.deepEqual(T.PASSES, ['אין מגמה', 'מתוח', 'אינדיקטורים נגד']);
   T.setShortMiss(false);
 });
 test('a short that was not taken is a miss only when the user asked for it, also in what was decided before', () => {

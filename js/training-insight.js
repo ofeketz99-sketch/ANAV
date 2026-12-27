@@ -90,9 +90,10 @@ export function insight(rounds, on = null) {
 }
 /** How the user did before with what is chosen now: a line for the choice itself, and one for each of its reasons.
  *  pick: 1 long, -1 short, 0 pass; undefined: a line for each of the three. good: entries that gained, or passes that were right. */
+const ONE = /^(RSI|Stoch RSI|MACD) נגד$/;   // each was a reason of its own before the three became one
 export function past(rounds, pick, tags = []) {
   const line = (name, k, tag) => {
-    const list = rounds.filter(r => (k ? entered(r) && r.side === k : r.act === 'pass' && pointsOf(r) !== null) && (!tag || (r.tags || []).includes(tag)));
+    const list = rounds.filter(r => (k ? entered(r) && r.side === k : r.act === 'pass' && pointsOf(r) !== null) && (!tag || (r.tags || []).some(t => t === tag || tag === 'אינדיקטורים נגד' && ONE.test(t))));
     return { name, pass: !k, n: list.length, good: list.filter(r => (k ? r.out.r > 0 : pointsOf(r) === 100)).length, avg: k && list.length ? list.reduce((s, r) => s + r.out.r, 0) / list.length : null };
   };
   const all = [['כל הלונגים', 1], ['כל השורטים', -1], ['כל הוויתורים', 0]];

@@ -219,10 +219,9 @@ const WERE = {
   'מחיר מתוח': 'מתוח', 'המחיר עלה יותר מדי': 'מתוח', 'המחיר ירד יותר מדי': 'מתוח', 'יחס משתלם': 'יחס טוב', 'יחס לא משתלם': 'יחס חלש',
 };
 export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(WERE, t) ? [WERE[t]].flat().at(side > 0 ? 0 : -1) : t)))];
-// One reason, "indicators", opens to these three. Each is kept as a reason of its own.
-export const SIGNALS = ['RSI', 'Stoch RSI', 'MACD'], signalTag = name => `${name} נגד`;
-// Passing on a chart is not passing on a long or on a short, so its reasons are those of both sides together.
-export const PASSES = ['אין מגמה', 'אין פריצה', 'אין היפוך', 'מתוח', 'יחס חלש', 'צלב מוות', 'צלב זהב', 'מחיר חלש', 'מחיר חזק', 'התנגדות', 'תמיכה', ...SIGNALS.map(signalTag)];
+// Only what the user really chose, of 14 reasons there were (27.12.2026); anything else is written in words. What was chosen before is kept as it is.
+// Passing on a chart is not passing on a long or on a short, so a reason is of both sides.
+export const PASSES = ['אין מגמה', 'מתוח', 'אינדיקטורים נגד'];
 
 // ── Statistics ──
 // Half of the points of a decision are for care and half for how it ended, so that neither a lucky risk nor a careful loss is all or

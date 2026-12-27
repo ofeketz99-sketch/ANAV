@@ -39,17 +39,20 @@ export function plansPage(s) {
 
 /** The form of a strategy. from: one that is there, or an example. done(plan): what to keep. */
 export function planForm(from, done, used = false) {
+  const pick = (value, title, note) => `<label class="qz-pick"><input type="radio" name="count" value="${value}" /><span><b>${title}</b><small>${note}</small></span></label>`;
   const fresh = !from?.id, sheet = openSheet({ title: fresh ? 'אסטרטגיה חדשה' : 'עריכת אסטרטגיה', firm: true, html: `<form class="tr-plan-form"><label>שם<input name="name" maxlength="40" required value="${esc(from?.name || '')}" placeholder="למשל: פריצה" /></label>
     <label>כיוון<select name="side">${[1, -1, 0].map(k => `<option value="${k}"${(from?.side ?? 1) === k ? ' selected' : ''}>${SIDES[k]}</option>`).join('')}</select></label>
     <label>מתי נכנסים? כלל אחד בכל שורה, עד ${P.MOST_RULES}<textarea name="rules" rows="6" placeholder="כלל שאפשר לענות עליו כן או לא">${esc((from?.rules || []).join('\n'))}</textarea></label>
-    ${used ? '<p class="sub">שינוי בכללים או בכיוון מתחיל את הספירה מחדש. הכניסות הקודמות נשארות ביומן.</p>' : ''}<p class="note" role="alert"></p><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
-  const form = sheet.body.firstChild;
-  form.addEventListener('submit', async e => {
+    ${used ? `<fieldset class="tr-same" hidden><legend>הכללים השתנו. מה עם הספירה?</legend>${pick('same', 'ממשיכים את הספירה', 'אותה אסטרטגיה: ניסוח ברור יותר, או תוספת שלא משנה מתי נכנסים.')}${pick('new', 'מתחילים ספירה חדשה', 'נכנסים עכשיו במקרים אחרים. הכניסות הקודמות נשארות ביומן.')}</fieldset><p class="sub tr-turned" hidden>כיוון אחר הוא אסטרטגיה אחרת, ולכן הספירה תתחיל מחדש. הכניסות הקודמות נשארות ביומן.</p>` : ''}<p class="note" role="alert"></p><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
+  const form = sheet.body.firstChild, read = () => ({ name: form.elements.name.value, side: Number(form.elements.side.value), rules: form.elements.rules.value.split('\n') });
+  // What becomes of the count is asked only when the rules are not what they were.
+  if (used) form.addEventListener('input', () => { const c = P.changeOf(from, read()); form.querySelector('.tr-same').hidden = c !== 'rules'; form.querySelector('.tr-turned').hidden = c !== 'side'; });
+  form.addEventListener('submit', e => {
     e.preventDefault();
-    const next = { name: form.elements.name.value, side: Number(form.elements.side.value), rules: form.elements.rules.value.split('\n') };
-    const plan = fresh ? P.goodPlans([{ id: 'p' + Date.now().toString(36), ...next }])[0] : P.edited(from, next);
+    const next = read(), count = used ? form.elements.count.value : '';
+    const plan = fresh ? P.goodPlans([{ id: 'p' + Date.now().toString(36), ...next }])[0] : P.edited(from, { ...next, same: count === 'same' });
     if (!plan || !plan.rules.length) { form.querySelector('.note').textContent = plan ? 'צריך לפחות כלל אחד.' : 'צריך שם.'; return; }
-    if (used && plan.v !== from.v && !await ask('הכללים השתנו, ולכן הספירה תתחיל מחדש. לשמור?', { yes: 'שמירה' })) return;
+    if (used && !count && P.changeOf(from, next) === 'rules') { form.querySelector('.note').textContent = 'צריך לבחור אם להמשיך את הספירה.'; return; }
     done(plan);
     sheet.close();
   });

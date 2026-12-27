@@ -73,5 +73,7 @@ export function planStudy(plan, tests, practice) {
 }
 const RANK = ['holds', 'hint', 'open', 'early', 'weak'];
 export const ranked = list => list.toSorted((a, b) => RANK.indexOf(a.test.state) - RANK.indexOf(b.test.state) || (b.test.edge ?? -Infinity) - (a.test.edge ?? -Infinity));
-/** A strategy after it was edited: other rules, or another side, are another strategy, and its count begins again. */
-export const edited = (plan, { name, side, rules }) => { const n = goodPlans([{ ...plan, name, side, rules }])[0]; return n && { ...n, v: n.side !== plan.side || n.rules.join('\n') !== plan.rules.join('\n') ? plan.v + 1 : plan.v }; };
+/** What an edit changed: 'side', 'rules' or '' (neither, a name at most). */
+export const changeOf = (plan, { side, rules }) => (side !== plan.side ? 'side' : cleanRules(rules).join('\n') !== plan.rules.join('\n') ? 'rules' : '');
+/** A strategy after it was edited. Another side is another strategy, and its count begins again; so are other rules, unless the user says it is the same one (same). */
+export const edited = (plan, { name, side, rules, same = false }) => { const n = goodPlans([{ ...plan, name, side, rules }])[0], c = changeOf(plan, { side, rules }); return n && { ...n, v: c === 'side' || c === 'rules' && !same ? plan.v + 1 : plan.v }; };

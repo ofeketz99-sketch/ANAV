@@ -28,14 +28,14 @@ import { balanceChart, balancePlot, monthsOf } from './balance-chart.js';
 import { budgetFlowChart, flowHeight, shortHeight, splitOf, splitTone, partTone, wordsOf } from './budget-flow.js';
 import * as ALLOC from './allocation.js';
 import { hydrateIcons, icon } from './icons.js';
-import { positionModes, positionModeValue } from './position.js';
+import { positionModes, positionModeValue, readParts, writeParts, countParts } from './position.js';
 import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
 import { withAverage, averagesOf } from './averages.js';
 import { reportsOf } from './reports.js';
 import { openPicture } from './position-picture.js';
-import { atrNow, setReports, setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, atrPick, setUsdRate as setPositionUsd } from './position-view.js';
+import { atrNow, setReports, setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, atrPick, partsTable, PART_WAYS, priceOfLine, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -302,7 +302,7 @@ function buildForm(key) {
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
   const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
-  if (current === 'position') { syncPosition(); drawPlanCap(); drawAtr(); } else $('positionCap').hidden = true;
+  if (current === 'position') { syncPosition(); drawPlanCap(); drawAtr(); } else { $('positionCap').hidden = $('posParts').hidden = true; $('calcView').classList.remove('has-parts'); }
   if (FOLDED[current]) $('accountSum').innerHTML = FOLDED[current].say((id, none) => {
     const f = fieldsNow(current).find(x => x[0] === id), v = values[current][id];
     return !f ? '' : none && !v ? none : `<bdi dir="ltr">${withUnit(v, unitNow(current, f))}</bdi>`;
@@ -1031,7 +1031,7 @@ function pickPaper({ symbol, market }) {
   if (symbol === (s.symbol || '') && (!market || market === s.market)) return;
   // The ATR is of the paper that was here. Without a paper there is none, and the stop stays where it is, in percent.
   const plain = !symbol && s.stopBy === 'atr' ? { stopBy: 'pct', stop: positionModeValue(positionIn(s, curOf('position')), 'stop') || 5 } : {};
-  setPosition({ symbol, market: market || portfolioView.instrument(symbol).market || s.market, live: !!symbol, fxLive: !!symbol, atr: 0, ...plain });
+  setPosition({ symbol, market: market || portfolioView.instrument(symbol).market || s.market, live: !!symbol, fxLive: !!symbol, atr: 0, parts: writeParts(readParts(s.parts).map(x => ({ ...x, at: 0 }))), ...plain });
 }
 const positionLive = createPositionLive({
   get: () => values.position,
@@ -1040,7 +1040,7 @@ const positionLive = createPositionLive({
     if (current === 'position' && !$('calcView').hidden) render(); else persistSoon();
   },
   quotes: () => portfolioView.market(),
-  busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.(':is(#calcForm, #accountSliders) :is(input, .slider-value)'),
+  busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.(':is(#calcForm, #accountSliders, #posParts) :is(input, .slider-value)'),
   draw: () => { if (current === 'position') drawPaper(); },
   past(id, bars) { setBars(id, bars); values.position = { ...values.position, atr: Number(atrNow(values.position).toPrecision(6)) }; persistSoon(); if (current === 'position' && !$('calcView').hidden && !line) render(); },
 });
@@ -1060,9 +1060,31 @@ function drawAtr() {
   const html = atrPick(values.position, positionIn(values.position, curOf('position'))), row = $('calcForm').querySelector(':is([data-field="stop"], [data-field="stopPrice"], [data-field="stopAtr"])');
   if (atrBox.previousElementSibling !== row) row?.after(atrBox);
   atrBox.hidden = !html;
-  if (atrBox.dataset.html !== (html || '')) { const at = document.activeElement?.dataset?.atr; atrBox.innerHTML = atrBox.dataset.html = html || ''; if (at) atrBox.querySelector(`[data-atr="${at}"]`)?.focus({ preventScroll: true }); }
+  if (atrBox.dataset.html !== (html || '')) morph(atrBox, atrBox.dataset.html = html || '');
+  drawParts();
 }
+// The entry in parts: how many are beside the ATR, and where and how large each is, in a table of its own that is there only when there is more than one.
+function drawParts() {
+  const box = $('posParts'), html = current === 'position' ? partsTable(positionIn(values.position, curOf('position'))) : '', typed = document.activeElement?.closest('#posParts input');
+  $('calcView').classList.toggle('has-parts', !!html);
+  box.hidden = !html;
+  if (typed && html && typed.value !== typed.defaultValue) return;   // a number is being typed
+  morph(box, html);
+  box.querySelectorAll('input').forEach(i => { if (i.value !== i.defaultValue) i.value = i.defaultValue; });
+}
+const partsNow = () => { const list = readParts(values.position.parts); return list.length ? list : [{ at: 0, w: 1 }]; };
+$('posParts').addEventListener('click', e => { const way = PART_WAYS.find(w => w[0] === e.target.closest('[data-part-way]')?.dataset.partWay); if (way) setPosition({ parts: writeParts(partsNow().map((x, i, l) => ({ ...x, w: way[2](i, l.length) }))) }); });
+$('posParts').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+$('posParts').addEventListener('change', e => {
+  const box = e.target, at = box.dataset.partAt, i = Number(at ?? box.dataset.partW), v = Number(box.value.replace(/[^\d.]/g, ''));
+  box.defaultValue = box.value;   // typed: from here on it is drawn from the plan
+  if (at === '0') { if (v > 0) setPosition({ entry: v, live: false }); else render(); return; }
+  if (at === undefined && !(v > 0)) { render(); return; }
+  setPosition({ parts: writeParts(partsNow().map((x, k) => (k !== i ? x : at === undefined ? { ...x, w: clamp(v, 0.1, 20) } : { ...x, at: v || 0 }))) });   // an empty price goes back to its even place
+});
 atrBox.addEventListener('click', e => {
+  const more = e.target.closest('[data-parts]');
+  if (more) { setPosition({ parts: countParts(values.position.parts, partsNow().length + Number(more.dataset.parts)) }); return; }
   const b = e.target.closest('[data-atr]');
   if (!b) return;
   if (b.getAttribute('aria-pressed') === 'true') setMode('stop', 'pct'); else setPosition({ stopBy: 'atr', stopAtr: Number(b.dataset.atr) });
@@ -1100,7 +1122,7 @@ $('chart').addEventListener('pointermove', e => {
   // A press that hardly moved changes nothing.
   if (!line.moved && Math.abs(dy) < 3) return;
   line.moved = true;
-  const s = values.position, set = dragLines(s, plan, kind, plan[kind === 'all' ? 'entry' : kind] - dy * (range[1] - range[0]) / chartHeight(), range);
+  const s = values.position, set = dragLines(s, plan, kind, priceOfLine(plan, kind === 'all' ? 'entry' : kind) - dy * (range[1] - range[0]) / chartHeight(), range);
   for (const f of CALCS.position.fields) if (f[0] in set) set[f[0]] = clamp(set[f[0]], f[2], f[3]);
   if (Object.entries(set).every(([id, v]) => s[id] === v)) return;
   pushUndo('line-' + kind, 'drag');
@@ -1158,7 +1180,7 @@ $('positionFill').addEventListener('click', () => {
 $('positionLog').addEventListener('click', () => {
   const s = values.position, p = positionIn(s, curOf('position')), round = v => Number(v.toFixed(v >= 1 ? 4 : 8));
   if (!(p.qty > 0)) { $('formNote').textContent = 'אין כמות לקנייה בנתונים האלה, ולכן אין מה לרשום.'; return; }
-  portfolioView.openBuy({ symbol: s.symbol || '', market: p.market, qty: p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
+  portfolioView.openBuy({ symbol: s.symbol || '', market: p.market, qty: p.parts[0].qty || p.qty, price: round(p.entry), stop: round(p.stop), target: round(p.target), fee: s.fee, fxRate: p.cur !== 'USD' ? '' : p.accountCur === 'ILS' ? s.fx : rates().USD ?? '', note: positionNote(p) });
 });
 
 // The budget: from the income to its parts, in the size of its box.

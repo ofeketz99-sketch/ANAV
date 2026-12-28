@@ -47,7 +47,7 @@ test('the chart of the position takes what the fields leave, within bounds', () 
 test('the size by ATR: offered for a paper with its days, pressed when it is the way, and says when the cap decides', () => {
   const s = { market: 'US', account: 3000, risk: 5, entry: 100, stopBy: 'atr', stopAtr: 2, atr: 5, target: 'rr', rr: 2, maxPos: 25, fee: 0, fx: 1, fractional: true };
   const at = o => { const x = { ...s, ...o }; return atrPick(x, { ...positionPlan(x), atr: x.atr }); };
-  assert.equal(at({ atr: 0 }), null);
+  assert.ok(!at({ atr: 0 }).includes('data-atr')); assert.ok(at({ atr: 0 }).includes('data-parts'));
   assert.ok(/data-atr="2" aria-pressed="true"/.test(at({}))); assert.ok(!at({ stopBy: 'pct', stop: 10 }).includes('aria-pressed="true"'));
   const said = at({}).replace(/<[^>]+>/g, ''); assert.ok(said.includes('התקרה (25%) קובעת') && said.includes('סיכון של עד 2.5%'));
   assert.ok(!at({ risk: 1 }).includes('התקרה ('));

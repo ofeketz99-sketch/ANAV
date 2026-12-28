@@ -32,6 +32,9 @@ function tones() {
 export function drawPicture({ p, symbol, name, averages, sums = true, day }) {
   const c = document.createElement('canvas'), x = c.getContext('2d'), t = inLight(tones);
   c.width = W; c.height = H;
+  // An entry in parts: the middle line is their average, and each part is a thin line of its own.
+  const parts = p.parts?.length > 1 ? p.parts.filter(q => q.qty > 0) : [];
+  if (parts.length) p = { ...p, entry: p.avg, perUnit: p.avg - p.stop, stopPct: 100 * (1 - p.stop / p.avg) };
   const box = (l, top, w, h, r, fill, line) => { x.beginPath(); x.roundRect(l, top, w, h, r); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = 2; x.stroke(); } };
   // rtl: the words; numbers are written from the left whatever is beside them. most: the widest it may be, and then the letters get smaller.
   const say = (text, at, y, size, weight, color, align = 'right', { rtl = false, most = 0 } = {}) => {
@@ -59,6 +62,7 @@ export function drawPicture({ p, symbol, name, averages, sums = true, day }) {
   const y = v => top + tall - 44 - (tall - 62) * ((v - low + edge) / (high - low + 2 * edge)), zoneX = left + 30 + days, end = zoneX + zone;
   x.fillStyle = t('gain', 0.15); x.fillRect(zoneX, y(p.target), zone, y(p.entry) - y(p.target));
   x.fillStyle = t('loss', 0.15); x.fillRect(zoneX, y(p.entry), zone, y(p.stop) - y(p.entry));
+  for (const q of parts) { x.strokeStyle = t('accent'); x.lineWidth = 3; x.beginPath(); x.moveTo(zoneX, y(q.at)); x.lineTo(end, y(q.at)); x.stroke(); }
   if (bars.length) {
     const step = days / bars.length, at = i => left + 18 + (i + 0.5) * step, body = Math.max(1.5, step * 0.66);
     bars.forEach(([, o, h, l, cl], i) => {
@@ -79,7 +83,7 @@ export function drawPicture({ p, symbol, name, averages, sums = true, day }) {
     say(dayLabel(bars.at(-1)[0]), zoneX - 8, top + tall - 14, 22, 500, t('ink-3'), 'right');
   } else say('בלי היסטוריית מחירים', left + days / 2 + 20, top + tall / 2, 28, 500, t('ink-3'), 'center', { rtl: true });
   // The three prices. Their labels keep a distance, the lines stay in their true place.
-  const rows = [['target', 'יעד', 'gain'], ['entry', 'כניסה', 'ink-2'], ['stop', 'סטופ', 'loss']].map(([k, word, tone]) => ({ k, word, tone, at: y(p[k]), tag: y(p[k]) })), gap = 74;
+  const rows = [['target', 'יעד', 'gain'], ['entry', parts.length ? 'ממוצע' : 'כניסה', 'ink-2'], ['stop', 'סטופ', 'loss']].map(([k, word, tone]) => ({ k, word, tone, at: y(p[k]), tag: y(p[k]) })), gap = 74;
   for (let k = 0; k < 40; k++) {
     for (let i = 1; i < 3; i++) { const d = gap - (rows[i].tag - rows[i - 1].tag); if (d > 0) { rows[i - 1].tag -= d / 2; rows[i].tag += d / 2; } }
     rows[0].tag = Math.max(top + 42, rows[0].tag); rows[2].tag = Math.min(top + tall - 42, rows[2].tag);

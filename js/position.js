@@ -9,6 +9,20 @@
   // v104: position entry. How many units to buy so that a stop-out costs a chosen share of the account.
   // Pure (no DOM). The account and every result in ₪; prices and the fee in the instrument's currency,
   // converted with the dollar rate (1 for shekel markets). positionMarkets is in 05-config (storage reads it first).
+  // An entry in parts is kept as text, "price*weight" for each part, so that it goes wherever the other values go: "*1,132*1,*2". The first
+  // part is the entry itself. A part with no price of its own stands evenly between the entry and the stop, and follows them.
+  const PARTS_MAX=5;
+  function readParts(text){
+    const list=String(text||'').split(',').slice(0,PARTS_MAX).map(x=>/^(\d*\.?\d*)\*(\d+\.?\d*)$/.exec(x)).filter(Boolean)
+      .map(([,at,w],i)=>({at:i&&Number(at)>0?Number(at):0,w:Math.min(20,Math.max(.1,Number(w)))}));
+    return list.length>1?list:[];
+  }
+  const writeParts=list=>list.length>1?list.slice(0,PARTS_MAX).map(({at,w},i)=>`${i&&at>0?Number(at.toPrecision(10)):''}*${Number(w.toFixed(2))}`).join(','):'';
+  // One more part or one less; those that were moved by hand stay where they are.
+  function countParts(text,n){
+    const now=readParts(text),list=now.length?now:[{at:0,w:1}];
+    return writeParts(Array.from({length:Math.min(PARTS_MAX,Math.max(1,n))},(_,i)=>list[i]||{at:0,w:1}));
+  }
   function positionPlan(s){
     const market=Object.hasOwn(positionMarkets,s?.market)?s.market:'US',m=positionMarkets[market];
     const n=(v,lo,hi)=>Math.min(hi,Math.max(lo,Number.isFinite(Number(v))?Number(v):0));
@@ -26,27 +40,45 @@
       :s.target==='price'?(stopPct>0&&entry>0?(n(s.tpPrice,0,1e12)/entry-1)*100/stopPct:0):s.rr,0,1000);
     const stop=entry*(1-stopPct/100),perUnit=entry-stop;
     const budget=account*riskPct/100;   // ₪ the user agrees to lose at the stop
-    const fees=2*fee*fx;                // buy and sell, ₪
+    // The parts of the entry. One that is not between the stop and the target is not bought, and takes no share of the size.
+    const goal=entry+rr*perUnit,asked=readParts(s?.parts);
+    const parts=(asked.length?asked:[{at:0,w:1}]).map((x,i,l)=>{const at=x.at||entry-perUnit*i/l.length;return {at,w:x.w,own:x.at>0,out:!i?'':at<=stop?'stop':at>=goal?'target':''};});
+    const bought=parts.filter(x=>!x.out),whole=bought.reduce((a,x)=>a+x.w,0),mean=f=>parts.length>1?bought.reduce((a,x)=>a+x.w*f(x),0)/whole:f(parts[0]);
+    const dist=mean(x=>x.at-stop),middle=mean(x=>x.at);
+    const fees=(bought.length+1)*fee*fx; // each buy, and one sell, ₪
     const capValue=account*capPct/100;
-    const byRisk=perUnit>0?Math.max(0,(budget-fees)/(perUnit*fx)):0;
-    const byCap=entry>0?capValue/(entry*fx):0;
+    const byRisk=perUnit>0?Math.max(0,(budget-fees)/(dist*fx)):0;
+    const byCap=entry>0?capValue/(middle*fx):0;
     const raw=Math.min(byRisk,byCap);
     // Rounded down, so the loss at the stop never passes the chosen risk. Crypto keeps six decimals;
     // v105: stocks keep four when the broker sells fractional shares (the user ticks it), else whole units.
     const fractional=s?.fractional===true,dec=m.frac?6:fractional?4:0;
-    const qty=positionFloor(raw,dec);
+    for(const x of parts)x.qty=x.out?0:positionFloor(parts.length>1?raw*x.w/whole:raw,dec);
+    // Whole shares: what the rounding left over buys one more here and there, the part that lost the most first, while the limits hold.
+    if(dec===0&&parts.length>1)for(const x of [...bought].sort((a,b)=>(raw*b.w/whole-b.qty)-(raw*a.w/whole-a.qty))){
+      const after=f=>bought.reduce((a,o)=>a+(o.qty+(o===x?1:0))*f(o),0)*fx;
+      if(raw*x.w/whole-x.qty>1e-6&&after(o=>o.at-stop)+fees<=budget+1e-9&&after(o=>o.at)<=capValue+1e-9)x.qty++;
+    }
+    const qty=positionFloor(parts.reduce((a,x)=>a+x.qty,0),dec);
     const limit=entry<=0||perUnit<=0?'input':budget<=fees?'fees':byCap<byRisk?'cap':'risk';
-    const value=qty*entry,valueIls=value*fx;
-    const loss=qty>0?qty*perUnit*fx+fees:0;
+    const value=parts.length>1?parts.reduce((a,x)=>a+x.qty*x.at,0):qty*entry,valueIls=value*fx,avg=parts.length>1&&qty>0?value/qty:middle;
+    const loss=qty>0?qty*(parts.length>1?avg-stop:perUnit)*fx+fees:0;
     const target=entry+rr*perUnit;
-    const gain=qty>0?qty*rr*perUnit*fx-fees:0;
+    const gain=qty>0?qty*(parts.length>1?target-avg:rr*perUnit)*fx-fees:0;
+    // What each part comes to, and what is held once it and those before it were bought.
+    let held=0,paid=0,buys=0;
+    for(const x of parts){
+      if(x.qty>0){held+=x.qty;paid+=x.qty*x.at;buys++;}
+      const cost=(buys+1)*fee*fx;
+      Object.assign(x,{valueIls:x.qty*x.at*fx,share:value>0?100*x.qty*x.at/value:0,rr:x.out?0:(goal-x.at)/(x.at-stop),avg:held>0?paid/held:0,loss:held>0?(paid-held*stop)*fx+cost:0});
+    }
     return {market,cur:m.cur,sign:m.sign,frac:dec>0,dec,fractional,fx,account,riskPct,entry,stopPct,stop,perUnit,rr,capPct,capValue,fee,fees,budget,
-      byRisk,byCap,qty,limit,value,valueIls,loss,gain,target,
+      byRisk,byCap,qty,limit,parts,avg,dist,value,valueIls,loss,gain,target,
       targetPct:entry>0?100*(target-entry)/entry:0,
       lossPct:account>0?100*loss/account:0,
       share:account>0?100*valueIls/account:0,
       ratio:loss>0?gain/loss:0,
-      breakeven:qty>0?entry+fees/(qty*fx):entry,
+      breakeven:qty>0?avg+fees/(qty*fx):entry,
       unused:Math.max(0,budget-loss)};
   }
   // v125: the hero dial of the position calculator. The ring is magnified: half a circle on each side of 12 o'clock
@@ -122,4 +154,4 @@
   function positionPct(v){return (Number.isFinite(v)?Number(v.toFixed(2)):0).toLocaleString('en-US',{maximumFractionDigits:2})+'%';}
   function positionR(v){return (Number.isFinite(v)?Number(v.toFixed(2)):0)+'R';}
 
-export { bandOf, sliderBands, positionMarkets, positionModes, positionPlan, positionGuides, positionModeOf, positionModeFields, positionModeValue, positionPrice, positionUnits, positionPct, positionR };
+export { bandOf, sliderBands, positionMarkets, positionModes, positionPlan, readParts, writeParts, countParts, PARTS_MAX, positionGuides, positionModeOf, positionModeFields, positionModeValue, positionPrice, positionUnits, positionPct, positionR };

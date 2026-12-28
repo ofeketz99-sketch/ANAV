@@ -785,6 +785,7 @@ html:not(.lite) #positionTools { display: none; }
   #calcView.is-trade { grid-template-rows: auto minmax(0, 1fr) auto; }
   #calcView.is-trade > .grid-2 > :last-child { grid-area: 2 / 5 / auto / span 8; }
   #calcView.is-trade > #scenarios { grid-area: 3 / 1 / auto / span 8; } #calcView.is-trade > #posRisks { grid-area: 3 / 9 / auto / span 4; }
+  #calcView.is-trade.has-parts { grid-template-rows: auto minmax(0, 1fr) auto auto; } #calcView.is-trade > #posParts { grid-area: 3 / 1 / auto / -1; } #calcView.has-parts > #scenarios { grid-row: 4; } #calcView.has-parts > #posRisks { grid-row: 4; }
   #calcView.is-trade > .grid-2 > :first-child { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; } #calcView.is-trade > .grid-2 > :first-child > * { margin: 0; }
 }
 /* Whatever the values, nothing on the screen moves: the reason has its place beside the chart's title, and the lines under the
@@ -924,13 +925,15 @@ html:not(.lite) #positionTools { display: none; }
 .pos-time { position: absolute; left: 3px; top: 0; bottom: 0; width: calc(var(--x) - 11px); pointer-events: none; }
 .pos-time i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid color-mix(in srgb, var(--ink-3) 11%, transparent); }
 .pos-time b { position: absolute; bottom: 4px; left: 0; translate: -50% 0; padding-inline: 3px; border-radius: 4px; background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 15px; white-space: nowrap; }
-/* The company's reports, over the dates: a small "!" on its day. The place that answers a finger is larger than the sign. */
+/* The company's reports, over the dates: a small "E" on its day. The place that answers a finger is larger than the sign. */
 .pos-reports { position: absolute; left: 3px; bottom: 21px; width: calc(var(--x) - 11px); height: 0; }
-.pos-report { position: absolute; bottom: 0; translate: -50% 0; z-index: 1; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--accent); color: var(--accent); font-size: 12px; font-weight: 800; line-height: 1; cursor: help; }
+.pos-report { position: absolute; bottom: 0; translate: -50% 0; z-index: 1; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--accent); color: var(--accent); font-size: 11px; font-weight: 800; line-height: 1; cursor: help; }
 .pos-report::after { content: ''; position: absolute; inset: -11px -7px; }
-.pos-next { position: absolute; left: calc(var(--x) + 4px); bottom: 3px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 3px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--accent); color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: help; }
-.pos-next.is-up { top: 3px; bottom: auto; }   /* the line of the stop is low, where it would cover it */
-.pos-next > i { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 800; line-height: 1; } .pos-next.is-near { border-style: solid; border-color: var(--warn); color: var(--warn-ink); } .pos-next.is-near > i { background: var(--warn); color: var(--surface); }
+/* The next one looks as those before it and stands on the same line, but full, with its date where the other dates are. */
+.pos-next { position: absolute; left: calc(var(--x) + 26px); bottom: 4px; translate: -50% 0; z-index: 1; display: grid; justify-items: center; gap: 2px; color: var(--accent); font-size: 12px; font-weight: 700; line-height: 15px; font-variant-numeric: tabular-nums; cursor: help; }
+.pos-next > i { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 800; line-height: 1; }
+.pos-next.is-up { top: 4px; bottom: auto; }   /* the line of the stop is low, where it would cover it */
+.pos-next.is-near { color: var(--warn-ink); } .pos-next.is-near > i { background: var(--warn); color: var(--surface); }
 .picture-view { display: block; width: auto; max-width: 100%; max-height: min(58dvh, 620px); margin: 0 auto 14px; border-radius: 14px; box-shadow: var(--shadow-hover); }
 .picture-tools { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: 10px; max-width: 420px; margin-inline: auto; }
 .picture-tools > .seg { flex: 1 0 100%; } .picture-tools > .seg > button { flex: 1; } .picture-tools > :is(.btn-primary, .btn-ghost) { flex: 1; justify-content: center; }
@@ -1871,8 +1874,18 @@ a.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .slider-hint { overflow: hidden; color: var(--ink-3); font-size: 12px; font-weight: 600; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 0 2px var(--surface), 0 0 4px var(--surface); }
 .slider-hint:empty { display: none; }
 /* The size by how much the paper moves: under the stop, one press. The line under it has its place whatever it says. */
-.atr-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; } .atr-pick[hidden] { display: none; } .atr-pick > b { font-size: 13px; } .atr-pick > .seg { justify-self: end; } .atr-pick > .seg button { min-width: 62px; }
-.atr-pick > small { grid-column: 1 / -1; min-height: 16px; color: var(--ink-2); font-size: 12px; line-height: 1.35; } @media (min-width: 1200px) { .atr-pick > .seg button { min-height: 0; height: 28px; padding-block: 0; } } .atr-pick > small.is-warn { color: var(--warn-ink); }
+.atr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .atr-pick[hidden] { display: none; } .atr-pick b { font-size: 13px; } .atr-pick > .seg button { min-width: 0; padding-inline: 9px; }
+.atr-pick > small { flex: 1 0 100%; min-height: 16px; color: var(--ink-2); font-size: 12px; line-height: 1.35; } .atr-pick > small.is-warn { color: var(--warn-ink); }
+.parts-step { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; } .parts-step > b { margin-inline-end: 4px; } .parts-step > output { min-width: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.parts-step > button { width: 34px; height: 36px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--accent); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; } .parts-step > button:hover:not(:disabled) { background: var(--accent-soft); } .parts-step > button:disabled { opacity: .35; cursor: default; }
+@media (min-width: 1200px) { .atr-pick > .seg button { min-height: 0; height: 28px; padding-block: 0; } .parts-step > button { height: 30px; } .atr-pick { row-gap: 2px; } }
+/* The parts of an entry, a row for each: its price and its weight can be typed, and the line of each is on the chart too. */
+.part-no { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--c); color: var(--surface); font-size: 11px; font-weight: 800; } .pos-line > b:has(.part-no) { padding-inline: 8px 5px; direction: rtl; }
+.pos-chart .is-part { --c: var(--accent); } .pos-chart .is-out { opacity: .5; }
+#posParts > .data-head { margin-bottom: 8px; } .parts-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .parts-table th { padding: 6px 4px; color: var(--ink-2); font-size: 12.5px; font-weight: 600; text-align: start; } .parts-table td { padding: 5px 4px; border-top: 1px solid var(--line); } .parts-table .is-loss { color: var(--loss); } .parts-table .is-out > td { color: var(--ink-3); }
+.parts-table input { width: 84px; height: 34px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-align: center; } .parts-table input[data-part-w] { width: 48px; } .parts-table input.is-auto { border-style: dashed; font-weight: 500; }
+@media (max-width: 640px) { .parts-table .is-more { display: none; } .parts-table input { width: 78px; height: 40px; font-size: 16px; } }
+#calcView.is-trade > #posParts { grid-column: 1 / -1; }
 
 /* ── The window that arranges a page: boards, with sizes and a few tools on each card ── */
 .is-put-away { display: none !important; }
@@ -1975,7 +1988,7 @@ html:not(.lite) .lite-only { display: none; }
   .lite .is-trade :is(#accountBox, .form-actions, #linksBox, .pos-foot, .chart-head, #positionSave, #positionSaved, #resetBtn, #linksOpen, #unlockBtn, .data-head > h2, #compareNote) { display: none; }
   .lite .is-trade #chart { min-height: 0; }
   .lite .is-trade #calcForm :is([data-field="rr"], [data-field="tpPct"], [data-field="tpPrice"]) { display: none; }
-  .lite .shell:has(#calcView.is-trade:not([hidden])) { padding-bottom: calc(var(--nav) + 12px); } .lite .is-trade .grid-2 { gap: 10px; } .lite .is-trade .grid-2 > .card { position: relative; padding: 10px 12px; } .lite .is-trade .paper-box { margin: 0 0 8px; margin-inline-end: 50px; min-height: 46px; } .lite .is-trade .data-head { margin: 0; } .lite .is-trade .data-tools { position: absolute; top: 13px; inset-inline-start: auto; inset-inline-end: 12px; }
+  .lite .shell:has(#calcView.is-trade:not([hidden])) { padding-bottom: calc(var(--nav) + 12px); } .lite .is-trade .grid-2 { gap: 10px; } .lite .is-trade .grid-2 > .card { position: relative; padding: 10px 12px; } .lite .is-trade .paper-box { margin: 0 0 8px; margin-inline-end: 50px; min-height: 46px; } .lite .is-trade .data-head { margin: 0; } .lite .is-trade #posParts > .data-head > h2 { display: block; font-size: 16px; } .lite .is-trade .data-tools { position: absolute; top: 13px; inset-inline-start: auto; inset-inline-end: 12px; }
   .lite [data-lean] :is(#tradesBody, #holdingsBody) tr { min-height: 58px; padding: 6px 0; } .lite [data-lean] :is(#tradesBody, #holdingsBody) :is(.link-btn) { min-height: 28px; }
   .lite [data-lean] #tradesBody td:nth-child(8) { display: none; } .lite [data-lean] #tradesBody td:nth-child(7) { grid-area: 1 / 2 / span 2; }
   .lite :is(#budFirst, #budEmpty > .sub:not(.lite-only), #budPick) { display: none; }

@@ -147,7 +147,7 @@ export const CALCS = {
       ['fee', 'עמלה לכל צד', 0, 1000, 0.5, 7.5, '$'],
       ['fx', 'שער דולר', 1, 10, 0.01, 3.6, '₪'],
     ],
-    extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '', live: false, fxLive: false },
+    extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '', live: false, fxLive: false, parts: '' },
     shows: (s, id, cur = 'ILS') => id !== 'atr' && (positionModeFields(s)[id] ?? true) && (id !== 'fx' || (positionMarkets[s.market]?.cur ?? 'USD') !== cur),
     unitOf: (s, unit) => (unit === '$' ? positionMarkets[s.market]?.sign || '$' : unit),
     compute: (s, events, cur) => computePosition(s, cur),

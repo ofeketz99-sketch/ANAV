@@ -315,8 +315,8 @@ export function tradesChart({ lines, trades, width, height = 340, unit = 'R', sa
   return `<ul class="ch-legend is-run">${lines.map(l => `<li><i class="${l.dash ? 'is-dashes' : 'is-line'}"${l.dash ? '' : ` style="background:${l.color}"`}></i>${esc(l.name)} <b><bdi>${esc(say(l.values.at(-1)))}</bdi></b></li>`).join('')}</ul>` + svg(W, H, g, label);
 }
 /** How many of each kind, as columns with their number on top. bars: [{ name, n, color }]. */
-export function countChart({ bars, width, height = 230, label = '', total }) {
-  const W = Math.max(260, Math.round(width || 520)), H = height, T = 24, B = 26, slot = W / bars.length, most = Math.max(1, ...bars.map(b => b.n)), w = Math.min(44, slot * .6), Y = n => T + (1 - n / most) * (H - T - B);
+export function countChart({ bars, width, height = 230, foot = 26, label = '', total }) {
+  const W = Math.max(260, Math.round(width || 520)), H = height, T = 24, B = foot, slot = W / bars.length, most = Math.max(1, ...bars.map(b => b.n)), w = Math.min(44, slot * .6), Y = n => T + (1 - n / most) * (H - T - B);
   return svg(W, H, hline(0, W, H - B, true) + bars.map((b, i) => { const x = slot * (i + .5); return `<g class="ch-hit"${tip('\u2066' + b.name + '\u2069', [['כניסות', b.n], ['מכל הכניסות', Math.round(100 * b.n / (total || 1)) + '%']])}><rect x="${(slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" fill="transparent"/>${b.n ? bar(x - w / 2, H - B, Y(b.n), w, b.color) : ''}${text(x, Y(b.n) - 7, b.n, { ink: '--ink' })}${text(x, H - 8, b.name, { ink: '--ink-2' })}</g>`; }).join(''), label);
 }
 

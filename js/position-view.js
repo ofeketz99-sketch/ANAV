@@ -146,13 +146,13 @@ export function fitChart() {
   const was = chartHeight();
   if (still) return false;
   tall = 0;
-  if (globalThis.innerWidth >= 1500) {
+  if (globalThis.innerWidth >= 1200) {
     const box = document.getElementById('chart'), below = document.getElementById('posRisks'), data = document.getElementById('calcForm').parentElement, top = topOf(box);
     if (top > 0) {
       // Under it are the saved positions and the risks. It is never lower than the card of the inputs beside it.
       const gap = parseFloat(getComputedStyle(document.getElementById('calcView')).rowGap) || 12, own = [...data.children].filter(e => e.offsetHeight && !e.matches('[popover]')).map(e => e.offsetHeight);
       const beside = own.reduce((a, b) => a + b + 8, -8) + 28, around = top - topOf(box.parentElement) + 72;
-      tall = Math.round(Math.max(300, beside - around, innerHeight - top - under() - below.offsetHeight - gap));
+      tall = Math.round(Math.max(290, beside - around, globalThis.innerWidth >= 1500 ? innerHeight - top - under() - below.offsetHeight - gap : 0));
     }
   }
   return chartHeight() !== was;
@@ -276,24 +276,35 @@ let reports = null;
 export const setReports = got => { reports = got; };
 const today = () => new Date().toLocaleDateString('sv');
 const tipOf = (head, rows) => ` data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc([head, ...rows.map(r => r.join(' '))].join(', '))}"`;
-function reportSigns(bars, up) {
+/** Where the sign of the next report stands in the strip of the plan: at the foot, by the dates, and when a label is there, at the top or in the widest place between two labels. */
+export function signPlace(tags, height) {
+  const room = 52;
+  if (height - tags.at(-1) >= room) return height - 38;
+  if (tags[0] >= room) return 4;
+  const [gap, at] = tags.slice(1).map((t, i) => [t - tags[i], (t + tags[i]) / 2]).sort((a, b) => b[0] - a[0])[0];
+  return gap >= 60 ? at - 17 : 4;
+}
+function reportSigns(bars, top) {
   if (!reports) return '';
   const marks = reportMarks(reports.reports, bars).map(m => `<b class="pos-report" style="left:${(100 * (m.at + 0.5) / bars.length).toFixed(2)}%"${tipOf('דוח רבעוני, ' + dayLabel(m.date), [['פורסם', m.after ? 'אחרי הסגירה' : 'לפני הסגירה'], ...(m.move === null ? [] : [['תגובת המחיר', (m.move < 0 ? '−' : '+') + Math.abs(m.move).toFixed(1) + '%']])])}>E</b>`).join('');
   const left = reports.next ? daysUntil(reports.next, today()) : null;
-  return `<div class="pos-reports">${marks}</div>${left === null ? '' : `<b class="pos-next${up ? " is-up" : ""}${left <= 14 ? ' is-near' : ''}"${tipOf('הדוח הבא, תאריך משוער', [['בערך', dayLabel(reports.next)], ['בעוד', left <= 0 ? 'ממש עכשיו' : left === 1 ? 'יום' : left + ' ימים'], ['לפי', 'הדוח המקביל בשנה שעברה']])}><i>E</i>${dayLabel(reports.next).slice(0, 5)}</b>`}`;
+  return `<div class="pos-reports">${marks}</div>${left === null ? '' : `<b class="pos-next${left <= 14 ? ' is-near' : ''}" style="top:${top.toFixed(1)}px"${tipOf('הדוח הבא, תאריך משוער', [['בערך', dayLabel(reports.next)], ['בעוד', left <= 0 ? 'ממש עכשיו' : left === 1 ? 'יום' : left + ' ימים'], ['לפי', 'הדוח המקביל בשנה שעברה']])}><i>E</i>${dayLabel(reports.next).slice(0, 5)}</b>`}`;
 }
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   // From the top down. With parts the areas meet at the average price, and each part has a line of its own.
   const many = p.parts?.length > 1, name = { target: 'יעד', entry: many ? 'פעימה 1' : 'כניסה', stop: 'סטופ', ...(many ? Object.fromEntries(p.parts.slice(1).map((x, i) => ['p' + (i + 1), 'פעימה ' + (i + 2)])) : {}) }, value = k => priceOfLine(p, k);
-  const kinds = Object.keys(name).sort((a, b) => value(b) - value(a) || (a === 'target' || b === 'stop' ? -1 : 1)), at = kinds.map(k => y(value(k))), tags = spread(at, Math.min(28, (CHART_H - 30) / (kinds.length - 1)), 15), ends = [y(p.target), y(many ? p.avg : p.entry), y(p.stop)];
+  const kinds = Object.keys(name).sort((a, b) => value(b) - value(a) || (a === 'target' || b === 'stop' ? -1 : 1)), at = kinds.map(k => y(value(k))), tags = spread(at, Math.min(27, (CHART_H - 30) / (kinds.length - 1)), 15), ends = [y(p.target), y(many ? p.avg : p.entry), y(p.stop)];
   const { axis, zone, words } = chartRoom(p), look = k => (k[0] === 'p' ? 'is-part' + (p.parts[+k[1]].out ? ' is-out' : '') : 'is-' + k);
-  const ticks = niceTicks(lo, hi, 4);
+  const ticks = niceTicks(lo, hi, 4), turn = Math.max(10, zone / 2 - 44);
+  // Each line leaves its true price at the dot, and bends to its label when the labels had to move apart. So no line passes over the label of another.
+  const leads = kinds.map((k, i) => `<path class="${look(k)}" d="M0 ${at[i].toFixed(1)}${Math.abs(tags[i] - at[i]) < 3 ? '' : `H4L${turn} ${tags[i].toFixed(1)}`}H${zone}"/>`).join('');
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(value(k), p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? `${pastCandles(bars, raw, p.averages)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
-      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}${p.paper ? reportSigns(bars, ends[2] > CHART_H - 44 && ends[0] > 44) : ''}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
+      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}${p.paper ? reportSigns(bars, signPlace(tags, CHART_H)) : ''}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(ends[0])};height:${px(ends[1] - ends[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(ends[1])};height:${px(ends[2] - ends[1])}"></i>
+      <svg class="pos-leads" viewBox="0 0 ${zone} ${CHART_H}" style="height:${CHART_H}px" aria-hidden="true">${leads}</svg>
       ${kinds.map((k, i) => `<i class="pos-line ${look(k)}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map((t, j) => `<span${words[k].length > 1 && !j ? ' class="part-no"' : ''}>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag ${look(k)}" style="top:${px(tags[i])}">${positionPrice(value(k), p.sign)}</b>`).join('')}
     </div>`;
@@ -359,11 +370,11 @@ export function partsTable(p) {
   const like = f => p.parts.every((x, i) => Math.abs(x.w * f(0, n) - p.parts[0].w * f(i, n)) < 1e-6), price = v => ltr(positionPrice(v, p.sign)), box = (kind, i, v, say, more = '') => `<input type="text" inputmode="decimal" dir="ltr" data-part-${kind}="${i}" value="${v}" aria-label="${say} ${i + 1}"${more} />`;
   const rows = p.parts.map((x, i) => {
     const away = 100 * (x.at / p.entry - 1), far = i ? ltr((away < 0 ? '−' : '+') + Math.abs(away).toFixed(1) + '%') : '–', note = { stop: 'מתחת לסטופ, לא נקנית', target: 'מעל היעד, לא נקנית' }[x.out];
-    return `<tr class="${x.out ? 'is-out' : ''}"><td><b>${i + 1}</b></td><td>${box('at', i, Number(x.at.toFixed(x.at >= 1 ? 2 : 6)), 'מחיר פעימה', x.own || !i ? '' : ' class="is-auto" title="נקבע לבד בין הכניסה לסטופ. מחיר שמקלידים או גוררים נשאר במקומו"')}</td><td class="is-more">${far}</td><td>${box('w', i, x.w, 'יחס פעימה')}</td>`
+    return `<tr class="${x.out ? 'is-out' : ''}"><td><b class="part-no">${i + 1}</b></td><td>${box('at', i, Number(x.at.toFixed(x.at >= 1 ? 2 : 6)), 'מחיר פעימה', x.own || !i ? '' : ' class="is-auto" title="נקבע לבד בין הכניסה לסטופ. מחיר שמקלידים או גוררים נשאר במקומו"')}</td><td class="is-more">${far}</td><td>${box('w', i, x.w, 'יחס פעימה')}</td>`
       + (note ? `<td colspan="6">${note}</td></tr>` : `<td><b>${ltr(positionUnits(x.qty, ''))}</b></td><td>${ltr(amount(p, x.valueIls))}</td><td class="is-more">${ltr(Math.round(x.share) + '%')}</td><td>${ltr(positionR(Number(x.rr.toFixed(1))))}</td><td class="is-more">${price(x.avg)}</td><td class="is-more is-loss">${ltr(amount(p, x.loss))}</td></tr>`);
   }).join('');
   return `<div class="data-head"><h2>פעימות הכניסה</h2><div class="seg" role="group" aria-label="גודל הפעימות">${PART_WAYS.map(([k, word, f]) => `<button type="button" data-part-way="${k}" aria-pressed="${like(f)}">${word}</button>`).join('')}</div></div>
-    <table class="parts-table"><thead><tr><th></th><th>מחיר</th><th class="is-more">מהכניסה</th><th>יחס</th><th>${p.market === 'CRYPTO' ? 'יחידות' : 'מניות'}</th><th>סכום</th><th class="is-more">מהפוזיציה</th><th title="הרווח עד היעד מול ההפסד עד הסטופ, לפעימה הזאת, לפני עמלות">סיכוי</th><th class="is-more">ממוצע אחריה</th><th class="is-more">הפסד בסטופ עד כאן</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <table class="parts-table"><colgroup><col class="is-no"><col class="is-price"></colgroup><thead><tr><th></th><th>מחיר</th><th class="is-more">מהכניסה</th><th>יחס</th><th>${p.market === 'CRYPTO' ? 'יחידות' : 'מניות'}</th><th>סכום</th><th class="is-more">מהפוזיציה</th><th title="הרווח עד היעד מול ההפסד עד הסטופ, לפעימה הזאת, לפני עמלות">סיכוי</th><th class="is-more">ממוצע אחריה</th><th class="is-more">הפסד בסטופ עד כאן</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 // The note kept with a buy that was planned here.
 export function positionNote(p) {

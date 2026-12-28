@@ -957,7 +957,7 @@ export function createTraining({ get, set, onTab }) {
       score: split2(list, st), tests: testList(T.testsOf(s)),
     }, foot: { market: `<section class="card">${none(`שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה: פחות מ־${FEW} כניסות, כיוון לבדיקה ולא מסקנה. ${VERSUS}`)}</section>` } };
   }
-  const memory = () => `<button type="button" class="btn-ghost" data-do="memory">${icon('sliders-horizontal')} ניהול הזיכרון</button>`;
+  const memory = () => `<button type="button" class="btn-ghost" data-do="memory" title="ניהול הזיכרון" aria-label="ניהול הזיכרון">${icon('sliders-horizontal')} <span>ניהול הזיכרון</span></button>`;
   let onStats = () => true;   // whether a card of the statistics has anything to show now
   function statsPage() {
     if (cur.review?.from === 'stats') return board(cur.review);
@@ -971,8 +971,8 @@ export function createTraining({ get, set, onTab }) {
     return pick + body + (all ? '' : testList(T.testsOf(s)));
   }
   const plots = () => { if (view === 'stats' && !cur.review) drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); };
-  function rows(list, title, max = list.length, numbered = false) {
-    return `<section class="card"><h2>${title}</h2><div class="table-wrap"><table class="table"><thead><tr><th>${numbered ? '#' : 'מתי'}</th><th>מניה</th><th>החלטה</th><th>תוצאה</th><th>דולר</th><th>אסטרטגיה / סיבות</th></tr></thead><tbody>${list.slice(0, max).map((r, i) => {
+  function rows(list, title, max = list.length, numbered = false, tools = '') {
+    return `<section class="card">${tools ? `<div class="data-head"><h2>${title}</h2>${tools}</div>` : `<h2>${title}</h2>`}<div class="table-wrap"><table class="table"><thead><tr><th>${numbered ? '#' : 'מתי'}</th><th>מניה</th><th>החלטה</th><th>תוצאה</th><th>דולר</th><th class="is-more">אסטרטגיה / סיבות</th></tr></thead><tbody>${list.slice(0, max).map((r, i) => {
       const v = T.verdictOf(r), none = ['unfilled', 'void'].includes(r.out.kind), y = T.yieldOf(r);
       return `<tr class="is-link" tabindex="0" role="button" data-round="${esc(r.id)}"><td>${numbered ? i + 1 : day(new Date(r.at).toLocaleDateString('sv')) + (r.test ? ' <small class="sub">בחינה</small>' : '')}</td><td><b dir="ltr">${esc(r.symbol)}</b> <small class="sub">${day(r.date)}</small></td><td>${r.act === 'enter' ? (r.side > 0 ? 'לונג' : 'שורט') : 'ויתור'}</td><td>${r.act === 'pass' ? (v ? T.VERDICTS[v] : 'בבדיקה') : none ? 'לא נכנסת' : `<b class="${tone(r.out.r)}">${R(r.out.r)}</b>`}</td><td>${y ? `<b class="${tone(y.usd)}">${usd(y.usd)}</b>` : '–'}</td><td class="tr-why">${esc([...(r.idea ? [s.plans.find(p => p.id === r.idea.id)?.name].filter(Boolean) : []), ...(r.tags || []), r.note, r.lesson && 'למדתי: ' + r.lesson].filter(Boolean).join(' · ').slice(0, 140))}</td></tr>`;
     }).join('')}</tbody></table></div>${list.length > max ? '<button type="button" class="btn-ghost" data-do="more">עוד שורות</button>' : ''}</section>`;
@@ -981,7 +981,7 @@ export function createTraining({ get, set, onTab }) {
   function logPage() {
     if (cur.review?.from === 'log') return board(cur.review);
     const list = logList(), pick = `<div class="tr-pick">${T.practiceOf(s).length ? `<div class="seg" role="group" aria-label="מה להציג">${[['all', 'הכול'], ['test', 'בחינות'], ['practice', 'אימונים קודמים']].map(([k, t]) => `<button type="button" data-log="${k}" aria-pressed="${k === logOf}">${t}</button>`).join('')}</div>` : ''}${memory()}</div>`;
-    return pick + (list.length ? rows(list, 'כל ההחלטות', logMax) : '<section class="card empty-card"><h2>היומן ריק</h2><p class="sub">כל החלטה נרשמת כאן, עם הסיבות ועם מה שקרה.</p></section>');
+    return list.length ? rows(list, 'כל ההחלטות', logMax, false, pick) : pick + ('<section class="card empty-card"><h2>היומן ריק</h2><p class="sub">כל החלטה נרשמת כאן, עם הסיבות ועם מה שקרה.</p></section>');
   }
 
   function render() {

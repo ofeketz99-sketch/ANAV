@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { positionPlan, readParts, writeParts, countParts } from '../js/position.js';
-import { partsTable, dragLines, positionIn, positionNote, priceOfLine } from '../js/position-view.js';
+import { partsTable, dragLines, positionIn, positionNote, priceOfLine, signPlace } from '../js/position-view.js';
 
 const s = { market: 'US', account: 100000, risk: 1, entry: 140, stopBy: 'price', stopPrice: 124, target: 'price', tpPrice: 186, maxPos: 100, fee: 0, fx: 1, fractional: true };
 const near = (a, b, e = 0.05) => assert.ok(Math.abs(a - b) <= e, `${a} ${b}`);
@@ -48,4 +48,11 @@ test('dragging: a part alone, between the stop and the target; the whole plan wi
 test('in an account in dollars or in shekels the parts are in its money, and the note tells the next ones', () => {
   const p = positionIn({ ...s, market: 'TASE', fx: 4, parts: '*1,132*1' }, 'USD'); near(p.parts.reduce((a, x) => a + x.valueIls, 0), p.valueIls, 0.01); near(p.parts.at(-1).loss, p.loss, 0.01);
   assert.ok(positionNote(p).includes('פעימה 1 מתוך 2')); assert.ok(!positionNote(positionIn(s, 'USD')).includes('פעימה')); assert.equal(partsTable(positionIn(s, 'USD')), '');
+});
+
+test('the sign of the next report never stands on a label of a line', () => {
+  const free = (tags, h) => { const top = signPlace(tags, h); assert.ok(top >= 0 && top + 34 <= h); for (const t of tags) assert.ok(t + 12 <= top || t - 12 >= top + 34, `${tags} ${top}`); return top; };
+  assert.equal(free([60, 150, 250], 338), 300);
+  assert.equal(free([120, 240, 320], 338), 4);
+  free([20, 200, 320], 338);
 });

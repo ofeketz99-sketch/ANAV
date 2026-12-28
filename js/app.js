@@ -35,7 +35,7 @@ import { initFill } from './fill.js';
 import { withAverage, averagesOf } from './averages.js';
 import { reportsOf } from './reports.js';
 import { openPicture } from './position-picture.js';
-import { atrNow, setReports, setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { atrNow, setReports, setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, atrPick, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -302,7 +302,7 @@ function buildForm(key) {
 function syncForm(smooth) {
   if (formShape(current) !== builtShape) buildForm(current);
   const hints = current === 'position' ? positionHints(positionIn(values.position, curOf('position'))) : {};
-  if (current === 'position') { syncPosition(); drawPlanCap(); } else $('positionCap').hidden = true;
+  if (current === 'position') { syncPosition(); drawPlanCap(); drawAtr(); } else $('positionCap').hidden = true;
   if (FOLDED[current]) $('accountSum').innerHTML = FOLDED[current].say((id, none) => {
     const f = fieldsNow(current).find(x => x[0] === id), v = values[current][id];
     return !f ? '' : none && !v ? none : `<bdi dir="ltr">${withUnit(v, unitNow(current, f))}</bdi>`;
@@ -1053,6 +1053,20 @@ $('paperHead').addEventListener('click', e => { if (e.target.closest('.live-chip
 $('accountMarket').addEventListener('click', e => { const b = e.target.closest('[data-pos-market]'); if (b && b.dataset.posMarket !== values.position.market) setPosition({ market: b.dataset.posMarket }); });
 $('accountMarket').addEventListener('change', e => {
   if (e.target.id === 'posFractional') setPosition({ fractional: e.target.checked });
+});
+// The size by ATR, under the stop. A second press goes back to the same stop in percent.
+const atrBox = Object.assign(document.createElement('div'), { className: 'atr-pick', id: 'atrPick' });
+function drawAtr() {
+  const html = atrPick(values.position, positionIn(values.position, curOf('position'))), row = $('calcForm').querySelector(':is([data-field="stop"], [data-field="stopPrice"], [data-field="stopAtr"])');
+  if (atrBox.previousElementSibling !== row) row?.after(atrBox);
+  atrBox.hidden = !html;
+  if (atrBox.dataset.html !== (html || '')) { const at = document.activeElement?.dataset?.atr; atrBox.innerHTML = atrBox.dataset.html = html || ''; if (at) atrBox.querySelector(`[data-atr="${at}"]`)?.focus({ preventScroll: true }); }
+}
+atrBox.addEventListener('click', e => {
+  const b = e.target.closest('[data-atr]');
+  if (!b) return;
+  if (b.getAttribute('aria-pressed') === 'true') setMode('stop', 'pct'); else setPosition({ stopBy: 'atr', stopAtr: Number(b.dataset.atr) });
+  atrBox.querySelector(`[data-atr="${b.dataset.atr}"]`)?.focus({ preventScroll: true });
 });
 // Another way to set a value starts from what it is now.
 function setMode(group, val) {

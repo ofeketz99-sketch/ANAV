@@ -32,6 +32,18 @@ export function positionHints(p) {
   };
 }
 
+/** The size by ATR, under the stop: the stop that suits how much the paper moves, and what it does to the size. null without the paper's days. */
+export const ATR_STEPS = [1.5, 2, 3];
+export function atrPick(s, p) {
+  if (!(p.atr > 0 && p.entry > 0)) return null;
+  const on = s.stopBy === 'atr' ? Number(s.stopAtr) : 0;
+  // Where the cap on one position is what stops the size, a wider or a closer stop does not change it: say it, and from which risk on it does.
+  const most = p.account > 0 ? Math.floor(1000 * (p.byCap * p.perUnit * p.fx + p.fees) / p.account + 1e-6) / 10 : 0, capped = p.limit === 'cap';
+  const text = capped ? `התקרה (${ltr(positionPct(p.capPct))}) קובעת את הגודל.${most > 0 ? ` ה־ATR יקבע בסיכון של עד ${ltr(positionPct(most))}.` : ''}`
+    : on ? 'אותו סיכון: נייר תנודתי יותר, כמות קטנה יותר.' : 'קובע את הסטופ לפי תנודת הנייר, והכמות משתנה איתו.';
+  return `<b>גודל לפי ATR</b><div class="seg" role="group" aria-label="סטופ לפי ATR">${ATR_STEPS.map(n => `<button type="button" data-atr="${n}" aria-pressed="${Math.abs(on - n) < .001}">${ltr('×' + n)}</button>`).join('')}</div><small class="${capped ? 'is-warn' : ''}">${text}</small>`;
+}
+
 // The paper's own last days, drawn beside the plan. They come from the market (position-live.js) and are not saved.
 // Before the days that can be seen there are 200 more, so that the average of 200 days begins where the candles begin.
 const past = new Map(), SEEN = 270, KEPT = SEEN + 200;
@@ -142,7 +154,7 @@ export function fitChart() {
   return chartHeight() !== was;
 }
 /** On the short site of a phone everything is on one screen, so the chart takes what the fields leave: more in a long phone, and never too low to read. */
-export const leanHeight = (h, paper) => Math.round(Math.min(338, Math.max(170, h - (paper ? 628 : 600))));
+export const leanHeight = (h, paper) => Math.round(Math.min(338, Math.max(170, h - (paper ? 690 : 600))));
 export const chartHeight = () => { const w = globalThis.innerWidth; return isLite() ? leanHeight(innerHeight, !document.getElementById('paperHead').hidden) : tall || (w >= 1500 ? Math.round(Math.max(380, innerHeight - 350)) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338); };
 // The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
 const DAY = 4;
@@ -253,11 +265,11 @@ let reports = null;
 export const setReports = got => { reports = got; };
 const today = () => new Date().toLocaleDateString('sv');
 const tipOf = (head, rows) => ` data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc([head, ...rows.map(r => r.join(' '))].join(', '))}"`;
-function reportSigns(bars) {
+function reportSigns(bars, up) {
   if (!reports) return '';
   const marks = reportMarks(reports.reports, bars).map(m => `<b class="pos-report" style="left:${(100 * (m.at + 0.5) / bars.length).toFixed(2)}%"${tipOf('דוח רבעוני, ' + dayLabel(m.date), [['פורסם', m.after ? 'אחרי הסגירה' : 'לפני הסגירה'], ...(m.move === null ? [] : [['תגובת המחיר', (m.move < 0 ? '−' : '+') + Math.abs(m.move).toFixed(1) + '%']])])}>!</b>`).join('');
   const left = reports.next ? daysUntil(reports.next, today()) : null;
-  return `<div class="pos-reports">${marks}</div>${left === null ? '' : `<b class="pos-next${left <= 14 ? ' is-near' : ''}"${tipOf('הדוח הבא, תאריך משוער', [['בערך', dayLabel(reports.next)], ['בעוד', left <= 0 ? 'ממש עכשיו' : left === 1 ? 'יום' : left + ' ימים'], ['לפי', 'הדוח המקביל בשנה שעברה']])}><i>!</i>${dayLabel(reports.next).slice(0, 5)}</b>`}`;
+  return `<div class="pos-reports">${marks}</div>${left === null ? '' : `<b class="pos-next${up ? " is-up" : ""}${left <= 14 ? ' is-near' : ''}"${tipOf('הדוח הבא, תאריך משוער', [['בערך', dayLabel(reports.next)], ['בעוד', left <= 0 ? 'ממש עכשיו' : left === 1 ? 'יום' : left + ' ימים'], ['לפי', 'הדוח המקביל בשנה שעברה']])}><i>!</i>${dayLabel(reports.next).slice(0, 5)}</b>`}`;
 }
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
@@ -267,7 +279,7 @@ function priceChart(p) {
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? `${pastCandles(bars, raw, p.averages)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
-      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}${p.paper ? reportSigns(bars) : ''}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
+      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}${p.paper ? reportSigns(bars, at[2] > CHART_H - 38 && at[0] > 38) : ''}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
@@ -287,7 +299,7 @@ function positionPanel(p) {
   ];
   return `<div class="pos-panel">
     ${priceChart(p)}
-    <div class="pos-foot">${none || p.limit !== 'risk' ? `<p class="pos-reason" data-limit="${none ? 'fees' : p.limit}" title="${esc(reason.replace(/<[^>]+>/g, ''))}">${reason}</p>` : ''}
+    <div class="pos-foot">${none ? `<p class="pos-reason" data-limit="fees" title="${esc(reason.replace(/<[^>]+>/g, ''))}">${reason}</p>` : ''}
     <dl class="pos-guides">${guides.map(([label, v, x, rule]) => `<div${x ? ` data-tone="${x.tone}"` : ''} title="${rule}"><dt>${label}</dt><dd>${ltr(v)}${!x || x.value === null ? '' : `<span>${said(x)}</span>`}</dd></div>`).join('')}</dl></div>
   </div>`;
 }

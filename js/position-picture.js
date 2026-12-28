@@ -115,8 +115,8 @@ export async function openPicture(plan) {
   const day = new Date().toLocaleDateString('sv');
   const { body } = openSheet({ title: 'תמונה של הפוזיציה', sub: 'גודל התיק לא מופיע בתמונה', onClose: () => URL.revokeObjectURL(url), html: `<img class="picture-view" alt="התמונה של הפוזיציה" width="${W}" height="${H}" />
     <div class="picture-tools"><div class="seg" role="group" aria-label="מה לכתוב בתמונה"><button type="button" data-sums="on">עם סכומים</button><button type="button" data-sums="off">אחוזים בלבד</button></div>
-    <button type="button" class="btn-primary" data-send hidden>${icon('share')} שיתוף</button><button type="button" class="btn-ghost is-strong" data-keep>${icon('download')} שמירה</button></div><p class="note" role="status"></p>` });
-  const send = body.querySelector('[data-send]'), note = body.querySelector('.note');
+    <button type="button" class="btn-primary" data-send hidden>${icon('share')} שיתוף</button><button type="button" class="btn-ghost is-strong" data-copy hidden>${icon('copy')} העתקה</button><button type="button" class="btn-ghost is-strong" data-keep>${icon('download')} שמירה</button></div><p class="note" role="status"></p>` });
+  const copy = body.querySelector('[data-copy]'), send = body.querySelector('[data-send]'), note = body.querySelector('.note');
   async function draw() {
     body.querySelectorAll('[data-sums]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.sums === 'on') === sums)));
     await Promise.race([Promise.all([500, 800].map(w => document.fonts?.load(`${w} 40px Heebo`, 'אa1'))).catch(() => {}), new Promise(r => setTimeout(r, 1200))]);
@@ -127,6 +127,7 @@ export async function openPicture(plan) {
     body.querySelector('img').src = url = URL.createObjectURL(blob);
     send.hidden = !navigator.canShare?.({ files: [file] });
   }
+  copy.hidden = !(navigator.clipboard?.write && globalThis.ClipboardItem);
   body.addEventListener('click', async e => {
     const pick = e.target.closest('[data-sums]');
     if (pick) { sums = pick.dataset.sums === 'on'; try { localStorage.setItem(KEY, pick.dataset.sums); } catch (_) { /* for this time */ } draw(); }
@@ -135,6 +136,7 @@ export async function openPicture(plan) {
       document.body.append(a); a.click(); a.remove();
       note.textContent = 'התמונה ירדה.';
     }
+    if (e.target.closest('[data-copy]') && file) try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]); note.textContent = 'התמונה הועתקה. אפשר להדביק אותה בצ׳אט או במסמך.'; } catch (_) { note.textContent = 'ההעתקה לא עבדה בדפדפן הזה. אפשר לשמור או לשתף את התמונה.'; }
     if (e.target.closest('[data-send]') && file) try { await navigator.share({ files: [file] }); } catch (err) { if (err?.name !== 'AbortError') note.textContent = 'השיתוף לא עבד. אפשר לשמור את התמונה ולשלוח אותה.'; }
   });
   draw();

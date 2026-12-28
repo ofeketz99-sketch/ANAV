@@ -27,6 +27,7 @@ function scoreCard(list, kpi) {
   const { enter, pass } = careOf(list), all = scoreOf(list), one = (name, { v }) => `<span><small>${name}</small> ${v === null ? '–' : Math.round(v)}</span>`;
   return kpi('ציון ההחלטות, מתוך 100', `<span class="tr-twin">${one('כניסות', enter)} ${one('ויתורים', pass)}</span>`, `${enter.n} כניסות ו־${pass.n} ויתורים שקיבלו ניקוד. הציון הכולל, עם התוצאות: ${all ? all.score : '–'}`);
 }
+const START = p => (p.n >= 2 * G.SURE ? ` הקו מתחיל בכניסה ה־${G.SURE}.` : '');
 export function numbers(list, unit, kpi) {
   // The average is always in percent here, with R under it. What the unit changes is the charts and the tables.
   const p = G.progress(list, unit), y = G.progress(list, 'pct'), made = yieldSum(list), { best, worst } = extremes(list), rest = withoutTop(list), held = heldDays(list);
@@ -51,8 +52,8 @@ export function overTimeCards(list, unit) {
   const p = G.progress(list, unit), say = v => plain(v, unit), every = Math.max(5, Math.ceil(p.n / 12)), rows = p.points.map((q, i) => [i + 1, q]).filter(([n]) => n % every === 0 || n === p.n).reverse();
   if (p.n < 2) return { trades: card('לאורך זמן', sub('הגרפים מתחילים מהכניסה השנייה.')) };
   return { lately: sub(latelySays(p, unit)), trades: plot('trades', 'העסקאות לפי הסדר', 'למעלה: התשואה המצטברת. למטה: כל עסקה, מהראשונה לאחרונה.<span class="tr-screen"> לחיצה על עסקה פותחת אותה.</span>'),
-    avg: plot('avg', 'תשואה ממוצעת מצטברת', 'הרצועה היא הטווח הסביר של הממוצע שלך, והיא מצטמצמת עם כל כניסה.'),
-    win: plot('win', 'אחוז הצלחה', 'מעל הקו המקווקו הרווחים מכסים את ההפסדים.'), size: plot('size', 'גודל התוצאות', 'כמה כניסות הסתיימו בכל גודל.'),
+    avg: plot('avg', 'תשואה ממוצעת מצטברת', 'הרצועה היא הטווח הסביר של הממוצע שלך, והיא מצטמצמת עם כל כניסה.' + START(p)),
+    win: plot('win', 'אחוז הצלחה', 'מעל הקו המקווקו הרווחים מכסים את ההפסדים.' + START(p)), size: plot('size', 'גודל התוצאות', 'כמה כניסות הסתיימו בכל גודל.'),
     rows: `<details class="card tr-screen"><summary>הנתונים בטבלה</summary>${table(['אחרי כניסה', 'תשואה מצטברת', 'ממוצע', 'הצלחה', `${G.LATELY} האחרונות`], rows.map(([n, q]) => [n, [say(q.sum), tone(q.sum)], [say(q.avg), tone(q.avg)], pc(q.win), pc(q.lately)]))}</details>`,
     months: card('לפי חודש', table(['חודש', 'כניסות', 'הצלחה', 'ממוצע', 'סך הכול', 'הכניסה מול אקראי'], G.months(list, unit).map(m => [xLabel(m.month, 'month'), m.n, pc(m.win), [say(m.avg), tone(m.avg)], [say(m.sum), tone(m.sum)], [plain(m.edge, 'R'), tone(m.edge)]])) + sub(versusSays(list))) };
 }
@@ -70,12 +71,14 @@ export function drawPlots(root, { list, plans, unit }) {
   const p = G.progress(list, unit), q = p.points, say = v => plain(v, unit), of = (k, zero) => [...(zero ? [0] : []), ...q.map(x => x[k])], head = i => (q[i - 1] ? `כניסה ${i}, ${q[i - 1].r.symbol}, ${dayLabel(new Date(q[i - 1].r.at).toLocaleDateString('sv'))}` : 'ההתחלה');
   const mine = { name: 'התוצאה שלך', color: COLORS[0] }, chance = { name: 'כניסה אקראית', dash: true };
   const last20 = { name: `${G.LATELY} הכניסות האחרונות`, color: COLORS[1] }, share = v => (Number.isFinite(v) ? Math.round(v) + '%' : '–');
+  // The first entries make an average of one, two or three results, which jumps to the edge of the chart and says nothing. With enough entries the lines begin at the tenth.
+  const warm = v => (p.n >= 2 * G.SURE ? v.map((x, i) => (i < G.SURE - 1 ? null : x)) : v);
   const draw = {
     trades: w => tradesChart({ width: w, unit, say, label: 'העסקאות לפי הסדר: תשואה מצטברת והתוצאה של כל עסקה',
       lines: [{ name: 'תשואה מצטברת', color: COLORS[0], values: of('sum') }, ...(p.managed ? [{ name: 'אותן כניסות, מכירה ביעד', color: COLORS[1], values: of('fixed') }] : []), { ...chance, values: of('random') }],
       trades: q.map(({ r, v }, i) => { const day = new Date(r.at).toLocaleDateString('sv'), plan = plans.find(x => x.id === r.idea?.id); return { id: r.id, v, day, head: `עסקה ${i + 1}, ${r.symbol}, ${dayLabel(day)}`, rows: [['התוצאה', say(v)], ['כיוון', r.side > 0 ? 'לונג' : 'שורט'], plan && ['אסטרטגיה', plan.name], Number.isFinite(r.out.at) && Number.isFinite(r.out.start) && ['הוחזקה', `${r.out.at - r.out.start + 1} ימי מסחר`]] }; }) }),
-    avg: w => runChart({ from: 1, width: w, unit, say, head, label: 'תשואה ממוצעת מצטברת', zero: true, skip: 4, band: { lo: of('lo'), hi: of('hi') }, more: i => (q[i - 1].lo === null ? [] : [['הטווח הסביר', `${say(q[i - 1].lo)} עד ${say(q[i - 1].hi)}`]]), lines: [{ ...mine, values: of('avg') }, { ...chance, values: of('randomAvg') }] }),
-    win: w => runChart({ from: 1, width: w, unit: 'pct', say: share, head, label: 'אחוז הצלחה לאורך הכניסות', bounds: [0, 100], lines: [{ name: 'מההתחלה', color: COLORS[0], values: of('win').map(x => 100 * x) }, ...(p.n > G.LATELY ? [{ ...last20, values: of('lately').map(x => (x === null ? null : 100 * x)) }] : []), ...(p.need === null ? [] : [{ name: 'נדרש כדי לא להפסיד', dash: true, values: q.map(() => 100 * p.need) }])] }),
+    avg: w => runChart({ from: 1, width: w, unit, say, head, label: 'תשואה ממוצעת מצטברת', zero: true, skip: 4, band: { lo: of('lo'), hi: of('hi') }, more: i => (q[i - 1].lo === null ? [] : [['הטווח הסביר', `${say(q[i - 1].lo)} עד ${say(q[i - 1].hi)}`]]), lines: [{ ...mine, values: warm(of('avg')) }, { ...chance, values: warm(of('randomAvg')) }] }),
+    win: w => runChart({ from: 1, width: w, unit: 'pct', say: share, head, label: 'אחוז הצלחה לאורך הכניסות', bounds: [0, 100], lines: [{ name: 'מההתחלה', color: COLORS[0], values: warm(of('win').map(x => 100 * x)) }, ...(p.n > G.LATELY ? [{ ...last20, values: of('lately').map(x => (x === null ? null : 100 * x)) }] : []), ...(p.need === null ? [] : [{ name: 'נדרש כדי לא להפסיד', dash: true, values: q.map(() => 100 * p.need) }])] }),
     size: w => countChart({ width: w, bars: G.spread(list).map(b => ({ name: b.name, n: b.n, color: b.gain ? 'var(--gain-fill)' : 'var(--loss-fill)' })), label: 'גודל התוצאות', total: p.n }),
     plans: w => {
       const all = followed(plans, list).filter(x => colorOf(plans, x.plan)), top = all.slice(0, SHOWN), most = Math.max(...top.map(x => x.n));

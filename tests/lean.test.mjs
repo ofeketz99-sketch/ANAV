@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leanHome, leanMonth, leanPerf, stopsOf, moved } from '../js/lean.js';
 import { leanCalendar } from '../js/calendar-view.js';
-import { leanHeight } from '../js/position-view.js';
+import { leanHeight, atrPick } from '../js/position-view.js';
+import { positionPlan } from '../js/position.js';
 
 const text = html => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const ils = v => '₪' + Math.round(v / 100), cents = (v, cur) => (cur === 'USD' ? '$' : '₪') + Math.round(v / 100);
@@ -41,5 +42,14 @@ test('the calendar is two weeks: ten weekdays, a closed day among them, and the 
   assert.ok(text(leanCalendar('2027-12-30')).length > 0);
 });
 test('the chart of the position takes what the fields leave, within bounds', () => {
-  assert.equal(leanHeight(600, true), 170); assert.equal(leanHeight(870, true), 242); assert.equal(leanHeight(1400, false), 338);
+  assert.equal(leanHeight(600, true), 170); assert.equal(leanHeight(870, true), 180); assert.equal(leanHeight(1400, false), 338);
+});
+test('the size by ATR: offered for a paper with its days, pressed when it is the way, and says when the cap decides', () => {
+  const s = { market: 'US', account: 3000, risk: 5, entry: 100, stopBy: 'atr', stopAtr: 2, atr: 5, target: 'rr', rr: 2, maxPos: 25, fee: 0, fx: 1, fractional: true };
+  const at = o => { const x = { ...s, ...o }; return atrPick(x, { ...positionPlan(x), atr: x.atr }); };
+  assert.equal(at({ atr: 0 }), null);
+  assert.ok(/data-atr="2" aria-pressed="true"/.test(at({}))); assert.ok(!at({ stopBy: 'pct', stop: 10 }).includes('aria-pressed="true"'));
+  const said = at({}).replace(/<[^>]+>/g, ''); assert.ok(said.includes('התקרה (25%) קובעת') && said.includes('סיכון של עד 2.5%'));
+  assert.ok(!at({ risk: 1 }).includes('התקרה ('));
+  const qty = atr => positionPlan({ ...s, risk: 1, atr }).qty; assert.ok(qty(5) > qty(8));   // a wilder paper gets a smaller position
 });

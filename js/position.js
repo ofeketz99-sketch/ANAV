@@ -2,7 +2,7 @@
   const positionMarkets={US:{label:'ארה״ב',cur:'USD',sign:'$',frac:false},TASE:{label:'ת״א',cur:'ILS',sign:'₪',frac:false},CRYPTO:{label:'קריפטו',cur:'USD',sign:'$',frac:true}};
   const positionModes={
     risk:{key:'riskBy',label:'סיכון לעסקה',modes:[['pct','risk','%','אחוז מהתיק'],['amt','riskAmt','₪','סכום בשקלים']]},
-    stop:{key:'stopBy',label:'סטופ',modes:[['pct','stop','%','מרחק באחוזים מהכניסה'],['price','stopPrice','מחיר','מחיר הסטופ (SL)']]},
+    stop:{key:'stopBy',label:'סטופ',modes:[['pct','stop','%','מרחק באחוזים מהכניסה'],['price','stopPrice','מחיר','מחיר הסטופ (SL)'],['atr','stopAtr','ATR','לפי התנודתיות, במספר ATR']]},
     target:{key:'target',label:'יעד',modes:[['rr','rr','R','יחס רווח לסיכון'],['pct','tpPct','%','תשואה באחוזים'],['price','tpPrice','מחיר','מחיר יעד (TP)']]},
     cap:{key:'capBy',label:'תקרת פוזיציה',modes:[['pct','maxPos','%','אחוז מהתיק'],['amt','maxPosAmt','₪','סכום בשקלים']]}
   };
@@ -17,7 +17,9 @@
     // v127: the risk and the cap can be set in ₪, the stop as a price (SL); each becomes the % it stands for, the rest is as before.
     const ofAccount=v=>account>0?n(100*n(v,0,1e12)/account,0,100):0;
     const riskPct=s?.riskBy==='amt'?ofAccount(s.riskAmt):n(s.risk,0,100);
-    const stopPct=s?.stopBy==='price'?(entry>0?n(100*(1-n(s.stopPrice,0,1e12)/entry),0,99.99):0):n(s.stop,0,99.99);
+    // New here, not in the old site: the stop as a number of ATR (the paper's usual daily range, s.atr), so a wild paper gets a smaller position.
+    const stopPct=s?.stopBy==='atr'?(entry>0?n(100*n(s.stopAtr,0,1e3)*n(s.atr,0,1e12)/entry,0,99.99):0)
+      :s?.stopBy==='price'?(entry>0?n(100*(1-n(s.stopPrice,0,1e12)/entry),0,99.99):0):n(s.stop,0,99.99);
     const capPct=s?.capBy==='amt'?ofAccount(s.maxPosAmt):n(s.maxPos,0,100);
     // v121: the target can be set as R (as before), as a gain in % or as a price (TP); R is found from it, the rest is as before.
     const rr=n(s.target==='pct'?(stopPct>0?n(s.tpPct,0,1e6)/stopPct:0)
@@ -101,7 +103,7 @@
   // The value a field of a group has in the plan as it is, rounded to what its box shows; a new way starts from it.
   function positionModeValue(p,id){
     const r=(v,d)=>Math.round(v*10**d)/10**d,price=v=>v>=1?r(v,2):Number(v.toPrecision(4));
-    return {risk:r(p.riskPct,2),riskAmt:Math.round(p.budget),stop:r(p.stopPct,2),stopPrice:price(p.stop),
+    return {risk:r(p.riskPct,2),riskAmt:Math.round(p.budget),stop:r(p.stopPct,2),stopPrice:price(p.stop),stopAtr:p.atr>0?r(p.perUnit/p.atr,2):0,
       rr:r(p.rr,2),tpPct:r(p.targetPct,1),tpPrice:price(p.target),maxPos:Math.round(p.capPct),maxPosAmt:Math.round(p.capValue)}[id];
   }
   // Down to a number of decimals (0: whole units); a hair of tolerance so 57.0000000001 floating errors stay 57.

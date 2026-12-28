@@ -6,6 +6,9 @@ import { niceTicks } from './trade-chart.js';
 import { icon } from './icons.js';
 import { topOf } from './fill.js';
 import { AVERAGES, averagesFor, averagesOf } from './averages.js';
+import { atr } from './indicators.js';
+import { reportMarks, daysUntil } from './reports.js';
+import { dayLabel } from './charts.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const amount = (p, v) => signOf(p.accountCur) + Math.round(v).toLocaleString('he-IL');
@@ -18,7 +21,11 @@ const sums = (p, v) => [dollars(p, v), amount(p, v)].filter(Boolean).join(' · '
 /** Under a slider's name: the sum its percent stands for, or the other way round. The stop's and the target's prices are on the chart. { field: text } */
 export function positionHints(p) {
   if (!(p.entry > 0)) return {};
+  // The stop against the paper's usual day: the way from a stop to the size that suits how much it moves.
+  const day = p.atr > 0 && p.perUnit > 0 ? p.perUnit / p.atr : 0, near = day && day < 1 ? ' · פחות מיום רגיל' : '';
+  const ltrText = v => `\u2066${v}\u2069`, rtlText = v => `\u2067${v}\u2069`, inAtr = day ? rtlText(ltrText(day.toFixed(day < 1 ? 2 : 1) + ' ATR') + (near || ` · יום רגיל ${ltrText((100 * p.atr / p.entry).toFixed(1) + '%')}`)) : '';
   return {
+    ...(day ? { stop: inAtr, stopPrice: inAtr } : {}), stopAtr: day ? rtlText(ltrText(positionPct(p.stopPct)) + (near || ' מהמחיר')) : undefined,
     account: dollars(p, p.account), risk: sums(p, p.budget), riskAmt: [positionPct(p.riskPct), dollars(p, p.budget)].filter(Boolean).join(' · '),
     maxPos: sums(p, p.capValue), maxPosAmt: [positionPct(p.capPct), dollars(p, p.capValue)].filter(Boolean).join(' · '),
   };
@@ -28,13 +35,15 @@ export function positionHints(p) {
 // Before the days that can be seen there are 200 more, so that the average of 200 days begins where the candles begin.
 const past = new Map(), SEEN = 270, KEPT = SEEN + 200;
 export const setBars = (id, list) => past.set(id, list.slice(-KEPT));
+// The usual daily range now (14 days, Wilder), 0 without enough days. A plan keeps the one it was made with (s.atr).
+export const atrNow = s => atr(barsOf(s)).at(-1) || 0;
 const barsOf = s => (s.symbol && past.get(s.symbol + '|' + s.market)) || [];
 
 // The plan for an account kept in shekels or in dollars. position.js counts the account in shekels; in dollars, a dollar
 // paper needs no rate, and for a shekel paper the sums go in at the rate and come back at it.
 const SUMS = ['account', 'budget', 'fees', 'capValue', 'valueIls', 'loss', 'gain', 'unused'];
-export function positionIn(s, cur = 'ILS') {
-  const p = planIn(s, cur), all = barsOf(s), room = all.slice(-Math.min(SEEN, chartRoom(p).days)), bars = held ? room : daysThatFit(p, room);
+export function positionIn(given, cur = 'ILS') {
+  const s = given.atr > 0 ? given : { ...given, atr: atrNow(given) }, p = { ...planIn(s, cur), atr: s.atr, by: s.stopBy }, all = barsOf(s), room = all.slice(-Math.min(SEEN, chartRoom(p).days)), bars = held ? room : daysThatFit(p, room);
   return { ...p, bars, averages: averagesFor(all, bars.length) };
 }
 // Which averages are shown (averages.js). Their look is in CSS variables, so only this is needed here.
@@ -105,7 +114,7 @@ export function computePosition(s, cur) {
 }
 
 const REASON = {
-  input: () => 'צריך מחיר כניסה ומרחק לסטופ גדולים מאפס.',
+  input: p => (p?.by === 'atr' && !(p.atr > 0) ? 'כדי לקבוע סטופ לפי ATR צריך נייר עם היסטוריית מחירים. אפשר לבחור נייר למעלה, או ללחוץ על היחידה ליד הסטופ ולעבור לאחוזים.' : 'צריך מחיר כניסה ומרחק לסטופ גדולים מאפס.'),
   fees: p => `העמלות (${amount(p, p.fees)}) גדולות מהסכום בסיכון (${amount(p, p.budget)}), ולכן אין כמות לקנייה.`,
   cap: p => `נעצר בתקרה של ${ltr(positionPct(p.capPct))} מהתיק (${ltr(sums(p, p.capValue))}). הסיכון בפועל ${ltr(positionPct(p.lossPct))} ולא ${ltr(positionPct(p.riskPct))}.`,
   risk: () => '',
@@ -175,7 +184,7 @@ export function lineValue(s, p, kind, price) {
   if (kind === 'entry') return ['entry', Number(price.toFixed(p.entry >= 1 ? 2 : 6))];
   const mode = positionModeOf(s, kind), id = positionModes[kind].modes.find(m => m[0] === mode)[1];
   const r = (v, d) => Number(v.toFixed(d)), exact = p.entry >= 1 ? 2 : 6, short = v => r(v, v < 1 ? 2 : 1);
-  return [id, { stop: short(100 * (1 - price / p.entry)), stopPrice: r(price, exact), rr: short((price - p.entry) / p.perUnit), tpPct: short(100 * (price / p.entry - 1)), tpPrice: r(price, exact) }[id]];
+  return [id, { stopAtr: p.atr > 0 ? r((p.entry - price) / p.atr, 2) : 0, stop: short(100 * (1 - price / p.entry)), stopPrice: r(price, exact), rr: short((price - p.entry) / p.perUnit), tpPct: short(100 * (price / p.entry - 1)), tpPrice: r(price, exact) }[id]];
 }
 /** A drag on the chart, as the values it sets: { field: value }. Each line moves alone, whatever way the others are set in (a stop in
  *  percent, a target in R), and 'all' moves the three together. from: the plan when the drag began · to: the price of the line now
@@ -188,14 +197,14 @@ export function dragLines(s, from, kind, to, [lo, hi]) {
   if (kind === 'stop') {
     const [field, v] = lineValue(s, from, 'stop', keep(to, Math.max(lo, entry / 100), entry - gap));
     out[field] = v;
-    stop = field === 'stop' ? entry * (1 - v / 100) : v;
+    stop = field === 'stop' ? entry * (1 - v / 100) : field === 'stopAtr' ? entry - v * from.atr : v;
   } else {
     out.entry = entry = lineValue(s, from, 'entry', kind === 'all' ? keep(to, entry + Math.max(lo, entry / 100) - stop, entry + hi - target) : keep(to, stop + gap, target - gap))[1];
     if (kind === 'all') { stop += entry - from.entry; target += entry - from.entry; }
   }
   // What was not dragged is written finely enough to stay in its place.
   const r = (v, d) => Number(v.toFixed(d)), exact = entry >= 1 ? 4 : 8;
-  const fine = { stop: r(100 * (1 - stop / entry), 4), stopPrice: r(stop, exact), rr: r((target - entry) / (entry - stop), 4), tpPct: r(100 * (target / entry - 1), 4), tpPrice: r(target, exact) };
+  const fine = { stop: r(100 * (1 - stop / entry), 4), stopPrice: r(stop, exact), stopAtr: from.atr > 0 ? r((entry - stop) / from.atr, 4) : 0, rr: r((target - entry) / (entry - stop), 4), tpPct: r(100 * (target / entry - 1), 4), tpPrice: r(target, exact) };
   if (kind !== 'stop') out[id('stop')] = fine[id('stop')];
   out[id('target')] = fine[id('target')];
   return out;
@@ -236,6 +245,17 @@ export function timeTicks(bars) {
   });
   return out;
 }
+// The company's reports: a "!" on the day of each, and one after the candles for the next. A press or the pointer tells the rest.
+let reports = null;
+export const setReports = got => { reports = got; };
+const today = () => new Date().toLocaleDateString('sv');
+const tipOf = (head, rows) => ` data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc([head, ...rows.map(r => r.join(' '))].join(', '))}"`;
+function reportSigns(bars) {
+  if (!reports) return '';
+  const marks = reportMarks(reports.reports, bars).map(m => `<b class="pos-report" style="left:${(100 * (m.at + 0.5) / bars.length).toFixed(2)}%"${tipOf('דוח רבעוני, ' + dayLabel(m.date), [['פורסם', m.after ? 'אחרי הסגירה' : 'לפני הסגירה'], ...(m.move === null ? [] : [['תגובת המחיר', (m.move < 0 ? '−' : '+') + Math.abs(m.move).toFixed(1) + '%']])])}>!</b>`).join('');
+  const left = reports.next ? daysUntil(reports.next, today()) : null;
+  return `<div class="pos-reports">${marks}</div>${left === null ? '' : `<b class="pos-next${left <= 14 ? ' is-near' : ''}"${tipOf('הדוח הבא, תאריך משוער', [['בערך', dayLabel(reports.next)], ['בעוד', left <= 0 ? 'ממש עכשיו' : left === 1 ? 'יום' : left + ' ימים'], ['לפי', 'הדוח המקביל בשנה שעברה']])}><i>!</i>${dayLabel(reports.next).slice(0, 5)}</b>`}`;
+}
 function priceChart(p) {
   const CHART_H = chartHeight(), [lo, hi] = priceRange(p), raw = v => CHART_H * (1 - (v - lo) / (hi - lo)), y = v => Math.min(CHART_H, Math.max(0, raw(v))), px = v => v.toFixed(1) + 'px', bars = p.bars || [];
   const kinds = ['target', 'entry', 'stop'], at = kinds.map(k => y(p[k])), tags = spread(at, 28, 15);
@@ -244,14 +264,14 @@ function priceChart(p) {
   return `<div class="pos-chart" style="height:${CHART_H + 2}px;--axis:${axis}px;--zone:${zone}px" dir="ltr" role="img" aria-label="${esc(kinds.map(k => name[k] + ' ' + positionPrice(p[k], p.sign)).join(', '))}">
       <div>${ticks.map(v => (y(v) < 12 || y(v) > CHART_H - 12 || tags.some(t => Math.abs(t - y(v)) < 24) ? '' : `<i class="pos-grid" style="top:${px(y(v))}"><b>${positionPrice(v, '')}</b></i>`)).join('')}</div>
       ${bars.length ? `${pastCandles(bars, raw, p.averages)}<div class="pos-time" aria-hidden="true">${timeTicks(bars).map(([at, text]) => `<i style="left:${(100 * at).toFixed(2)}%"><b>${text}</b></i>`).join('')}</div>
-      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
+      ${['target', 'stop'].map(k => `<i class="pos-back is-${k}" style="top:${px(y(p[k]))}"></i>`).join('')}${p.paper ? reportSigns(bars) : ''}` : p.paper === false ? '<p class="pos-none" dir="rtl">בוחרים נייר כדי לראות את הגרף שלו</p>' : '<div class="pos-wait" title="אין מחירים להצגה"><i></i><i></i><i></i></div>'}
       <i class="pos-zone is-target" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[0])};height:${px(at[1] - at[0])}"></i><i class="pos-zone is-stop" data-line="all" title="גרירה מזיזה את כל הפוזיציה" style="top:${px(at[1])};height:${px(at[2] - at[1])}"></i>
       ${kinds.map((k, i) => `<i class="pos-line is-${k}" data-line="${k}" title="${name[k]}" style="top:${px(at[i])};--off:${px(tags[i] - at[i])}"><b>${words[k].map(t => `<span>${t}</span>`).join('')}</b></i>`).join('')}
       ${kinds.map((k, i) => `<b class="pos-tag is-${k}" style="top:${px(tags[i])}">${positionPrice(p[k], p.sign)}</b>`).join('')}
     </div>`;
 }
 function positionPanel(p) {
-  if (p.limit === 'input') return `<p class="pos-empty" style="min-height:${chartHeight() + 66}px">${REASON.input()}</p>`;
+  if (p.limit === 'input') return `<p class="pos-empty" style="min-height:${chartHeight() + 66}px">${REASON.input(p)}</p>`;
   const none = !(p.qty > 0);
   const reason = none && p.limit !== 'fees' ? 'התקציב קטן ממחיר של יחידה אחת. אפשר להקטין את המרחק לסטופ, להגדיל את הסיכון או לאפשר שברי מניות.' : REASON[p.limit](p);
   const g = positionGuides(p), said = x => x.band?.[3] || { good: 'נוח', ok: 'סביר', warn: 'גבוה' }[x.tone];
@@ -285,10 +305,12 @@ export function positionMarket(s) {
   return `<div class="seg pos-markets" role="group" aria-label="שוק">${Object.entries(positionMarkets).map(([k, m]) => `<button type="button" data-pos-market="${k}" aria-pressed="${k === market}" title="${m.label}" aria-label="${m.label}">${FLAGS[k] || m.label}</button>`).join('')}</div>
     ${market === 'CRYPTO' ? '' : `<label class="icon-btn sq pos-frac" title="שברי מניות: אפשר לקנות חלק ממניה"><input type="checkbox" id="posFractional" aria-label="שברי מניות"${s.fractional === true ? ' checked' : ''} /><span aria-hidden="true">½</span></label>`}`;
 }
+// ATR is a way only for a paper whose days are known.
+const canBe = (s, mode) => mode[0] !== 'atr' || s.atr > 0 || atrNow(s) > 0;
 // All the ways to set the same thing, for the list that a long press opens (unit-menu.js).
 export function modeOptions(s, group, sign = '₪') {
   const on = positionModeOf(s, group), paper = positionMarkets[s.market]?.cur === 'ILS' ? '₪' : '$';
-  return positionModes[group].modes.map(([val, , unit, label]) => ({ val, on: val === on, unit: { '₪': sign, 'מחיר': paper }[unit] || unit, label: label.replace('סכום בשקלים', 'סכום ב־' + sign) }));
+  return positionModes[group].modes.filter(m => m[0] === on || canBe(s, m)).map(([val, , unit, label]) => ({ val, on: val === on, unit: { '₪': sign, 'מחיר': paper }[unit] || unit, label: label.replace('סכום בשקלים', 'סכום ב־' + sign) }));
 }
 export const fixedUnit = unit => `<span class="unit-btn is-fixed" aria-hidden="true">${unit}</span>`;
 // In place of a slider's unit: a button that moves on to the next way to set the same thing (a percent, an amount, a price).
@@ -296,8 +318,8 @@ export function modeSwitch(s, id, unit, sign = '₪') {
   for (const [group, g] of Object.entries(positionModes)) {
     const at = g.modes.findIndex(m => m[1] === id);
     if (at < 0) continue;
-    const next = g.modes[(at + 1) % g.modes.length], say = `${g.label}: לחיצה עוברת ל${next[3].replace('סכום בשקלים', 'סכום ב־' + sign)}. לחיצה ארוכה או ימנית: כל האפשרויות`;
-    return `<button type="button" class="unit-btn" data-pos-mode="${group}" data-val="${next[0]}" data-name="${g.label}" aria-haspopup="menu" title="${say}" aria-label="${say}">${unit}${icon('chevrons-up-down')}</button>`;
+    const next = [...g.modes.slice(at + 1), ...g.modes].find(m => canBe(s, m)), say = `${g.label}: לחיצה עוברת ל${next[3].replace('סכום בשקלים', 'סכום ב־' + sign)}. לחיצה ארוכה או ימנית: כל האפשרויות`;
+    return `<button type="button" class="unit-btn${unit.length > 2 ? ' is-long' : ''}" data-pos-mode="${group}" data-val="${next[0]}" data-name="${g.label}" aria-haspopup="menu" title="${say}" aria-label="${say}">${unit}${icon('chevrons-up-down')}</button>`;
   }
   return fixedUnit(unit);
 }

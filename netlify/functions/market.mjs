@@ -9,6 +9,7 @@
 // GET /api/market?profile=DLO[&kind=crypto] → { symbol, name, exchange, logo }  (v138: logo is a data: URL or null)
 // GET /api/market?events=320193&start=2020-01-01&end=2020-03-01 → { events:[{ date, after, items }] }  (a company's 8-K reports at the
 //   SEC, by its number there; after: it came once the day's trading was over)
+import { PAPERS } from '../../js/training-papers.js';   // the SEC's numbers of the big companies, so that most papers need no list from there
 const PROVIDER = 'twelvedata';
 const TTL_MS = 60_000;          // one quote per symbol per minute at most, shared by all visitors of this function instance
 const MAX_SYMBOLS = 30;
@@ -287,7 +288,47 @@ async function filings(url, fetchFn, now) {
     return json({ events: [...c.list, ...more.flat()].filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1)) }, 200, { 'cache-control': 'public, max-age=86400' });
   } catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
 }
-export function resetEventsCache() { events.clear(); }
+export function resetEventsCache() { events.clear(); numbers = null; }
+
+// GET /api/market?reports=AAPL → { symbol, reports:[{ date, after }] }: the days on which a company told its results in the last two years, from its
+//   8-K reports with item 2.02 (Results of Operations). A company the SEC does not know, or one that reports as a foreign one, has an empty list.
+let numbers = null;              // { at, map }: a symbol → the company's number at the SEC
+// The SEC has two lists: a full one as JSON, and an old one as lines of text that misses newer companies and serves when the first does not answer.
+const LISTS = ['https://www.sec.gov/files/company_tickers.json', 'https://www.sec.gov/include/ticker.txt'];
+export function readNumbers(text) {
+  if (String(text).trimStart().startsWith('{')) return new Map(Object.values(JSON.parse(text)).filter(c => c?.ticker && c.cik_str).map(c => [String(c.ticker).toUpperCase(), String(c.cik_str)]));
+  return new Map(String(text).split('\n').map(l => l.trim().split(/\s+/)).filter(x => x.length === 2 && /^\d{1,10}$/.test(x[1])).map(([s, n]) => [s.toUpperCase(), n]));
+}
+async function numberOf(symbol, fetchFn, now) {
+  if (!numbers || now - numbers.at > 7 * PROFILE_TTL_MS) {
+    let map = null;
+    for (const list of LISTS) {
+      try { const r = await fetchFn(list, { headers: { 'user-agent': 'market-training-app/1.0' } }); if (r.ok) map = readNumbers(await r.text()); } catch (_) { /* the next list */ }
+      if (map?.size) break;
+    }
+    if (map?.size) numbers = { at: now, map }; else if (!numbers) throw new Error('no list');
+  }
+  return numbers.map.get(symbol.replace(/\./g, '-')) || '';
+}
+async function reports(url, fetchFn, now) {
+  const symbol = (url.searchParams.get('reports') || '').trim().toUpperCase();
+  if (!SYMBOL.test(symbol)) return json({ error: 'bad-symbols', bad: [symbol] }, 400);
+  const own = PAPERS.find(p => p.symbol === symbol)?.cik;
+  try {
+    const id = symbol.endsWith(':TASE') ? '' : own || await numberOf(symbol, fetchFn, now);
+    let list = [];
+    if (id) {
+      const day = t => new Date(t).toISOString().slice(0, 10), ask = new URL(url);
+      ask.search = '?' + new URLSearchParams({ events: String(id), start: day(now - 740 * 864e5), end: day(now + 864e5) });
+      const r = await filings(ask, fetchFn, now), j = await r.json();
+      if (!r.ok) return json(j, r.status);
+      list = j.events.filter(e => e.items.includes('2.02')).map(({ date, after }) => ({ date, after }));
+      // Two of them within a few weeks are one report and a correction, or numbers told ahead of it: the later one is the report.
+      list = list.filter((e, i) => !list[i + 1] || Date.parse(list[i + 1].date) - Date.parse(e.date) > 40 * 864e5);
+    }
+    return json({ symbol, reports: list }, 200, { 'cache-control': 'public, max-age=43200' });
+  } catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
+}
 
 export async function handle(request, env = process.env, fetchFn = fetch, now = Date.now()) {
   if (request.method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
@@ -297,6 +338,7 @@ export async function handle(request, env = process.env, fetchFn = fetch, now = 
   if (url.searchParams.has('strip')) return strip(key, fetchFn, now);
   if (url.searchParams.has('profile')) return profile(url, fetchFn, now);
   if (url.searchParams.has('search')) return search(url, fetchFn, now);
+  if (url.searchParams.has('reports')) return reports(url, fetchFn, now);
   if (url.searchParams.has('events')) return filings(url, fetchFn, now);
   if (url.searchParams.has('history')) {
     try { return await history(url, key, fetchFn, now); }

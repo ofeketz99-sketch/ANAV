@@ -210,6 +210,51 @@ const TOGETHER = {
   },
 };
 
+// ── On a phone ──
+// The boxes there are as long as the lists in them, and pictures of whole boxes, each a layer of its own, took hundreds of megabytes of the
+// graphics memory; a phone answers that by closing the page. So nothing is copied there: the open page moves off by itself, and the new one
+// comes in from the side it is on. Only what is on the screen moves, and it is let go of at once when it arrives.
+const TURN = { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+let pulled = null, turning = [];   // what a finger holds now: { list, dx }; the movements that are still running
+// The tabs stay in their place: between two tabs they are the same row.
+const moversOf = (root, tabs) => {
+  const v = [...root.children].find(x => !x.hidden), out = [];
+  const add = el => {
+    if (el.matches('#budMain')) { [...el.children].forEach(add); return; }
+    const r = el.getBoundingClientRect();
+    if ((tabs || !el.matches('.area-tabs')) && !el.matches('.float-panel') && r.width && r.height && onScreen(r)) out.push(el);
+  };
+  [...(v?.children || [])].forEach(add);
+  return out;
+};
+const rest = () => { turning.forEach(a => a.cancel()); turning = []; };
+/** The page under the finger, moved by dx. */
+export function dragPage(root, dx) {
+  if (!pulled) { rest(); pulled = { list: moversOf(root, false), dx: 0 }; }
+  pulled.dx = dx;
+  for (const el of pulled.list) el.style.translate = `${dx.toFixed(1)}px 0`;
+}
+/** The finger was lifted: 0 brings the page back to its place, 1 or -1 sends it off that way. Resolves when it is there. */
+export function letGo(way) {
+  if (!pulled) return Promise.resolve();
+  const { list, dx } = pulled, to = way * innerWidth;
+  pulled = null;
+  for (const el of list) el.style.translate = '';
+  if (motionOff()) return Promise.resolve();
+  const duration = way ? Math.max(60, 150 * (1 - Math.abs(dx) / innerWidth)) : 200;
+  turning = list.map(el => el.animate([{ translate: `${dx.toFixed(1)}px 0` }, { translate: `${to}px 0` }], { duration, easing: way ? 'ease-in' : TURN.easing, fill: way ? 'forwards' : 'none' }));
+  return Promise.allSettled(turning.map(a => a.finished));
+}
+/** side: 1 the new page is the next one and comes from the left, -1 from the right, 0 it has no side and only rises into its place. */
+function turnPage(root, apply, side) {
+  const open = () => [...root.children].find(v => !v.hidden), was = open();
+  rest(); pulled = null;
+  apply();
+  if (scrollY > 0) scrollTo({ top: 0, behavior: 'instant' });
+  const from = side ? `${-side * Math.round(innerWidth * 0.34)}px 0` : '0 14px';
+  turning = moversOf(root, was !== open()).map(el => el.animate([{ translate: from, opacity: 0 }, { opacity: 1, offset: 0.6 }, { translate: '0 0', opacity: 1 }], TURN));
+}
+
 let run = null; // the last transition: { layer, entering, enterAt, separate, timer }
 function finish() {
   if (!run) return;
@@ -223,9 +268,11 @@ reduced.addEventListener('change', finish);
 /** Switches the page inside `root`: `apply` draws the new one. `first`: the page is just loading, nothing leaves.
  * `replay`: the same page again, to show what a transition looks like. `as`: this transition, whatever the turn is.
  * In all of them a big box, the old or the new, is only exchanged in its place (`STILL`). */
-export function pageTransition(root, apply, { first = false, replay = false, as = '', area = () => null } = {}) {
+export function pageTransition(root, apply, { first = false, replay = false, as = '', side: way = 0, area = () => null } = {}) {
   const toTop = () => { if (!first && scrollY > 0) scrollTo({ top: 0, behavior: 'instant' }); };
-  if (motionOff() || (!as && !first && !transitionsOn())) { finish(); apply(); toTop(); return; }
+  if (motionOff() || (!as && !first && !transitionsOn())) { finish(); rest(); apply(); toTop(); return; }
+  // The site opens on a phone as a page that is ready under the symbol, with nothing flying in.
+  if (onPhone()) { finish(); if (first) apply(); else turnPage(root, apply, way); return; }
 
   // A click while the old page is still leaving: let it finish, and only change what comes in.
   const now = performance.now();

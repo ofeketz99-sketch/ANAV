@@ -1,8 +1,9 @@
 // What is behind the page: a choice of quiet scenes, kept in this browser. Five are rendered
 // (backdrop-gl.js); the others are drawn here once, as plain SVG or CSS, and drift as a whole (app.css). How much they move is a choice. The small pictures in the settings are the same
 // drawings. Nothing follows the pointer: movement behind the text made it go soft for a moment on every hover.
-import { GL_SCENES, colourNow, playScene, drawSmall } from './backdrop-gl.js';
+import { GL_SCENES, colourNow, playScene, stillScene, drawSmall } from './backdrop-gl.js';
 import { motionOff } from './motion.js';
+import { onPhone } from './lite.js';
 
 export const BACKDROPS = { silk: 'קפלי משי', glass: 'זכוכית נוזלית', paper: 'שכבות נייר', ink: 'דיו במים', caustic: 'אור במים', aurora: 'זוהר רך', waves: 'גלי שוק', contour: 'קווי גובה', dots: 'רשת נקודות', shapes: 'צורות תלת־ממד', plain: 'נקי' };
 const KEY = 'anav.backdrop', MOVE_KEY = 'anav.backdrop.motion';
@@ -70,7 +71,9 @@ export function initBackdrop(root, picker, movePick) {
     const gl = Object.hasOwn(GL_SCENES, kind);
     scene.innerHTML = gl ? '' : sceneOf(kind);
     // A browser that cannot render it gets the soft glow in its place; the choice itself is kept.
-    if (gl) live = playScene(scene, kind, { still: () => motionOff() || move() === 'off', pace: () => MOVES[move()][1], onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
+    // On a phone it is a still picture: drawing all the time heats the phone, and takes the memory the page itself needs.
+    if (gl && onPhone()) live = stillScene(scene, kind, { onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
+    else if (gl) live = playScene(scene, kind, { still: () => motionOff() || move() === 'off', pace: () => MOVES[move()][1], onFail: () => { live = null; scene.className = 'scene scene-aurora'; scene.innerHTML = sceneOf('aurora'); } });
     picker.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.backdrop === kind)));
   };
   picker.innerHTML = Object.entries(BACKDROPS).map(([k, label]) =>
@@ -81,7 +84,7 @@ export function initBackdrop(root, picker, movePick) {
     try { localStorage.setItem(KEY, b.dataset.backdrop); } catch (_) { /* no storage */ }
     show(b.dataset.backdrop);
   });
-  const markMove = k => { root.dataset.move = k; movePick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === k))); };
+  const markMove = k => { root.dataset.move = onPhone() ? 'off' : k; movePick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === k))); };
   movePick.insertAdjacentHTML('beforeend', Object.entries(MOVES).map(([k, [label]]) => `<button type="button" data-val="${k}">${label}</button>`).join(''));
   markMove(move());
   movePick.addEventListener('click', e => {

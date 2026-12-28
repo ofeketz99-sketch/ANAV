@@ -13,6 +13,7 @@ const RETRY = 60e3;
 /** The values after the paper's price came. fresh: another paper, so a stop or a target set as a price keeps its distance. */
 export function withPrice(s, price, fresh) {
   const entry = roundPrice(price), out = { ...s, entry };
+  if (fresh && s.stopBy === 'atr') return out;   // the stop follows the new paper's own movement
   if (!fresh) return out;
   const was = positionPlan(s), next = positionPlan({ ...s, entry, stopBy: 'pct', stop: was.stopPct, target: 'rr', rr: was.rr });
   if (!(next.stop > 0)) return out;
@@ -109,5 +110,5 @@ export function createPositionLive({ get, put, quotes, busy, draw, past = () => 
     const s = get();
     if (s.live !== true && quote) { put({ ...withPrice(s, quote.price, false), live: true, fxLive: true }); tick(); } else { if (!quote) status = 'loading'; draw(); load(true); }
   }
-  return { tick, head, press };
+  return { tick, head, press, nameNow: () => who.get(idOf(get()))?.name || '' };
 }

@@ -143,6 +143,7 @@ export function createHome(ctx) {
   root.addEventListener('click', press);
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-charges]')) { e.preventDefault(); press(e); } });
   let timer = 0;
-  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { if (data && !document.getElementById('homeView').hidden) draw(); }, 150); });
+  let wide = innerWidth;   // on a phone the keyboard and the browser's bar change the height alone, which is no reason to draw
+  addEventListener('resize', () => { if (innerWidth === wide && document.documentElement.classList.contains('phone')) return; wide = innerWidth; clearTimeout(timer); timer = setTimeout(() => { if (data && !document.getElementById('homeView').hidden) draw(); }, 150); });
   return { render };
 }

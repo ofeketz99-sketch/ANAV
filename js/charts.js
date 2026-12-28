@@ -363,6 +363,8 @@ function showTip(el, x, y) {
 function hideTip() { on = null; if (card) card.hidden = true; }
 if (typeof document !== 'undefined') {
   document.addEventListener('pointermove', e => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el, e.clientX, e.clientY); else if (on) hideTip(); }, { passive: true });
+  // A finger does not hover: a press tells what is under it, and a press elsewhere closes.
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const el = e.target.closest?.('[data-tip]'); if (el) showTip(el, e.clientX, e.clientY); else if (on) hideTip(); }, { passive: true });
   document.addEventListener('focusin', e => { const el = e.target.closest?.('[data-tip]'); if (el && el.matches(':focus-visible')) { const r = el.getBoundingClientRect(); showTip(el, r.left + r.width / 2, r.top + 8); } });
   document.addEventListener('focusout', hideTip);
   document.addEventListener('scroll', hideTip, { passive: true, capture: true });

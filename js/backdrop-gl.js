@@ -187,6 +187,35 @@ export function playScene(box, kind, { still, pace = () => 1, onFail }) {
   return { wake, stop };
 }
 
+/** One picture of a scene that fills `box`, for a phone: it is drawn once, copied to a plain canvas, and the graphics card is let go of.
+    It is drawn again only when the colours change. */
+export function stillScene(box, kind, { onFail }) {
+  const canvas = document.createElement('canvas');
+  let colour = '', stopped = false, asked = 0;
+  function draw() {
+    const now = colourNow();
+    if (stopped || now.join() === colour) return;
+    colour = now.join();
+    const from = document.createElement('canvas'), wide = box.clientWidth || 400, w = Math.round(Math.min(wide, 900)), h = Math.round(w * (box.clientHeight || 850) / wide);
+    let painter = null;
+    try {
+      from.width = canvas.width = w; from.height = canvas.height = h;
+      painter = createPainter(from);
+      if (!painter) throw new Error('no WebGL');
+      painter.draw(kind, START, now);
+      canvas.getContext('2d').drawImage(from, 0, 0);
+    } catch (e) { console.info(e.message); stop(); onFail(); } finally { painter?.free(); }
+  }
+  // After the page itself: the opening does not wait for it.
+  const soon = () => { clearTimeout(asked); asked = setTimeout(() => (globalThis.requestIdleCallback ? requestIdleCallback(draw, { timeout: 1500 }) : draw()), 350); };
+  const look = new MutationObserver(soon);
+  function stop() { stopped = true; clearTimeout(asked); look.disconnect(); canvas.remove(); }
+  box.append(canvas);
+  look.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+  soon();
+  return { wake() {}, stop };
+}
+
 /** Small still pictures of the scenes, one after another so that the page never waits: list of [canvas, kind]. */
 export async function drawSmall(list) {
   const from = document.createElement('canvas');

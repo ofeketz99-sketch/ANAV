@@ -2,7 +2,7 @@
 // push is seen at once, as before. A whole copy of the last version is kept beside it, and is used only when the network does not answer.
 // The copy is made of one version: it is collected in full, from index.html on, and only then takes the place of the one before it.
 // Nothing of the user's data passes here, and the market's prices (/api/) are never kept.
-const COPY = 'anav-site-', FONTS = 'anav-fonts', SLOW = 5000;
+const COPY = 'anav-site-', FONTS = 'anav-fonts', SLOW = 2500;
 const isFont = url => url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
 
 // ── The files of the site, found by reading them: there is no list to keep up to date ──

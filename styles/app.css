@@ -878,6 +878,7 @@ html:not(.lite) #positionTools { display: none; }
 .unit-menu b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 13px; }
 .unit-menu > button:is(:hover, :focus-visible) { outline: none; background: var(--hover); }
 .unit-menu > [aria-checked="true"] { color: var(--accent); font-weight: 700; } .unit-menu > [aria-checked="true"] b { border-color: var(--accent); background: var(--accent-soft); }
+.unit-btn.is-long { width: 42px; font-size: 12px; }
 .unit-btn svg { width: 10px; height: 12px; margin-inline-end: -2px; color: var(--ink-3); }
 .unit-btn:not(.is-fixed):hover { border-color: var(--line-strong); background: var(--hover); color: var(--ink); }
 .unit-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
@@ -923,6 +924,15 @@ html:not(.lite) #positionTools { display: none; }
 .pos-time { position: absolute; left: 3px; top: 0; bottom: 0; width: calc(var(--x) - 11px); pointer-events: none; }
 .pos-time i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid color-mix(in srgb, var(--ink-3) 11%, transparent); }
 .pos-time b { position: absolute; bottom: 4px; left: 0; translate: -50% 0; padding-inline: 3px; border-radius: 4px; background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 15px; white-space: nowrap; }
+/* The company's reports, over the dates: a small "!" on its day. The place that answers a finger is larger than the sign. */
+.pos-reports { position: absolute; left: 3px; bottom: 21px; width: calc(var(--x) - 11px); height: 0; }
+.pos-report { position: absolute; bottom: 0; translate: -50% 0; z-index: 1; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--accent); color: var(--accent); font-size: 12px; font-weight: 800; line-height: 1; cursor: help; }
+.pos-report::after { content: ''; position: absolute; inset: -11px -7px; }
+.pos-next { position: absolute; left: calc(var(--x) + 4px); bottom: 3px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 3px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--accent); color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: help; }
+.pos-next > i { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 800; line-height: 1; } .pos-next.is-near { border-style: solid; border-color: var(--warn); color: var(--warn-ink); } .pos-next.is-near > i { background: var(--warn); color: var(--surface); }
+.picture-view { display: block; width: auto; max-width: 100%; max-height: min(58dvh, 620px); margin: 0 auto 14px; border-radius: 14px; box-shadow: var(--shadow-hover); }
+.picture-tools { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: 10px; max-width: 420px; margin-inline: auto; }
+.picture-tools > .seg { flex: 1 0 100%; } .picture-tools > .seg > button { flex: 1; } .picture-tools > :is(.btn-primary, .btn-ghost) { flex: 1; justify-content: center; }
 .pos-back { position: absolute; left: 0; width: var(--x); height: 0; border-top: 1px dashed var(--c); opacity: .34; pointer-events: none; } [data-theme="dark"] .pos-back { opacity: .6; }
 /* No prices to draw: three dots, so it is clear that nothing came. */
 .pos-wait { position: absolute; left: 0; top: 0; bottom: 0; width: var(--x); display: flex; align-items: center; justify-content: center; gap: 7px; }
@@ -1960,6 +1970,11 @@ html:not(.phone) :is(#phoneNav, #phoneAdd, #phoneBack, #listView) { display: non
   .phone { --edge: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); --nav: calc(66px + env(safe-area-inset-bottom)); --slide: cubic-bezier(.2, .9, .3, 1); scroll-padding: 120px 0 calc(var(--nav) + 80px); }
   .phone .shell { padding: 12px var(--edge) calc(var(--nav) + 84px); }
   .phone .sidebar { display: none; }
+  /* The pages turn with a finger (swipe.js): sideways is the page's, up and down is the browser's. What goes off the side is cut there. */
+  .phone .shell { overflow-x: clip; min-height: calc(100dvh - 56px); } .phone .main { touch-action: pan-y pinch-zoom; min-height: 60dvh; }
+  /* A blur of what passes under it is drawn anew in every step of a scroll. */
+  .phone .topbar, .phone .main :is(#portTabs, #budTabs, #trainTabs) { background: var(--bg-canvas) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .phone :is(.set-row:has(> #backdropMove), #transitionTry) { display: none; }   /* on a phone the background stands still, and pages turn in one way */
   .phone #phoneNav { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--nav); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
   #phoneNav button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 12px; font-weight: 600; transition: color .2s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   #phoneNav i { width: 52px; height: 30px; transition: scale .3s cubic-bezier(.34, 1.8, .5, 1); } #phoneNav svg { width: 21px; height: 21px; }

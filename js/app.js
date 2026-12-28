@@ -13,7 +13,7 @@ import { calculatorSheets, xlsxOf } from './xlsx.js';
 import { scaleOf, clamp } from './slider-scale.js';
 import { createSliderField, withUnit } from './slider-field.js';
 import { GOAL_CALCS, SOLVE_CHOICES, planOf, pinnedOf, adoptGoalLocks, solveGoal } from './goal-lock.js';
-import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, rearrange, glide, initTilt, setTilt, initMarkers } from './motion.js';
+import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, letGo, rearrange, glide, initTilt, setTilt, initMarkers } from './motion.js';
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { WITHIN } from './transition-rules.js';
@@ -33,7 +33,9 @@ import { initUnitMenu } from './unit-menu.js';
 import { bindPop } from './pop.js';
 import { initFill } from './fill.js';
 import { withAverage, averagesOf } from './averages.js';
-import { setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
+import { reportsOf } from './reports.js';
+import { openPicture } from './position-picture.js';
+import { atrNow, setReports, setAverages, averageChips, positionIn, positionSetup, positionMarket, modeSwitch, fixedUnit, modeOptions, positionNote, setBars, chartHeight, chartRoom, fitChart, priceRange, holdChart, dragLines, riskLadder, positionHints, setUsdRate as setPositionUsd } from './position-view.js';
 import { morph } from './morph.js';
 import { createPositionLive } from './position-live.js';
 import { attachTicker } from './ticker.js';
@@ -57,6 +59,7 @@ import { openSheet } from './sheet.js';
 import { SCREENS, applyLayouts, arrangeScreen } from './panel-layout.js';
 import { createTrail } from './trail.js';
 import * as Q from './quick-expense.js';
+import { initSwipe, wayOf } from './swipe.js';
 import { initFullScreen } from './full-screen.js';
 import { initKeys, initSwitches, showKeys } from './keys.js';
 
@@ -1004,7 +1007,13 @@ function drawPlanCap() {
   b.title = known ? `התקרה בתוכנית התיק היא ${r.cap}% מהתיק. ${room < least ? 'מה שמוחזק כבר מגיע אליה.' : 'לחיצה קובעת את מה שנשאר עד אליה כתקרת הפוזיציה.'}` : 'שווי התיק לא ידוע, ולכן אי אפשר לחשב כמה נשאר עד התקרה.';
 }
 $('positionCap').addEventListener('click', () => { const room = Number($('positionCap').dataset.room); if (room > 0) setPosition({ capBy: 'amt', maxPosAmt: room }); });
+$('positionPicture').addEventListener('click', () => {
+  const s = values.position, p = positionIn(s, curOf('position'));
+  if (!(p.qty > 0)) { $('formNote').textContent = 'אין כמות לקנייה בנתונים האלה, ולכן אין מה לשמור כתמונה.'; return; }
+  openPicture({ p, symbol: s.symbol || '', name: positionLive.nameNow(), averages: averagesOf(store.settings) });
+});
 function syncPosition() {
+  setReports(reportsOf(values.position.symbol, values.position.market, () => { if (current === 'position' && !$('calcView').hidden && !line) render(); }));
   const box = $('positionSetup'), s = values.position, shape = [s.market, s.symbol, s.fractional].join('|');
   drawPaper();
   if (box.dataset.shape === shape) return;
@@ -1019,7 +1028,9 @@ function syncPosition() {
 function pickPaper({ symbol, market }) {
   const s = values.position;
   if (symbol === (s.symbol || '') && (!market || market === s.market)) return;
-  setPosition({ symbol, market: market || portfolioView.instrument(symbol).market || s.market, live: !!symbol, fxLive: !!symbol });
+  // The ATR is of the paper that was here. Without a paper there is none, and the stop stays where it is, in percent.
+  const plain = !symbol && s.stopBy === 'atr' ? { stopBy: 'pct', stop: positionModeValue(positionIn(s, curOf('position')), 'stop') || 5 } : {};
+  setPosition({ symbol, market: market || portfolioView.instrument(symbol).market || s.market, live: !!symbol, fxLive: !!symbol, atr: 0, ...plain });
 }
 const positionLive = createPositionLive({
   get: () => values.position,
@@ -1030,7 +1041,7 @@ const positionLive = createPositionLive({
   quotes: () => portfolioView.market(),
   busy: () => !!line || openStep?.until === Infinity || !!document.activeElement?.closest?.(':is(#calcForm, #accountSliders) :is(input, .slider-value)'),
   draw: () => { if (current === 'position') drawPaper(); },
-  past(id, bars) { setBars(id, bars); if (current === 'position' && !$('calcView').hidden && !line) render(); },
+  past(id, bars) { setBars(id, bars); values.position = { ...values.position, atr: Number(atrNow(values.position).toPrecision(6)) }; persistSoon(); if (current === 'position' && !$('calcView').hidden && !line) render(); },
 });
 function drawPaper() {
   const html = positionLive.head(), box = $('paperHead');
@@ -1175,7 +1186,9 @@ document.querySelectorAll('[data-calc]').forEach(a => a.addEventListener('click'
   e.preventDefault();
   go('#' + a.dataset.calc);
 }));
-window.addEventListener('resize', () => { if (!$('calcView').hidden) render(); });
+// On a phone the keyboard and the browser's bar change the height alone, again and again; only another width is drawn anew.
+let drawnWidth = innerWidth;
+window.addEventListener('resize', () => { if (onPhone() && innerWidth === drawnWidth) return; drawnWidth = innerWidth; if (!$('calcView').hidden) render(); });
 
 // ── Links: a field that follows a value of another screen (links.js) ──
 const nameOf = screen => ({ portfolio: 'תיק השקעות', budgets: 'הוצאות וחיובים' }[screen] || CALCS[screen].title.replace('מחשבון ', ''));
@@ -1473,11 +1486,27 @@ $('topCurrency').addEventListener('click', e => {
   if (['holdings', 'budgets'].includes(sheet) && cur !== 'ILS' && !rates()[cur]) openSettings('money');
 });
 function openSettings(tab) { for (const [p, b] of PANELS) setPanel(p, b, p === menuPanel); settings.open(tab); }
-function go(hash) {
+function go(hash, side) {
   if (location.hash === hash) { route(); return; }
+  const from = pageNow();
   trail.push(hash);
-  pageTransition($('main'), route, { area });
+  pageTransition($('main'), route, { area, side: side ?? wayOf(pagesNow(from), from, hash) });
 }
+// ── The pages of a phone, in the order a finger turns them (swipe.js): home, the tabs of the investments and of the spending, the two lists.
+// Among the calculators it passes from one to the next, and their list is before the first ──
+function pageNow() {
+  return ({ home: () => '#home', portfolio: () => '#portfolio/' + portfolioView.view(), budgets: () => '#budgets/' + budgetView.tab(), growth: () => '#growth', calc: () => '#' + current, list: () => '#' + listNow, training: () => '#training/' + readShell().trainView })[areaNow()]?.() || '';
+}
+function pagesNow(now = pageNow()) {
+  if (!onPhone()) return [];
+  const tabs = (bar, attr, head) => [...$(bar).querySelectorAll('button')].filter(b => !(isLite() && 'desk' in b.dataset)).map(b => `#${head}/${b.dataset[attr]}`);
+  const calcs = ['#calcs', ...[...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => a.getAttribute('href'))];
+  if (now !== '#calcs' && calcs.includes(now)) return calcs;
+  // A finger on the test holds the chart, so it is left by its tabs only.
+  if (now.startsWith('#training/')) return now === '#training/test' ? [] : ['#training/plans', '#training/stats', '#training/log'];
+  return ['#home', ...tabs('portTabs', 'portTab', 'portfolio'), ...tabs('budTabs', 'tab', 'budgets'), '#calcs', '#more'];
+}
+initSwipe($('main'), { pages: pagesNow, now: pageNow, go: (hash, way) => letGo(way).then(() => go(hash, way)) });
 // The area of the open screen: the list of the menu that its item is in.
 function area() { return onPhone() ? areaOf(areaNow(), listNow === 'calcs' ? 'calc' : 'more') : document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
@@ -1509,8 +1538,12 @@ pageTransition($('main'), route, { first: true });
 function endSplash() {
   const splash = $('splash');
   if (!splash) return;
-  requestAnimationFrame(() => splash.classList.add('is-done'));
-  setTimeout(() => splash.remove(), 400);
+  // The letters come first, for a short while at most: otherwise every line moves a little once they arrive.
+  const letters = Promise.race([document.fonts?.load('600 16px Heebo', 'אa').catch(() => {}), new Promise(r => setTimeout(r, 900))]);
+  letters.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    splash.classList.add('is-done');
+    setTimeout(() => splash.remove(), 400);
+  })));
 }
 // Where the page stood when it was left: only for the same screen, and only if nothing moved it since.
 {

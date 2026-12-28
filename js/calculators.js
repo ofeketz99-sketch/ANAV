@@ -137,6 +137,8 @@ export const CALCS = {
       ['entry', 'מחיר כניסה', 0.0001, 1000000, 0.01, 100, '$'],
       ['stop', 'מרחק לסטופ', 0.01, 99, 0.1, 5, '%'],
       ['stopPrice', 'מחיר סטופ', 0.0001, 1000000, 0.01, 95, '$'],
+      ['stopAtr', 'סטופ לפי ATR', 0.1, 50, 0.1, 2, 'ATR'],
+      ['atr', 'תנודה יומית ממוצעת (ATR)', 0, 1000000, 0.01, 0, '$'],   // the market's own number: kept with the plan, never on screen
       ['rr', 'יחס רווח לסיכון', 0.01, 1000, 0.5, 2, 'R'],
       ['tpPct', 'תשואה ביעד', 0.01, 1000, 0.1, 10, '%'],
       ['tpPrice', 'מחיר יעד', 0.0001, 1000000, 0.01, 110, '$'],
@@ -146,7 +148,7 @@ export const CALCS = {
       ['fx', 'שער דולר', 1, 10, 0.01, 3.6, '₪'],
     ],
     extras: { market: 'US', fractional: false, target: 'rr', riskBy: 'pct', stopBy: 'pct', capBy: 'pct', symbol: '', live: false, fxLive: false },
-    shows: (s, id, cur = 'ILS') => (positionModeFields(s)[id] ?? true) && (id !== 'fx' || (positionMarkets[s.market]?.cur ?? 'USD') !== cur),
+    shows: (s, id, cur = 'ILS') => id !== 'atr' && (positionModeFields(s)[id] ?? true) && (id !== 'fx' || (positionMarkets[s.market]?.cur ?? 'USD') !== cur),
     unitOf: (s, unit) => (unit === '$' ? positionMarkets[s.market]?.sign || '$' : unit),
     compute: (s, events, cur) => computePosition(s, cur),
   },

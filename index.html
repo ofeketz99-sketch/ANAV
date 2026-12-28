@@ -18,9 +18,8 @@
   <style>/* The symbol, until the site is ready (js/app.js takes it away). Written here, with its colours, because it is drawn before any other file. */
     #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #F9FBFF; transition: opacity .25s ease; animation: splash-gone .3s 12s forwards; }
     [data-theme="dark"] #splash { background: #0b101b; }
-    #splash img { width: 96px; height: 96px; border-radius: 22px; animation: splash-in .3s ease both, splash-breathe 1.8s .3s ease-in-out infinite; }
+    #splash img { width: 96px; height: 96px; border-radius: 22px; animation: splash-breathe 1.8s .3s ease-in-out infinite; }
     #splash.is-done { opacity: 0; pointer-events: none; }
-    @keyframes splash-in { from { opacity: 0; } }
     @keyframes splash-breathe { 50% { transform: scale(1.05); } }
     @keyframes splash-gone { to { opacity: 0; visibility: hidden; } }
     @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
@@ -31,6 +30,136 @@
   <!-- After the symbol and not in the head: a stylesheet holds back the drawing of what follows it. -->
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/app.css" />
+  <!-- modules: tools/preload.mjs -->
+  <link rel="modulepreload" href="js/app.js" />
+  <link rel="modulepreload" href="js/calculators.js" />
+  <link rel="modulepreload" href="js/finance.js" />
+  <link rel="modulepreload" href="js/position.js" />
+  <link rel="modulepreload" href="js/position-view.js" />
+  <link rel="modulepreload" href="js/money.js" />
+  <link rel="modulepreload" href="js/trade-chart.js" />
+  <link rel="modulepreload" href="js/indicators.js" />
+  <link rel="modulepreload" href="js/icons.js" />
+  <link rel="modulepreload" href="js/fill.js" />
+  <link rel="modulepreload" href="js/averages.js" />
+  <link rel="modulepreload" href="js/reports.js" />
+  <link rel="modulepreload" href="js/charts.js" />
+  <link rel="modulepreload" href="js/look.js" />
+  <link rel="modulepreload" href="js/goal-lock.js" />
+  <link rel="modulepreload" href="js/slider-scale.js" />
+  <link rel="modulepreload" href="js/home-view.js" />
+  <link rel="modulepreload" href="js/home-data.js" />
+  <link rel="modulepreload" href="js/period.js" />
+  <link rel="modulepreload" href="js/daily-performance.js" />
+  <link rel="modulepreload" href="js/portfolio-engine.js" />
+  <link rel="modulepreload" href="js/trade-analysis.js" />
+  <link rel="modulepreload" href="js/budget-engine.js" />
+  <link rel="modulepreload" href="js/portfolio-store.js" />
+  <link rel="modulepreload" href="js/market-data.js" />
+  <link rel="modulepreload" href="js/value-chart.js" />
+  <link rel="modulepreload" href="js/home-layout.js" />
+  <link rel="modulepreload" href="js/sheet.js" />
+  <link rel="modulepreload" href="js/lite.js" />
+  <link rel="modulepreload" href="js/quiz-view.js" />
+  <link rel="modulepreload" href="js/quiz-data.js" />
+  <link rel="modulepreload" href="js/quiz-score.js" />
+  <link rel="modulepreload" href="js/quiz-store.js" />
+  <link rel="modulepreload" href="js/quiz-compare.js" />
+  <link rel="modulepreload" href="js/quiz-mirror.js" />
+  <link rel="modulepreload" href="js/quiz-results.js" />
+  <link rel="modulepreload" href="js/ask.js" />
+  <link rel="modulepreload" href="js/more-menu.js" />
+  <link rel="modulepreload" href="js/quiz-facts.js" />
+  <link rel="modulepreload" href="js/income.js" />
+  <link rel="modulepreload" href="js/backup.js" />
+  <link rel="modulepreload" href="js/folder-file.js" />
+  <link rel="modulepreload" href="js/site-file.js" />
+  <link rel="modulepreload" href="js/imports.js" />
+  <link rel="modulepreload" href="js/tab-save.js" />
+  <link rel="modulepreload" href="js/history.js" />
+  <link rel="modulepreload" href="js/pocket.js" />
+  <link rel="modulepreload" href="js/xlsx.js" />
+  <link rel="modulepreload" href="js/slider-field.js" />
+  <link rel="modulepreload" href="js/motion.js" />
+  <link rel="modulepreload" href="js/transition-rules.js" />
+  <link rel="modulepreload" href="js/menu-groups.js" />
+  <link rel="modulepreload" href="js/spine.js" />
+  <link rel="modulepreload" href="js/phone.js" />
+  <link rel="modulepreload" href="js/pwa.js" />
+  <link rel="modulepreload" href="js/backdrop.js" />
+  <link rel="modulepreload" href="js/backdrop-gl.js" />
+  <link rel="modulepreload" href="js/press.js" />
+  <link rel="modulepreload" href="js/portfolio-view.js" />
+  <link rel="modulepreload" href="js/open-risk.js" />
+  <link rel="modulepreload" href="js/excel-import.js" />
+  <link rel="modulepreload" href="js/trade-import.js" />
+  <link rel="modulepreload" href="js/broker-activity.js" />
+  <link rel="modulepreload" href="js/columns.js" />
+  <link rel="modulepreload" href="js/security-names.js" />
+  <link rel="modulepreload" href="js/import-rows.js" />
+  <link rel="modulepreload" href="js/map-columns.js" />
+  <link rel="modulepreload" href="js/portfolio-export.js" />
+  <link rel="modulepreload" href="js/ticker.js" />
+  <link rel="modulepreload" href="js/position-quote.js" />
+  <link rel="modulepreload" href="js/position-live.js" />
+  <link rel="modulepreload" href="js/analysis-view.js" />
+  <link rel="modulepreload" href="js/trade-style.js" />
+  <link rel="modulepreload" href="js/boards-view.js" />
+  <link rel="modulepreload" href="js/chart-data.js" />
+  <link rel="modulepreload" href="js/plan-view.js" />
+  <link rel="modulepreload" href="js/portfolio-plan.js" />
+  <link rel="modulepreload" href="js/sector-icons.js" />
+  <link rel="modulepreload" href="js/morph.js" />
+  <link rel="modulepreload" href="js/pop.js" />
+  <link rel="modulepreload" href="js/sector-picker.js" />
+  <link rel="modulepreload" href="js/import-window.js" />
+  <link rel="modulepreload" href="js/budget-view.js" />
+  <link rel="modulepreload" href="js/budget-import.js" />
+  <link rel="modulepreload" href="js/file-reader.js" />
+  <link rel="modulepreload" href="js/card-statement.js" />
+  <link rel="modulepreload" href="js/budget-insights.js" />
+  <link rel="modulepreload" href="js/budget-labels.js" />
+  <link rel="modulepreload" href="js/budget-quick.js" />
+  <link rel="modulepreload" href="js/budget-export.js" />
+  <link rel="modulepreload" href="js/quick-expense.js" />
+  <link rel="modulepreload" href="js/quick-view.js" />
+  <link rel="modulepreload" href="js/income-view.js" />
+  <link rel="modulepreload" href="js/budget-charts.js" />
+  <link rel="modulepreload" href="js/balance-chart.js" />
+  <link rel="modulepreload" href="js/time-axis.js" />
+  <link rel="modulepreload" href="js/budget-flow.js" />
+  <link rel="modulepreload" href="js/allocation.js" />
+  <link rel="modulepreload" href="js/unit-menu.js" />
+  <link rel="modulepreload" href="js/position-picture.js" />
+  <link rel="modulepreload" href="js/growth-view.js" />
+  <link rel="modulepreload" href="js/growth-math.js" />
+  <link rel="modulepreload" href="js/links.js" />
+  <link rel="modulepreload" href="js/training-view.js" />
+  <link rel="modulepreload" href="js/training.js" />
+  <link rel="modulepreload" href="js/training-manage.js" />
+  <link rel="modulepreload" href="js/training-plans.js" />
+  <link rel="modulepreload" href="js/training-papers.js" />
+  <link rel="modulepreload" href="js/training-memory.js" />
+  <link rel="modulepreload" href="js/training-insight.js" />
+  <link rel="modulepreload" href="js/training-progress.js" />
+  <link rel="modulepreload" href="js/training-stats-view.js" />
+  <link rel="modulepreload" href="js/stats-layout.js" />
+  <link rel="modulepreload" href="js/training-plans-view.js" />
+  <link rel="modulepreload" href="js/calendar-view.js" />
+  <link rel="modulepreload" href="js/market-calendar.js" />
+  <link rel="modulepreload" href="js/settings-view.js" />
+  <link rel="modulepreload" href="js/files-view.js" />
+  <link rel="modulepreload" href="js/import-files.js" />
+  <link rel="modulepreload" href="js/file-kind.js" />
+  <link rel="modulepreload" href="js/export-files.js" />
+  <link rel="modulepreload" href="js/page-export.js" />
+  <link rel="modulepreload" href="js/palette.js" />
+  <link rel="modulepreload" href="js/panel-layout.js" />
+  <link rel="modulepreload" href="js/trail.js" />
+  <link rel="modulepreload" href="js/swipe.js" />
+  <link rel="modulepreload" href="js/full-screen.js" />
+  <link rel="modulepreload" href="js/keys.js" />
+  <!-- /modules -->
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <div class="bg-art" aria-hidden="true">
     <svg class="art art-sphere" viewBox="0 0 200 200"><defs>
@@ -115,6 +244,7 @@
               <button type="button" id="positionCap" class="btn-ghost pos-cap" hidden></button>
               <span id="positionTools" hidden>
                 <span id="positionSaved" hidden></span>
+                <button type="button" id="positionPicture" class="icon-btn sq" title="תמונה של הפוזיציה, לשמירה או לשיתוף" aria-label="תמונה של הפוזיציה"><i data-icon="image"></i></button>
                 <button type="button" id="positionSave" class="icon-btn sq" title="שמירת הפוזיציה" aria-label="שמירת הפוזיציה"><i data-icon="bookmark"></i></button>
               </span>
               <button type="button" id="linksOpen" class="icon-btn sq" title="חיבור למסכים אחרים" aria-label="חיבור למסכים אחרים" aria-controls="linksBox" aria-expanded="false" hidden><i data-icon="link"></i><b class="sq-count" id="linksBadge"></b></button>

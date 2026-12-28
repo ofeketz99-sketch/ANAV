@@ -10,7 +10,8 @@ import { valueStory, valuePlot } from './value-chart.js';
 import { drawResult, full, dayLabel } from './charts.js';
 import { icon } from './icons.js';
 import { arrange, layoutOf, placed } from './home-layout.js';
-import { isLite, HOME_DESK } from './lite.js';
+import { isLite } from './lite.js';
+import { leanHome } from './lean.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const SPY_KEY = 'anav.home.v1';
@@ -19,7 +20,7 @@ const one = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 1 });
 const pct = v => `<bdi dir="ltr">${v < 0 ? '−' : '+'}${one.format(Math.abs(v))}%</bdi>`;
 const colour = (v, good = 1) => (v * good > 0 ? 'is-gain' : v * good < 0 ? 'is-loss' : '');
 
-/** ctx: portfolio (the investments view), budget (the budget view), backupDue() → text or '', saveBackup(), file() → the state of the file in the folder, fixFile(), ui(), setUi(patch), go(hash) */
+/** ctx: portfolio (the investments view), budget (the budget view), backupDue() → text or '', saveBackup(), file() → the state of the file in the folder, fixFile(), spend() and trade() open the windows of a new expense and a new action, indexCame() after the index arrived, ui(), setUi(patch), go(hash) */
 export function createHome(ctx) {
   const root = document.getElementById('homeBody'), { portfolio, budget } = ctx;
   let data = null, asked = false, spy = null;
@@ -27,6 +28,24 @@ export function createHome(ctx) {
   const card = (cls, title, hash, side, body) => `<section class="card home-card ${cls}"><div class="card-head"><h2>${hash ? `<button type="button" class="link-btn" data-go="${hash}">${title} ${icon('chevron-left')}</button>` : title}</h2>${side || ''}</div>${body}</section>`;
   const none = (text, hash, label) => `<div class="home-none"><p class="sub">${text}</p>${hash ? `<button type="button" class="btn-ghost is-strong" data-go="${hash}">${label}</button>` : ''}</div>`;
   const facts = list => `<ul class="home-facts">${list.filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>`;
+
+  // What the short site shows, on its home and on its performance (lean.js): always this year.
+  function yearOf(calc = portfolio.compute()) {
+    const today = E.todayIso(), pf = portfolio.portfolio(), has = pf.transactions.length > 0 || pf.snapshots.length > 0, coming = has && portfolio.pricesComing();
+    if (!has) return { inv: null, idx: null, coming };
+    const source = H.sourceOf(calc.performance.rows, portfolio.history.daily().rows), inv = H.invest({ calc, daily: source === 'broker' ? { rows: [] } : portfolio.history.daily(), source, key: 'year', today });
+    return { inv, idx: indexOf(inv), coming };
+  }
+  const indexOf = i => (i.twr === null || !i.from || i.from === i.asOf ? null : H.benchmark(spy?.bars, portfolio.history.bars.USDILS?.bars, i.from, i.asOf));
+  function renderLean() {
+    const calc = portfolio.compute(), { inv, coming } = yearOf(calc), stops = portfolio.stops(calc), month = budget.live.now();
+    // The value of today where every price is known, and else the last one that is.
+    const value = calc.holdings.length || calc.totalIls ? calc.totalIls : inv?.value ?? null;
+    const note = !inv ? 'עדיין אין פעולות.' : value !== null ? '' : coming ? 'המחירים נטענים…' : calc.missingPrices.length ? 'חסר מחיר: ' + calc.missingPrices.map(esc).join(', ') : 'חסר שער דולר.';
+    root.innerHTML = leanHome({ value, note, day: portfolio.dayMove(calc), year: inv?.twr ?? null, coming, month, open: calc.holdings.map(h => ({ symbol: h.symbol, stop: stops.get(h.symbol) || '', value: h.valueIls, gain: h.unrealized, cur: h.currency })) }, { ils, cents: (v, cur) => full(Math.round(v / 100) * 100, cur) });
+    data = null;
+    loadIndex(inv);
+  }
 
   function collect() {
     const today = E.todayIso(), pf = portfolio.portfolio(), calc = portfolio.compute(), has = pf.transactions.length > 0 || pf.snapshots.length > 0, key = H.PERIODS[ctx.ui().period] ? ctx.ui().period : 'year';
@@ -40,7 +59,7 @@ export function createHome(ctx) {
   function investCard({ inv: i, key, coming }) {
     const chips = `<span class="inv-chips" role="group" aria-label="תקופת התשואה">${Object.entries(H.PERIODS).map(([k, l]) => `<button type="button" class="inv-chip" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</span>`;
     if (!i) return card('', 'תשואת ההשקעות', '#portfolio/log', '', none('עדיין אין פעולות או רישומי שווי.', '#portfolio/log', 'ליומן הפעולות'));
-    const idx = i.twr === null || !i.from || i.from === i.asOf ? null : H.benchmark(spy?.bars, portfolio.history.bars.USDILS?.bars, i.from, i.asOf);
+    const idx = indexOf(i);
     return card('', 'תשואת ההשקעות', '#portfolio/performance', chips, `<p class="home-big">${i.twr === null ? '–' : `<b class="${colour(i.twr)}">${pct(i.twr)}</b>`}${i.profit === null || i.twr === null ? '' : `<span class="${colour(i.profit)}">${i.profit < 0 ? 'הפסד' : 'רווח'} ${ils(Math.abs(i.profit))}</span>`}</p>`
       + facts([(i.value !== null || coming) && `שווי <b>${i.value === null ? '–' : ils(i.value)}</b>`, i.deposits !== null && `הופקד <b>${ils(i.deposits)}</b>`, idx && `<span title="שינוי במחיר SPY בין אותם תאריכים, בלי דיבידנד">S&amp;P 500 ${idx.cur === 'ILS' ? 'בשקלים' : 'בדולרים'} <b>${pct(idx.pct)}</b></span>`])
       + `<p class="sub">${coming ? 'המחירים נטענים…' : i.twr === null ? 'אין בתקופה הזו מספיק ערכים לחישוב.' : `${i.source === 'broker' ? 'לפי רישומי הברוקר' : 'מחושב ממחירי הסגירה'}, נכון ל־${dayLabel(i.asOf)}`}</p>`);
@@ -78,9 +97,11 @@ export function createHome(ctx) {
   }
 
   function render() {
+    root.classList.toggle('lean', isLite());
+    if (isLite()) { renderLean(); return; }
     data = collect();
     const { bud: b, inv: i } = data, held = document.activeElement?.dataset, focus = held?.period ? `[data-period="${held.period}"]` : held?.chart ? `[data-chart="${held.chart}"]` : '';
-    const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, { order, off } = layoutOf(ctx.ui()), list = placed({ order, off: isLite() ? [...off, ...HOME_DESK] : off });
+    const draws = { invest: () => investCard(data), budget: () => budgetCard(data), todo: () => todoCard(data), chart: () => chartCard(data), movers: () => moversCard(data), changes: () => changesCard(data) }, list = placed(layoutOf(ctx.ui()));
     // The short list of what waits shares the row of the two cards before it, where the window is wide enough (app.css).
     const at = list.findIndex(c => c.id === 'todo'), three = at > 1 && !list[at - 1].wide && !list[at - 2].wide ? [at - 2, at - 1, at] : [];
     root.innerHTML = list.map(({ id, wide }, i) => draws[id]().replace(/home-card( is-wide)? ?/, 'home-card ' + (wide ? 'is-wide ' : '') + (three.includes(i) ? 'is-third ' : ''))).join('')
@@ -115,15 +136,16 @@ export function createHome(ctx) {
       const r = await MarketData.fetchHistory('SPY', 'US', from, today, {});
       if (!r.bars.length) return;
       spy = { bars: r.bars.map(x => [x[0], 0, 0, 0, x[4]]), from, to: today, fetchedAt: new Date().toISOString() };
-      localStorage.setItem(SPY_KEY, JSON.stringify({ period: data.key, spy }));
-      if (!document.getElementById('homeView').hidden) render();
+      localStorage.setItem(SPY_KEY, JSON.stringify({ period: ctx.ui().period || 'year', spy }));
+      if (!document.getElementById('homeView').hidden) render(); else ctx.indexCame?.();
     } catch (_) { /* not shown */ }
   }
   function press(e) {
-    const t = e.target.closest('[data-period], [data-chart], [data-arrange], [data-todo], [data-go], [data-charges], [data-backup]');
+    const t = e.target.closest('[data-act], [data-period], [data-chart], [data-arrange], [data-todo], [data-go], [data-charges], [data-backup]');
     if (!t) return;
     const d = t.dataset;
-    if (d.period) { ctx.setUi({ period: d.period }); render(); }
+    if (d.act) { if (d.act === 'position') ctx.go('#position'); else ctx[d.act](); }
+    else if (d.period) { ctx.setUi({ period: d.period }); render(); }
     else if (d.chart) { ctx.setUi({ chart: d.chart }); render(); }
     else if (d.arrange !== undefined) openArrange();
     else if (d.backup !== undefined) { ctx.saveBackup(); render(); }
@@ -145,5 +167,5 @@ export function createHome(ctx) {
   let timer = 0;
   let wide = innerWidth;   // on a phone the keyboard and the browser's bar change the height alone, which is no reason to draw
   addEventListener('resize', () => { if (innerWidth === wide && document.documentElement.classList.contains('phone')) return; wide = innerWidth; clearTimeout(timer); timer = setTimeout(() => { if (data && !document.getElementById('homeView').hidden) draw(); }, 150); });
-  return { render };
+  return { render, year: () => { const y = yearOf(); loadIndex(y.inv); return y; } };
 }

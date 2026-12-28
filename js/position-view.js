@@ -4,6 +4,7 @@ import { positionMarkets, positionModes, positionModeOf, positionPlan, positionG
 import { signOf } from './money.js';
 import { niceTicks } from './trade-chart.js';
 import { icon } from './icons.js';
+import { isLite } from './lite.js';
 import { topOf } from './fill.js';
 import { AVERAGES, averagesFor, averagesOf } from './averages.js';
 import { atr } from './indicators.js';
@@ -140,7 +141,9 @@ export function fitChart() {
   }
   return chartHeight() !== was;
 }
-export const chartHeight = () => { const w = globalThis.innerWidth; return tall || (w >= 1500 ? Math.round(Math.max(380, innerHeight - 350)) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338); };
+/** On the short site of a phone everything is on one screen, so the chart takes what the fields leave: more in a long phone, and never too low to read. */
+export const leanHeight = (h, paper) => Math.round(Math.min(338, Math.max(170, h - (paper ? 628 : 600))));
+export const chartHeight = () => { const w = globalThis.innerWidth; return isLite() ? leanHeight(innerHeight, !document.getElementById('paperHead').hidden) : tall || (w >= 1500 ? Math.round(Math.max(380, innerHeight - 350)) : w > 1050 ? Math.round(Math.max(w >= 1200 ? 290 : 220, Math.min(400, innerHeight - 440))) : 338); };
 // The prices and the plan take the width their words need, and the candles get all the rest, a day for every 4 pixels.
 const DAY = 4;
 // How far the price goes to each line. Which way is said by the place and the colour, and what it comes to by the strip above.

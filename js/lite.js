@@ -1,6 +1,6 @@
 // On a phone the site is a tool for on the go: what answers a question or writes something down in half a minute. The screens and
-// the parts for a longer study are left out (data-desk in index.html, and the ".lite" rules in app.css), and nothing is locked: the search still
-// opens every screen, a link to one shows it, and the button "all the tools" brings the full site back. Kept for this device only, not in the backup.
+// the parts for a longer study are left out (data-desk in index.html, the ".lite" rules in app.css, and lean.js for what is drawn in their place), and nothing is
+// locked: the search still opens every screen, a link to one shows it, and the button "all the tools" brings the full site back. Kept for this device only, not in the backup.
 const KEY = 'anav.fullSite';
 const phone = globalThis.matchMedia?.('(max-width: 640px), (pointer: coarse) and (max-height: 480px)');
 let full = false;
@@ -9,8 +9,14 @@ try { full = localStorage.getItem(KEY) === '1'; } catch (_) { /* no storage: the
 /** A phone, with the short site or the full one: the bar at the bottom (phone.js) serves both. */
 export const onPhone = () => !!phone?.matches;
 export const isLite = () => !!phone?.matches && !full;
-/** Cards of the home page that wait for the full site. */
-export const HOME_DESK = ['chart', 'movers', 'changes'];
+/** The short site has six screens and a menu. An address of any other screen, kept from the computer or from before, opens the nearest one. */
+export function leanOf(hash) {
+  const [head, sub] = String(hash || '').replace(/^#/, '').split('/');
+  if (head === 'portfolio') return '#portfolio/' + ({ log: 'log', cash: 'log', analysis: 'log', performance: 'performance', boards: 'performance' }[sub] || 'holdings');
+  if (head === 'budgets') return '#budgets/month';
+  if (['home', 'calendar', 'more', 'position'].includes(head)) return '#' + head;
+  return ['calcs', 'mortgage', 'savings', 'index', 'loan', 'budget', 'growth'].includes(head) ? '#position' : '#home';
+}
 
 /** button: moves between the two · changed(): the page is to be drawn again */
 export function initLite(button, changed) {

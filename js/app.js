@@ -17,7 +17,7 @@ import { KINDS, motionOff, transitionsOn, setTransitions, pageTransition, letGo,
 import { initMenuGroups } from './menu-groups.js';
 import { createSpines } from './spine.js';
 import { WITHIN } from './transition-rules.js';
-import { initLite, isLite, onPhone } from './lite.js';
+import { initLite, isLite, onPhone, leanOf } from './lite.js';
 import { createPhone, areaOf, nameOf as areaName } from './phone.js';
 import { initPwa } from './pwa.js';
 import { initBackdrop } from './backdrop.js';
@@ -170,7 +170,7 @@ setAverages(store.settings);
 setTilt(store.settings?.tilt);
 setPress(store.settings?.press);
 setShortMiss(store.settings?.shortMiss);
-const lite = initLite($('liteToggle'), () => { spines.reorder(); route(); });
+const lite = initLite($('liteToggle'), () => { spines.reorder(); if (isLite() && leanOf(location.hash) !== location.hash) go(leanOf(location.hash)); else route(); });
 const spines = createSpines(document.querySelector('.tree'));
 initMenuGroups(document.querySelector('.tree'), { open: $('treeOpen'), close: $('treeClose') });
 const values = {};
@@ -442,7 +442,8 @@ function exportPage(kind) {
   try { download(xlsxOf(joinSheets([{ title: screenName(), sheets: [...pageSheets(view, screenName()), ...(areaNow() === 'growth' ? growthView.tables().map(t => ({ name: t.name, table: true, rows: tableRows(t.head, t.rows) })) : [])] }])), fileName() + '.xlsx'); }
   catch (err) { tell('לא ניתן לייצא את הדף ל־Excel: ' + err.message); }
 }
-$('pageExport').addEventListener('click', () => openMenu($('pageExport'), `<small>ייצוא הדף הזה</small><button type="button" data-pick="pdf">${icon('printer')} PDF, דרך חלון ההדפסה</button><button type="button" data-pick="excel">${icon('file-spreadsheet')} Excel</button>`, exportPage));
+const EXPORT_MENU = `<small>ייצוא הדף הזה</small><button type="button" data-pick="pdf">${icon('printer')} PDF, דרך חלון ההדפסה</button><button type="button" data-pick="excel">${icon('file-spreadsheet')} Excel</button>`;
+$('pageExport').addEventListener('click', () => openMenu($('pageExport'), EXPORT_MENU, exportPage));
 $('printBtn').addEventListener('click', () => exportPage('pdf'));
 // ── Export to Excel (export-files.js): everything, one part of the site, or only what came from the chosen files ──
 function download(blob, name) {
@@ -1263,7 +1264,7 @@ $('linksList').addEventListener('click', e => {
 
 // ── Areas: the calculators, investments (four screens) and the spending (five); older addresses open the part they became. One menu item is marked at a time; each area remembers the screen it was on (anav.shell.v1, the
 // old site's key: {area: 'calc' | 'invest' | 'budget', view, budgetView}). Addresses: #mortgage, #portfolio/holdings, #budgets/charges.
-const portfolioView = createPortfolioView({ glide, getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); } });
+const portfolioView = createPortfolioView({ glide, getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: curOf, onImport: logImports, onUndo: () => updateUndo(), onHistory: () => { if (!$('homeView').hidden && !portfolioView.history.status.running) home.render(); }, year: () => home.year() });
 let importSaid = [];   // what the imports of one choice of files brought in, told together
 function logImports(list, text, kind) { store.imports = addImports(store, list); persist(); importSaid.push(text); files.say(importSaid.join(' '), kind); if (list.length) celebrate(); if (!$('homeView').hidden) home.render(); }
 // The window of the files: the one place that imports, exports, deletes and backs up.
@@ -1311,13 +1312,13 @@ const INCOME = 'budgets.income', incomePlan = {
 };
 // The three parts of the budget calculator that are followed during the month, in agorot.
 const quickPlan = () => Object.fromEntries(Q.PARTS.map(([id]) => [id, Math.round((convert(values.budget[id], curOf('budget'), 'ILS', rates()) ?? values.budget[id]) * 100)]));
-const budgetView = createBudgetView({ quickPlan, onQuick: x => keepOut(x.id), incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
+const budgetView = createBudgetView({ quickPlan, onQuick: x => keepOut(x.id), onFresh: () => { if (!$('homeView').hidden) home.render(); }, incomePlan, onDone: celebrate, onImport: logImports, onHistory: () => updateUndo(), getStore: () => store, setStore: s => { store = s; }, persist, getCurrency: () => { const cur = curOf('budgets'), rate = convert(1, cur, 'ILS', rates()); return rate ? { cur, rate } : { cur: 'ILS', rate: 1 }; } });
 // Shekels for one unit. The dollar's is the investments' own, so there is one rate for the whole site.
 function rates() { return { ...store.settings?.rates, USD: portfolioView.usdRate() ?? store.settings?.rates?.USD ?? null }; }
-portfolioView.bind({ onPrices: () => { if (!$('homeView').hidden) home.render(); }, onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log') });
+portfolioView.bind({ onPrices: () => { if (!$('homeView').hidden) home.render(); }, onTab: v => go('#portfolio/' + v), onPlanned: () => go('#portfolio/log'), onSaved: () => { if (!$('homeView').hidden) home.render(); } });
 budgetView.bind({ onTab: v => go('#budgets/' + v) });
 const growthView = createGrowthView({ root: $('growthView'), getState: () => store.growth, setState: g => { store.growth = g; persistSoon(); }, getCurrency: () => curOf('growth'), getRange: id => rangeOf('growth', id), setRange: (id, r) => keepRange('growth', id, r), getAccount: () => convert(portfolioView.summary().accountIls, 'ILS', curOf('growth'), rates()) });
-const home = createHome({ portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => pickFiles('charges'), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => saveBackup(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
+const home = createHome({ spend: () => $('quickToggle').click(), trade: () => portfolioView.openTx('buy'), indexCame: () => { if (areaNow() === 'portfolio' && portfolioView.view() === 'performance' && isLite()) portfolioView.render(); }, portfolio: portfolioView, budget: budgetView, ui: () => store.home || {}, setUi: patch => { store.home = { ...store.home, ...patch }; persist(); }, go: hash => go(hash), importCharges: () => pickFiles('charges'), file: () => siteFile?.status() || null, fixFile: () => siteFileClick(), saveBackup: () => saveBackup(), backupDue: () => ($('backupState').classList.contains('is-due') ? backupWhen() : '') });
 // What the questionnaire may set beside an answer of the owner. Read again only when something in it changed.
 let quizSaw = [], quizKnows = null;
 function quizData() {
@@ -1364,21 +1365,34 @@ function markMenu(area, key) {
   spines.update();
 }
 let listNow = '';
+// The menu of the short site exports the page it was opened from.
+let menuFrom = { hash: '#home', name: '' };
+$('phoneMenu').addEventListener('click', () => { if (areaNow() !== 'list') menuFrom = { hash: pageNow() || '#home', name: screenName() }; go('#more'); });
+const exportFrom = () => { go(menuFrom.hash); setTimeout(() => openMenu($('phoneMenu'), EXPORT_MENU, exportPage), 450); };
+// Among the views of the short site the position calculator is one of its own.
+const phoneView = () => (isLite() && areaNow() === 'calc' && current === 'position' ? 'position' : areaNow());
 const phone = createPhone({
   go: hash => go(hash),
   calcs: () => [...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => ({ hash: a.getAttribute('href'), title: a.textContent.trim(), icon: a.querySelector('[data-icon]').dataset.icon })),
-  more: () => [
+  more: () => (isLite() ? [
+    { title: 'לוח המסחר', icon: 'calendar-days', hash: '#calendar' },
+    { title: 'קבצים וגיבוי', icon: 'folder-open', run: () => $('backupState').click(), due: $('backupState').classList.contains('is-due') },
+    { title: 'הגדרות', icon: 'settings', run: () => openSettings('data') }, { title: 'חיפוש', icon: 'search', run: () => $('searchOpen').click() },
+    { title: 'מטבע', icon: 'circle-dollar-sign', run: () => openSettings('money') },
+    { title: 'ייצוא: ' + (menuFrom.name || 'בית'), icon: 'file-up', run: exportFrom }, { title: 'כל הכלים', icon: 'layout-grid', run: lite.flip },
+  ] : [
     { title: 'פנקס', icon: 'sticky-note', run: () => $('notesToggle').click() }, { title: 'מחשבון כיס', icon: 'calculator', run: () => $('calcToggle').click() },
     { title: 'קבצים וגיבוי', icon: 'folder-open', run: () => $('backupState').click(), due: $('backupState').classList.contains('is-due') },
     { title: 'אימון מסחר', icon: 'candles', hash: '#training' }, { title: 'לוח המסחר', icon: 'calendar-days', hash: '#calendar' },
     ...(lite.isFull() ? [{ title: 'שאלון אפיון פיננסי', icon: 'list-checks', hash: '#quiz' }] : []),
     { title: 'הגדרות', icon: 'settings', run: () => openSettings('data') },
     { title: lite.isFull() ? 'תצוגה קצרה לטלפון' : 'כל הכלים', icon: 'layout-grid', run: lite.flip },
-  ],
+  ]),
+  spend: () => $('quickToggle').click(),
   add: () => document.querySelector('#logCard [data-tx-open="buy"]').click(),
   canBack: () => !$('navBack').disabled, stepBack: () => { if ($('navBack').disabled) return false; $('navBack').click(); return true; },
 });
-const syncPhone = () => phone.sync(areaNow(), areaNow() === 'list' ? listNow : areaNow() === 'portfolio' ? portfolioView.view() : '');
+const syncPhone = () => phone.sync(phoneView(), areaNow() === 'list' ? listNow : areaNow() === 'portfolio' ? portfolioView.view() : areaNow() === 'budgets' ? budgetView.tab() : '');
 function route() {
   const [head, sub] = (location.hash || '').slice(1).split('/');
   const shell = readShell();
@@ -1501,14 +1515,15 @@ function pagesNow(now = pageNow()) {
   if (!onPhone()) return [];
   const tabs = (bar, attr, head) => [...$(bar).querySelectorAll('button')].filter(b => !(isLite() && 'desk' in b.dataset)).map(b => `#${head}/${b.dataset[attr]}`);
   const calcs = ['#calcs', ...[...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => a.getAttribute('href'))];
-  if (now !== '#calcs' && calcs.includes(now)) return calcs;
+  if (now !== '#calcs' && calcs.includes(now) && !(isLite() && now === '#position')) return isLite() ? [] : calcs;
   // A finger on the test holds the chart, so it is left by its tabs only.
   if (now.startsWith('#training/')) return now === '#training/test' ? [] : ['#training/plans', '#training/stats', '#training/log'];
+  if (isLite()) return ['#home', ...tabs('portTabs', 'portTab', 'portfolio'), '#position', '#budgets/month'];
   return ['#home', ...tabs('portTabs', 'portTab', 'portfolio'), ...tabs('budTabs', 'tab', 'budgets'), '#calcs', '#more'];
 }
 initSwipe($('main'), { pages: pagesNow, now: pageNow, go: (hash, way) => letGo(way).then(() => go(hash, way)) });
 // The area of the open screen: the list of the menu that its item is in.
-function area() { return onPhone() ? areaOf(areaNow(), listNow === 'calcs' ? 'calc' : 'more') : document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
+function area() { return onPhone() ? areaOf(phoneView(), listNow === 'calcs' ? 'calc' : 'more') : document.querySelector('.tree-item[aria-current="page"]')?.closest('ul') ?? null; }
 document.querySelectorAll('[data-view]').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   go('#' + a.dataset.view + (a.dataset.sub ? '/' + a.dataset.sub : ''));
@@ -1525,6 +1540,8 @@ if (!location.hash) {
   else if (shell.area === 'budget') history.replaceState(null, '', '#budgets');
   else if (CALCS[shell.calc] || shell.calc === 'growth') history.replaceState(null, '', '#' + shell.calc);
   else history.replaceState(null, '', '#home');
+  // A screen that the short site does not have, left open on the computer or before.
+  if (isLite() && leanOf(location.hash) !== location.hash) history.replaceState(null, '', leanOf(location.hash));
 }
 // Back and forward, by the names the screens have in the menu.
 const trail = createTrail({ back: $('navBack'), forward: $('navForward'), name: hash => {

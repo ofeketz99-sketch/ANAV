@@ -5,6 +5,8 @@ import * as Q from './quick-expense.js';
 import { icon } from './icons.js';
 import { openSheet } from './sheet.js';
 import { dayLabel } from './charts.js';
+import { isLite } from './lite.js';
+import { leanMonth } from './lean.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt() + ';');
@@ -130,6 +132,7 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   }
 
   // ---------- the month in "החודש" ----------
+  const now = () => Q.monthOf(state(), today().slice(0, 7), plan(), today());
   const bar = (x, t) => {
     const top = Math.max(x.budget, x.spent + x.due, 1), w = v => (Math.max(0, v) / top * 100).toFixed(2) + '%', over = x.budget ? Math.max(0, x.spent - x.budget) : 0;
     return `<div class="quick-bar" style="--tone:var(${TONES[x.id] || '--accent'})"><i style="width:${w(x.spent - over)}"></i>${over ? `<i class="is-over" style="width:${w(over)}"></i>` : ''}<i class="is-due" style="width:${w(x.due)}"></i>${t.live && x.budget ? `<b style="inset-inline-start:${(t.pace * x.budget / top * 100).toFixed(2)}%"></b>` : ''}</div>`;
@@ -140,6 +143,14 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
   function render(k) {
     S = state();
     const box = $('budLive');
+    // The short site has the present month alone, in three parts.
+    if (isLite()) {
+      const t = now();
+      box.hidden = false;
+      box.innerHTML = leanMonth(t, t.items.filter(x => x.kind === 'mine'), { money, nameOf, line, many: (n, a, f) => (n === 1 ? a : f(n)) });
+      fresh = '';
+      return;
+    }
     box.hidden = !has(S, k);
     if (box.hidden) { box.innerHTML = ''; return; }
     const t = Q.monthOf(S, k, plan(), today()), name = esc(B.monthName(k)), own = t.items.filter(x => x.kind !== 'row'), r = Q.review(S, k), fact = (a, b, tip = '') => `<div${tip ? ` title="${tip}"` : ''}><dt>${a}</dt><dd>${b}</dd></div>`;
@@ -187,5 +198,5 @@ export function createQuick({ state, save, plan, money, money2, today, added = (
       html: `<ul class="quick-parts">${B.catalog(s).list.map(c => { const now = Q.partOf(s, c.id); return `<li><label><span>${esc(c.name)}</span><select data-part="${esc(c.id)}">${opts.map(([v, t]) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`).join('')}</select></label></li>`; }).join('')}</ul>` });
     sheet.body.addEventListener('change', e => { const el = e.target.closest('[data-part]'); if (el) { save(Q.setPart(state(), el.dataset.part, el.value)); refresh(); } });
   }
-  return { bind, opened, sync, render, toast, has: k => has(state(), k) };
+  return { bind, opened, sync, render, toast, now, has: k => has(state(), k) };
 }

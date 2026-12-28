@@ -20,6 +20,8 @@ import { createPlanView } from './plan-view.js';
 import { styleOptions, chosenStyle } from './trade-style.js';
 import { icon } from './icons.js';
 import { isLite } from './lite.js';
+import { stopsOf, leanPerf, lead, moved } from './lean.js';
+import { valuePlot } from './value-chart.js';
 import { PeriodFilter } from './period.js';
 import { ChartData } from './chart-data.js';
 import { openSheet } from './sheet.js';
@@ -60,7 +62,7 @@ const both = (o, zero = true) => {
 };
 
 // The portfolio lives in the app's store under `portfolio`, so it is kept by the same backup file.
-export function createPortfolioView({ glide, getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {}, onUndo = () => {} }) {
+export function createPortfolioView({ glide, getStore, setStore, persist, getCurrency = () => 'ILS', onImport = () => {}, onHistory = () => {}, onUndo = () => {}, year = () => ({ inv: null, idx: null }) }) {
   // Sums of the whole account are counted in shekels and shown in the currency chosen for the screen. What was paid or held
   // in one currency always stays in it.
   const shownIn = () => (getCurrency(view) === 'USD' && usdRate() ? 'USD' : 'ILS');
@@ -85,6 +87,10 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   const computeNow = () => E.compute(portfolio(), marketOf(), {});
   let view = 'log';
   let logMode = 'trades';
+  // The short site on a phone (lean.js): the last trades, and all of them after a press.
+  const LAST = 10;
+  let logAll = false;
+  const lean = () => isLite() && ['log', 'holdings', 'performance'].includes(view);
   // The user's own choices on these screens: the period of each, and the days after a sale.
   const ui = () => getStore().investUi || {};
   const setUi = patch => { setStore({ ...getStore(), investUi: { ...ui(), ...patch } }); persist(); };
@@ -112,6 +118,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     if (!PORT_VIEWS.includes(next)) next = 'log';
     if (next === 'cash') { logMode = 'cash'; next = 'log'; }
     view = PORT_PART[next] || next;
+    logAll = false;
     render();
     if (['analysis', 'performance'].includes(view)) history.load();
   }
@@ -124,7 +131,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   }
   function renderPeriod() {
     const box = $('portPeriod');
-    box.hidden = !PERIODIC.includes(view) || !portfolio().transactions.length;
+    box.hidden = lean() || !PERIODIC.includes(view) || !portfolio().transactions.length;
     if (box.hidden) return;
     const p = period(view), years = PeriodFilter.years(portfolio(), E.todayIso()), ranges = PeriodFilter.ranges(years);
     const opt = (k, l) => `<option value="${k}"${k === p.key ? ' selected' : ''}>${l}</option>`;
@@ -255,7 +262,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     $('txForm').elements.date.value = E.todayIso();
     openTx(false);
     render();
-    if (fromPlan) onPlanned();
+    if (fromPlan) onPlanned(); else onSaved();
   }
 
   async function deleteTx(id) {
@@ -313,6 +320,11 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     const unreal = { USD: 0, ILS: 0 };
     let known = true;
     for (const h of r.holdings) { if (h.unrealized === null) known = false; else unreal[h.currency] += h.unrealized; }
+    if (lean()) {
+      const whole = r.holdings.every(h => h.valueIls !== null), gains = [['USD', usd], ['ILS', ils]].filter(([c]) => unreal[c]).map(([c, f]) => moved(unreal[c], f)).join(' · ');
+      $('portKpis').innerHTML = lead('שווי אחזקות', whole ? total(r.holdings.reduce((a, h) => a + h.valueIls, 0)) : DASH, !whole ? (pricesComing() ? 'המחירים נטענים…' : 'חסר מחיר, או שער דולר') : gains ? gains + ' רווח פתוח' : '');
+      return;
+    }
     const day = dayMove(r);
     const valueNote = r.totalIls !== null ? (day ? `היום <b class="${day.ils >= 0 ? 'is-gain' : 'is-loss'}"><bdi>${day.ils >= 0 ? '+' : ''}${total(day.ils)}</bdi> (<bdi dir="ltr">${signed(day.pct)}</bdi>)</b>` : 'כולל מזומן') : (pricesComing() ? 'המחירים נטענים…' : r.missingPrices.length ? 'חסר מחיר: ' + r.missingPrices.map(esc).join(', ') : 'חסר שער דולר');
     const rate = raw().fx?.USDILS?.rate ?? marketOf().fx?.USDILS?.rate ?? '';
@@ -354,12 +366,14 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     openRow = was === tr ? '' : tr.dataset.symbol;
     glide(was && was.rowIndex < tr.rowIndex ? was : tr, () => { was?.classList.remove('is-open'); tr.classList.toggle('is-open', !!openRow); });
   }
+  const stops = r => stopsOf(OpenRisk.compute(r, portfolio().settings.fees));
   function renderHoldings(r) {
+    const stop = lean() ? stops(r) : null;
     const quotes = marketOf().quotes, now = Date.now(), tags = !!plan.active();   // with a plan, its sectors take the place of the one written on the paper
     const from = h => PositionQuote.describe(quotes[h.symbol], MarketData.kindOf(h.symbol, h.market), now, MarketData.SOURCES, MarketData.isStale);
     const today = h => { const d = dayChange(quotes[h.symbol]); return d === null ? DASH : `<span dir="ltr" class="${d > 0.005 ? 'is-gain' : d < -0.005 ? 'is-loss' : ''}">${signed(d)}</span>`; };
     const rows = r.holdings.map(h => `<tr data-symbol="${esc(h.symbol)}"${h.symbol === openRow ? ' class="is-open"' : ''}>
-      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${tags ? plan.tag(h.symbol) : ''}${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].some(Boolean) ? `<small class="cell-note">${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
+      <td><button type="button" class="link-btn" data-instrument="${esc(h.symbol)}" title="הגדרות המניה: שם, סקטור וסוג"><b dir="ltr">${esc(h.symbol)}</b> ${icon('pencil')}</button>${tags && !stop ? plan.tag(h.symbol) : ''}${stop ? `<small class="cell-note">${stop.get(h.symbol) || ''}</small>` : [h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].some(Boolean) ? `<small class="cell-note">${[h.name, tags ? '' : portfolio().instruments[h.symbol]?.sector].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</td><td class="num">${fmt2.format(h.qty)}</td><td class="num">${h.avgCost === null ? '–' : (h.currency === 'USD' ? usd(h.avgCost * 100) : ils(h.avgCost * 100))}</td>
       <td class="num"><input class="price-in" data-price="${esc(h.symbol)}" type="text" inputmode="decimal" dir="ltr" value="${h.price === null || h.price === undefined ? '' : fmtFour.format(h.price)}" aria-label="מחיר ${esc(h.symbol)}" />${from(h) ? `<small class="cell-note" title="${esc(from(h).title)}">${esc(from(h).text)}</small>` : ''}</td>
       <td class="num">${today(h)}</td>
       <td class="num">${h.valueIls === null ? (pricesComing() ? '…' : 'חסר מחיר') : total(h.valueIls)}</td>
@@ -368,12 +382,21 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     $('holdingsBody').innerHTML = rows || '<tr><td colspan="8" class="note">אין כרגע אחזקות. אחזקות מחושבות אוטומטית מהקניות והמכירות ביומן.</td></tr>';
   }
 
+  function renderLeanPerf(r) {
+    const y = year(), rows = (y.inv?.series || []).filter(x => x.value !== null), box = $('leanPerf');
+    box.innerHTML = leanPerf(y, r.summary, { both, chart: '<div class="lean-chart"></div>' });
+    const at = box.querySelector('.lean-chart');
+    if (rows.length > 1) at.innerHTML = valuePlot({ rows: rows.map(x => ({ ...x, net: null, cash: null })), show: { flows: false, cash: false }, width: at.clientWidth, height: 230, money: v => total(v) });
+    else at.remove();
+  }
   function renderTrades(r) {
     const money = (v, cur) => (v === null || v === undefined ? DASH : cur === 'USD' ? usd(v) : ils(v));
-    const all = computeNow().trades;
-    $('tradesBody').innerHTML = r.trades.slice().reverse().map(t => `<tr>
+    const all = computeNow().trades, list = r.trades.slice().reverse(), cut = lean() && !logAll && list.length > LAST;
+    $('logMore').hidden = !cut;
+    $('logMore').textContent = `לכל ${list.length} העסקאות`;
+    $('tradesBody').innerHTML = (cut ? list.slice(0, LAST) : list).map(t => `<tr>
       <td><button type="button" class="link-btn" data-open-trade="${esc(t.id)}" title="ניתוח העסקה"><b dir="ltr">${esc(t.symbol)}</b></button>${named(t.symbol) ? `<small class="cell-note">${named(t.symbol)}</small>` : ''}</td><td><select class="style-pick" data-style="${esc(t.id)}" aria-label="סוג העסקה ב־${esc(t.symbol)}">${styleOptions(all, t.plan?.style, 'בחירה')}</select></td><td class="num">${dayLabel(t.startDate)}</td><td class="num">${t.endDate ? dayLabel(t.endDate) : DASH}</td><td>${t.status === 'closed' ? 'סגורה' : 'פתוחה'}</td>
-      <td class="num">${t.days}</td><td class="num ${toneOf(t.net)}">${money(t.net, t.currency)}</td><td class="num ${toneOf(t.returnPct)}">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
+      <td class="num">${t.days}</td><td class="num ${toneOf(t.net)}">${lean() && t.status !== 'closed' ? '<span class="lean-soft">פתוחה</span>' : money(t.net, t.currency)}</td><td class="num ${toneOf(t.returnPct)}">${pct(t.returnPct)}</td><td class="num">${money(t.fees, t.currency)}</td></tr>`).join('')
       || '<tr><td colspan="9" class="note">עדיין אין עסקאות. כל קנייה ומכירה שנרשמת כאן הופכת אוטומטית לעסקה, לאחזקה ולתנועת מזומן.</td></tr>';
   }
 
@@ -484,6 +507,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
 
   function render() {
     const r = computeNow();
+    $('portfolioView').toggleAttribute('data-lean', lean());
     document.querySelectorAll('[data-shown-sign]').forEach(el => { el.textContent = signOf(shownIn()); });
     document.querySelectorAll('[data-port-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.portTab === (PORT_PART[view] || view))));
     document.querySelectorAll('[data-port-panel]').forEach(p => { p.hidden = p.dataset.portPanel !== view; });
@@ -492,7 +516,9 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     if (view !== 'plan') $('planPickBox').hidden = $('planMore').hidden = true;
     renderPeriod();
     if (view === 'log') {
-      const cut = PeriodFilter.slice(r, portfolio(), period('log'), E);
+      if (lean()) logMode = 'trades';
+      const cut = lean() ? r : PeriodFilter.slice(r, portfolio(), period('log'), E);
+      if (lean()) { $('logTrades').hidden = false; $('logActions').hidden = $('logCash').hidden = true; renderTrades(cut); return; }
       if (logMode === 'cash') renderCash(r, cut.transactions); else renderLogKpis(cut);
       renderFill();
       document.querySelectorAll('[data-log-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.logMode === logMode)));
@@ -505,10 +531,12 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     } else if (view === 'holdings') {
       renderHoldingsKpis(r);
       renderHoldings(r);
+      if (lean()) return;
       plan.renderCard(r);
       renderLive();
       renderRisk(r);
     } else if (view === 'plan') plan.render();
+    else if (view === 'performance' && lean()) renderLeanPerf(r);
     else if (view === 'performance') boards.render();
     else if (view === 'analysis') analysis.renderAnalysis();
   }
@@ -621,10 +649,11 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   }
 
   // The tab bar tells the app, which keeps the menu and the address in step (see app.js).
-  let onTab = v => setView(v), onPlanned = () => {}, onPrices = () => {};
+  let onTab = v => setView(v), onPlanned = () => {}, onPrices = () => {}, onSaved = () => {};
   function bind(opts = {}) {
     if (opts.onTab) onTab = opts.onTab;
     if (opts.onPlanned) onPlanned = opts.onPlanned;
+    if (opts.onSaved) onSaved = opts.onSaved;
     if (opts.onPrices) onPrices = opts.onPrices;
     const f = $('txForm').elements;
     $('txType').addEventListener('change', () => { syncFormFields(); offerPrices(); });
@@ -648,6 +677,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
     refreshPrices(false);
     for (const id of ['ledgerBody', 'cashBody']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-tx-delete]'); if (b) deleteTx(b.dataset.txDelete); });
     $('portTabs').addEventListener('click', e => { const b = e.target.closest('[data-port-tab]'); if (b) onTab(b.dataset.portTab); });
+    $('logMore').addEventListener('click', () => { logAll = true; render(); });
     $('logAnalysis').addEventListener('click', () => onTab('analysis'));
     analysis.bind($('portfolioView'));
     plan.bind();
@@ -678,5 +708,5 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   let wide = innerWidth;
   window.addEventListener('resize', () => { if (innerWidth === wide || view !== 'performance' || $('portfolioView').hidden) return; wide = innerWidth; render(); });
 
-  return { plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), pricesComing, market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, sheets, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
+  return { stops, dayMove, openTx, plan, history, period, ui, openTrade: id => analysis.openTrade(id), tick: () => refreshPrices(false), pricesComing, market: marketOf, papers, compute: computeNow, render, bind, symbols, usdRate, setUsdRate, portfolio, openBuy, summary, instrument, importFiles, replace: next => { save(next); render(); }, sheets, showTrades: () => { logMode = 'trades'; render(); }, setView, view: () => view };
 }

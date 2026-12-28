@@ -16,6 +16,7 @@ import { bindMenu } from './more-menu.js';
 import * as N from './income.js';
 import * as Q from './quick-expense.js';
 import { createQuick } from './quick-view.js';
+import { isLite } from './lite.js';
 import { createIncomeView } from './income-view.js';
 import { createBoards } from './boards-view.js';
 import { ChartData } from './chart-data.js';
@@ -74,7 +75,7 @@ const SUB = {
   month: 'כמה חויב החודש, על מה, ומה עוד מחכה לסיווג.', income: 'מה נכנס בכל חודש, ומה נשאר אחרי החיובים.', charges: 'חיפוש, סינון וסיווג של כל החיובים מכל הכרטיסים.',
   fixed: 'הוראות קבע, חיובים שחוזרים ותשלומים שכבר התחייבת להם.', months: 'איך ההוצאות משתנות מחודש לחודש, ובאיזו קטגוריה.', labels: 'שמות הכרטיסים, הקטגוריות, היעדים והתגיות.',
 };
-export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {}, quickPlan = () => ({}), onQuick = () => {}, incomePlan = { state: () => ({ value: null }) } }) {
+export function createBudgetView({ onDone = () => {}, getStore, setStore, persist, getCurrency = () => ({ cur: 'ILS', rate: 1 }), onImport = () => {}, onHistory = () => {}, quickPlan = () => ({}), onQuick = () => {}, onFresh = () => {}, incomePlan = { state: () => ({ value: null }) } }) {
   const state = () => B.normalize(getStore().budget || null);
   // Undo: every save keeps the state before it (40 steps); the button in the top bar and Ctrl+Z step back one.
   const history = [];
@@ -119,7 +120,7 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
   }
   // The expenses written down when they happen (quick-view.js): the panel of the top bar, and the month as it goes.
   const live = createQuick({ state, save, plan: quickPlan, money: c => ils(c), money2: c => ils2(c), today: () => today(), added: onQuick,
-    show: k => { month = k; onTab('month'); }, refresh: x => { if (x) month = x.date.slice(0, 7); render(); } });
+    show: k => { month = k; onTab('month'); }, refresh: x => { if (x) month = x.date.slice(0, 7); render(); onFresh(); } });
   const thisMonth = () => new Date().toLocaleDateString('sv').slice(0, 7);
   if (B.normalize(getStore().budget || null).quick.some(e => e.date.slice(0, 7) === thisMonth())) month = thisMonth();   // what is followed now comes first
   let labPage = 'cats';
@@ -614,7 +615,8 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     spentBy = null;
     const s = state(), noMonths = !current(s), written = s.quick.length > 0;
     // No month yet (or an undo took the last one away): the empty card, on every tab.
-    const empty = noMonths && tab !== 'income' && !(tab === 'month' && written);
+    const lean = isLite() && tab === 'month', empty = noMonths && tab !== 'income' && !(tab === 'month' && (written || lean));
+    $('budgetsView').toggleAttribute('data-lean', lean);   // the short site's month is one screen: without the tabs, the tools and the tables
     $('budgetsTitle').textContent = TITLE[BUDGET_PART[tab] || tab];
     $('budgetsSub').textContent = SUB[BUDGET_PART[tab] || tab];
     $('budMonthDelete').hidden = tab !== 'month' || !s.months[monthShown(s)];
@@ -633,7 +635,8 @@ export function createBudgetView({ onDone = () => {}, getStore, setStore, persis
     $('budMonthsPanel').hidden = tab !== 'months';
     $('budLabelsPanel').hidden = tab !== 'labels';
     $('budIncomePanel').hidden = tab !== 'income';
-    if (tab === 'month') renderMonth(s);
+    if (lean) live.render();
+    else if (tab === 'month') renderMonth(s);
     else if (tab === 'charts') boards.render();
     else if (tab === 'charges') renderAll(s);
     else if (tab === 'months') { renderMonthsTab(s); renderInsights(s); }

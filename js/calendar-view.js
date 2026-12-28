@@ -2,6 +2,9 @@
 // dates that matter. The dates are in market-calendar.js. The choices of the view are kept in this browser only.
 import { FIRST, LAST, HOLIDAYS, HALF_DAYS, KINDS, plus, weekday, monday, hoursOf, reasonOf, eventsIn, weekOf, afterBuying, israelTime } from './market-calendar.js';
 
+import { isLite } from './lite.js';
+import { lead, list, row as line } from './lean.js';
+
 const KEY = 'anav.calendar.v1', DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], LETTERS = 'אבגדהוש';
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const short = d => `${d.slice(8)}/${d.slice(5, 7)}`, named = d => `יום ${DAYS[weekday(d)]} ${short(d)}`;
@@ -25,8 +28,18 @@ export function verdict(day) {
   return [`${left}, ואז ${a.closed === 1 ? 'יום סגור אחד' : a.closed + ' ימים סגורים'}`, `${kind} המסחר חוזר ב${named(a.back)}.`];
 }
 
+const inDays = n => (n === 0 ? 'היום' : n === 1 ? 'מחר' : `בעוד ${n} ימים`);
+/** The short site on a phone: what is left of the week, the next events, and the trading days of two weeks. */
+export function leanCalendar(today) {
+  const [head, sub] = verdict(today), days = Array.from({ length: 14 }, (_, i) => plus(today, i)).filter(d => ![0, 6].includes(weekday(d)) && d <= LAST), away = d => Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
+  const next = eventsIn(today, '9999', []).slice(0, 3), when = e => named(e.date) + (e.time ? ', ' + israelTime(e.date, e.time) : '') + (e.unsure ? ' · לא סופי' : '');
+  const state = d => (HOLIDAYS[d] ? '<span class="is-loss">סגור</span>' : HALF_DAYS[d] ? `עד ${israelTime(d, '13:00')}` : '<span class="lean-soft">רגיל</span>');
+  return lead('ימי מסחר', head, sub, 'is-words') + list('האירועים הבאים', next.map(e => line(e.title, when(e), inDays(away(e.date)))), 'אין אירוע נוסף בלוח.')
+    + list('השבועיים הקרובים', days.map(d => line(named(d), [reasonOf(d), ...eventsIn(d, d, []).map(e => e.title)].filter(Boolean).join(', '), state(d))));
+}
+
 export function createCalendar(root) {
-  let today = fit(localDay()), day = today, picked = today, drawn = false, st = readView(null);
+  let today = fit(localDay()), day = today, picked = today, drawn = false, heard = false, st = readView(null);
   try { st = readView(localStorage.getItem(KEY)); } catch (_) { /* no storage */ }
   const $ = n => root.querySelector(`[data-cal="${n}"]`);
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* no storage */ } };
@@ -83,9 +96,11 @@ export function createCalendar(root) {
         <p class="sub">השעות לפי שעון ישראל. התאריכים נאספו ב־23.12.2026 עד סוף 2027, ועשויים להשתנות. "לא סופי": נמצא רק באתרים שאינם רשמיים. לחוק ה־Clarity אין כרגע מועד הצבעה.
         לבדיקה: <a href="https://www.nyse.com/markets/hours-calendars" target="_blank" rel="noopener">NYSE</a>, <a href="https://www.bls.gov/schedule/2027/home.htm" target="_blank" rel="noopener">BLS</a>, <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noopener">BEA</a>, <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener">הפד</a>.</p></section>`;
     $('date').addEventListener('change', e => go(e.target.value));
+    if (heard) return;
+    heard = true;
     root.addEventListener('click', e => {
       const b = e.target.closest('button');
-      if (!b) return;
+      if (!b || isLite()) return;
       const { cal, mode, off, day: d } = b.dataset;
       if (cal === 'prev') go(plus(day, -1)); else if (cal === 'next') go(plus(day, 1)); else if (cal === 'today') go(today);
       else if (cal === 'only') { st.only = !st.only; keep(); drawAll(); }
@@ -96,8 +111,10 @@ export function createCalendar(root) {
   }
   return {
     render() {
-      if (!drawn) { build(); drawn = true; }
       const now = fit(localDay());   // the page may have stayed open since yesterday
+      root.classList.toggle('lean', isLite());
+      if (isLite()) { root.innerHTML = leanCalendar(now); drawn = false; return; }
+      if (!drawn) { build(); drawn = true; }
       if (now !== today) { if (day === today) day = now; if (picked === today) picked = now; today = now; }
       drawDay(); drawAll();
     },

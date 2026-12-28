@@ -6,7 +6,10 @@ import { SECTOR_ICONS, findIcons } from './sector-icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const COLOUR_NAMES = ['צבע ההדגשה', 'ים', 'זהב', 'שזיף', 'תכלת', 'זית', 'אפור', 'ים עמוק', 'חום'];
-export const signOf = s => `<span class="sec-sign" style="--sec: var(--c${s.color})" aria-hidden="true">${icon(s.icon)}</span>`;
+// Drawings whose middle is not the middle of their square, and how far off it is: [right, down]. Here they stand in a box, where it shows.
+const OFF = { flame: [0, 0.5], radiation: [0, 0.88], wallet: [0.5, 0], 'heart-pulse': [0, 0.5], stethoscope: [0, -0.5], gem: [0, 0.5], hammer: [0, 0.5], car: [0, 1], ship: [0, -0.5], droplets: [0, 0.5], house: [0, -0.5] };
+const centred = id => (OFF[id] ? icon(id).replace('viewBox="0 0 24 24"', `viewBox="${OFF[id].join(' ')} 24 24"`) : icon(id));
+export const signOf = s => `<span class="sec-sign" style="--sec: var(--c${s.color})" aria-hidden="true">${centred(s.icon)}</span>`;
 export const tagOf = s => `<span class="sec-tag">${signOf(s)}<bdi>${esc(s.name)}</bdi></span>`;
 /** For a paper that is in no sector. */
 export const NOWHERE = { name: 'לא משויך', icon: 'shapes', color: 0 };

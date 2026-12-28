@@ -121,7 +121,7 @@ export function createBoards(ctx) {
 
   // ── The records behind a mark ──
   function records(cfg, list, from = D) {
-    const d = from[cfg.dataset], open = ctx.open?.[cfg.dataset], set = new Set(list), rows = d.rows.filter(r => set.has(String(r.id))), cols = Object.entries(d.fields).slice(0, 8).filter(([k]) => rows.some(r => r[k] !== null && r[k] !== undefined));
+    const d = from[cfg.dataset], open = ctx.open?.[cfg.dataset], set = new Set(list), rows = d.rows.filter(r => set.has(String(r.id))), cols = Object.entries(d.fields).filter(([, f]) => !f.old).slice(0, 8).filter(([k]) => rows.some(r => r[k] !== null && r[k] !== undefined));
     const cell = (r, [k, f]) => (r[k] === null || r[k] === undefined ? '–' : f.type === 'num' ? `<bdi>${full(r[k], f.unit)}</bdi>` : f.type === 'date' ? (f.grain ? xLabel(r[k].slice(0, 7), f.grain) : dayLabel(r[k])) : esc(r[k]));
     const sheet = openSheet({ title: cfg.title || 'הרשומות', sub: rows.length === 1 ? 'רשומה אחת' : rows.length + ' רשומות' + (open ? '. ' + open.says : ''), wide: true,
       html: `<div class="table-wrap"><table class="table"><thead><tr>${cols.map(([, f]) => `<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 500).map(r => `<tr${open ? ` class="is-link" tabindex="0" role="button" data-record="${esc(r.id)}"` : ''}>${cols.map(c => `<td${c[1].type === 'num' ? ' class="num"' : ''}>${cell(r, c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > 500 ? `<p class="sheet-note">מוצגות 500 מתוך ${rows.length}.</p>` : ''}` });
@@ -137,11 +137,14 @@ export function createBoards(ctx) {
     const sheet = openSheet({ title: w ? 'עריכת גרף' : 'גרף חדש', wide: true }), body = sheet.body;
     body.classList.add('builder');
     const opt = (v, l, sel) => `<option value="${esc(v)}"${String(sel ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
-    const nums = d => Object.entries(d.fields).filter(([, f]) => f.type === 'num'), cats = d => Object.entries(d.fields).filter(([, f]) => f.type === 'cat');
+    const nums = d => Object.entries(d.fields).filter(([, f]) => f.type === 'num'), cats = d => Object.entries(d.fields).filter(([, f]) => f.type === 'cat' && !f.old);
     // Whatever the change left without meaning is put right before anything is drawn.
     function tidy() {
       if (!D[draft.dataset]) draft.dataset = first.dataset;
       const d = D[draft.dataset];
+      // A field that is not offered any more: the sector of the plan is now simply the sector.
+      const now = k => (d.fields[k]?.old ? 'sector' : k);
+      draft.x = now(draft.x); draft.group = now(draft.group); draft.filters = draft.filters.map(f => ({ ...f, field: now(f.field) }));
       if (draft.x && !d.fields[draft.x]) draft.x = '';
       if (d.fields[draft.x]?.grain === 'month' && ['day', 'week'].includes(draft.grain)) draft.grain = 'month';
       if (draft.group && (!d.fields[draft.group] || draft.group === draft.x)) draft.group = '';
@@ -160,7 +163,7 @@ export function createBoards(ctx) {
           <label class="is-wide">נתונים<select data-ch="dataset">${Object.entries(D).map(([k, v]) => opt(k, `${v.label} (${v.rows.length})`, draft.dataset)).join('')}</select></label>
           ${draft.metrics.map((m, i) => `<div class="metric is-wide"><label>${i ? NTH[i] : 'מה למדוד'}<select data-ch="field" data-i="${i}">${opt('__count', 'מספר רשומות', m.agg === 'count' ? '__count' : m.field)}${nums(d).map(([k, f]) => opt(k, f.label, m.agg === 'count' ? '' : m.field)).join('')}</select></label>${m.agg === 'count' ? '' : `<label>חישוב<select data-ch="agg" data-i="${i}">${C.aggsFor(d.fields[m.field]).map(a => opt(a, C.AGGS[a], m.agg)).join('')}</select></label>`}${draft.metrics.length > 1 ? `<button type="button" class="icon-btn" data-ch="less" data-i="${i}" title="הסרת המדד" aria-label="הסרת המדד ${i + 1}">${icon('x')}</button>` : ''}</div>`).join('')}
           ${draft.metrics.length < C.MAX_METRICS ? `<button type="button" class="btn-ghost is-wide" data-ch="more">+ מדד נוסף (${draft.metrics.length} מתוך ${C.MAX_METRICS})</button>` : ''}
-          <label>לפי<select data-ch="x">${opt('', 'בלי ציר (מספר אחד, או פיזור של שני מדדים)', draft.x)}${Object.entries(d.fields).filter(([, f]) => f.type !== 'num').map(([k, f]) => opt(k, f.label, draft.x)).join('')}</select></label>
+          <label>לפי<select data-ch="x">${opt('', 'בלי ציר (מספר אחד, או פיזור של שני מדדים)', draft.x)}${Object.entries(d.fields).filter(([, f]) => f.type !== 'num' && !f.old).map(([k, f]) => opt(k, f.label, draft.x)).join('')}</select></label>
           ${xf?.type === 'date' ? `<label>כל<select data-ch="grain">${Object.entries(C.GRAINS).filter(([k]) => !xf.grain || !['day', 'week'].includes(k)).map(([k, l]) => opt(k, l, draft.grain)).join('')}</select></label>` : ''}
           <label>פיצול לקבוצות<select data-ch="group">${opt('', 'ללא', draft.group)}${cats(d).filter(([k]) => k !== draft.x).map(([k, f]) => opt(k, f.label, draft.group)).join('')}</select></label>
           <label>סינון<select data-ch="filter">${opt('', 'ללא', ff)}${cats(d).map(([k, f]) => opt(k, f.label, ff)).join('')}</select></label>

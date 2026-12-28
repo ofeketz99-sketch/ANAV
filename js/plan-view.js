@@ -254,10 +254,12 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
       save(P.removePlan(state(), plan.id)); shown = null; render();
     },
   };
+  // For a second plan, the sector a paper has in the active one comes before the one written on the paper.
+  const heldNow = () => { const c = compute(), p = P.activePlan(state()); return { ...c, holdings: c.holdings.map(h => ({ ...h, sector: P.sectorOfPaper(p, h.symbol)?.name || h.sector })) }; };
   function begin(how) {
     creating = false;
     if (how !== 'back') {
-      const s = state(), name = s.plans.length ? `תוכנית ${s.plans.length + 1}` : 'התוכנית שלי', plan = how === 'now' ? P.planFromHoldings(compute(), name) : how === 'template' ? P.templatePlan(name) : P.emptyPlan(name);
+      const s = state(), name = s.plans.length ? `תוכנית ${s.plans.length + 1}` : 'התוכנית שלי', plan = how === 'now' ? P.planFromHoldings(heldNow(), name) : how === 'template' ? P.templatePlan(name) : P.emptyPlan(name);
       save(P.addPlan(s, plan)); shown = plan.id; chosen = null;
     }
     render();
@@ -350,6 +352,8 @@ export function createPlanView({ getStore, setStore, persist, compute, papers, m
   }
   /** The sector of a paper in the active plan, to be shown beside its symbol. */
   const sectorOf = symbol => P.sectorOfPaper(P.activePlan(state()), symbol);
-  const tag = symbol => { const s = sectorOf(symbol); return s ? tagOf(s) : ''; };
-  return { renderCard, renderBuy, needsSector, roomFor, assign: assignActive, sectors: () => P.activePlan(state())?.sectors || [], sectorOf, tag, bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
+  const tag = symbol => { const s = sectorOf(symbol); return tagOf(s || NOWHERE); };
+  /** Whether the sector of a paper is the plan's to say: it is held, or written in the plan. */
+  const owns = symbol => { const p = P.activePlan(state()); return !!p && (p.papers.some(x => x.symbol === symbol) || compute().holdings.some(h => h.symbol === symbol)); };
+  return { renderCard, renderBuy, needsSector, roomFor, assign: assignActive, sectors: () => P.activePlan(state())?.sectors || [], sectorOf, owns, tag, bind, render, undo, canUndo: () => history.length > 0, reset() { history.length = 0; shown = chosen = null; creating = false; undone(); }, active: () => P.activePlan(state()) };
 }

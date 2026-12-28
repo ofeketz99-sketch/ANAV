@@ -132,18 +132,24 @@ export function createAnalysis(ctx) {
   }
 
   // ── A paper's name, sector and kind: for the breakdowns ──
-  const sectorList = () => `<datalist id="sectorList">${[...new Set([...SECTORS, ...Object.values(ctx.portfolio().instruments).map(x => x.sector).filter(Boolean)])].map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
+  // With a plan, the sector of a paper that is held or planned is its sector in the plan, chosen from the plan's own list. Only a paper
+  // that was sold has a written one, and the names of the plan are suggested for it first.
+  const planOf = symbol => { const p = ctx.plan(); return p?.owns(symbol) ? p : null; };
+  const planPick = (p, symbol) => { const at = p.sectorOf(symbol)?.id; return `<select name="planSector" aria-label="סקטור ${esc(symbol)}"><option value="">לא משויך</option>${p.sectors().filter(s => s.id !== 'cash').map(s => `<option value="${esc(s.id)}"${s.id === at ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`; };
+  const setPlanSector = (symbol, id) => { const p = planOf(symbol); if (p && (p.sectorOf(symbol)?.id || '') !== id) p.assign(symbol, id || null); };
+  const sectorList = () => `<datalist id="sectorList">${[...new Set([...(ctx.plan()?.sectors() || []).filter(s => s.id !== 'cash').map(s => s.name), ...SECTORS, ...Object.values(ctx.portfolio().instruments).map(x => x.sector).filter(Boolean)])].map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
   const kindOptions = kind => `<option value="">לא מוגדר</option>${Object.entries(KIND_LABEL).map(([k, l]) => `<option value="${k}"${kind === k ? ' selected' : ''}>${l}</option>`).join('')}`;
   const patchPaper = (symbol, patch) => { const now = ctx.portfolio(); ctx.setPortfolio({ ...now, instruments: { ...now.instruments, [symbol]: { ...E.instrumentOf(now, symbol), symbol, ...patch } } }); };
   function openInstrument(symbol, after = () => {}) {
-    const i = E.instrumentOf(ctx.portfolio(), symbol);
-    const sheet = openSheet({ title: `הגדרות ${symbol}`, sub: 'משמשים לחלוקת התיק לפי סקטור וסוג. לא משנים חישובים.', html: `<form><div class="fields"><label>שם<input name="name" type="text" maxlength="80" value="${esc(i.name)}" /></label>
-      <label>סקטור<input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="טכנולוגיה" /></label>${sectorList()}
-      <label>סוג<select name="kind">${kindOptions(i.kind)}</select></label></div><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
+    const i = E.instrumentOf(ctx.portfolio(), symbol), own = planOf(symbol);
+    const sheet = openSheet({ title: `הגדרות ${symbol}`, sub: own ? 'הסקטור הוא מתוך תכנון התיק, ושינוי כאן משנה גם שם.' : 'משמשים לחלוקת התיק לפי סקטור וסוג. לא משנים חישובים.', html: `<form><div class="fields"><label>שם<input name="name" type="text" maxlength="80" value="${esc(i.name)}" /></label>
+      <label>סקטור${own ? planPick(own, symbol) : `<input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="טכנולוגיה" />`}</label>${sectorList()}
+      <label>סוג נכס<select name="kind">${kindOptions(i.kind)}</select></label></div><div class="form-actions"><button type="submit" class="btn-primary">שמירה</button></div></form>` });
     sheet.body.querySelector('form').addEventListener('submit', e => {
       e.preventDefault();
       const f = e.target.elements;
-      patchPaper(symbol, { name: f.name.value.trim(), sector: f.sector.value.trim(), kind: f.kind.value });
+      patchPaper(symbol, { name: f.name.value.trim(), kind: f.kind.value, ...(f.sector ? { sector: f.sector.value.trim() } : {}) });
+      if (f.planSector) setPlanSector(symbol, f.planSector.value);
       sheet.close();
       after();
     });
@@ -151,8 +157,8 @@ export function createAnalysis(ctx) {
   /** Every paper of the log in one list, the held ones first: each field is saved as it is changed. */
   function openPapers() {
     const pf = ctx.portfolio(), held = new Set(ctx.compute().holdings.map(h => h.symbol)), list = [...new Set(pf.transactions.map(t => t.symbol).filter(Boolean))].sort((a, b) => held.has(b) - held.has(a) || (a < b ? -1 : 1));
-    const sheet = openSheet({ title: 'הגדרות ניירות', sub: 'שם, סקטור וסוג של כל נייר ביומן. כל שינוי נשמר מיד, ומשפיע רק על החלוקות והגרפים.', wide: true, html: list.length ? `${sectorList()}<div class="table-wrap"><table class="table papers"><thead><tr><th>סימול</th><th>שם</th><th>סקטור</th><th>סוג</th></tr></thead><tbody>${list.map(s => { const i = E.instrumentOf(pf, s); return `<tr data-of="${esc(s)}"><td><b dir="ltr">${esc(s)}</b>${held.has(s) ? '<small class="cell-note">מוחזק</small>' : ''}</td><td><input name="name" type="text" maxlength="80" value="${esc(i.name)}" aria-label="שם ${esc(s)}" /></td><td><input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="בחירה או כתיבה" aria-label="סקטור ${esc(s)}" /></td><td><select name="kind" aria-label="סוג ${esc(s)}">${kindOptions(i.kind)}</select></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="ch-none">אין עדיין ניירות ביומן.</p>' });
-    sheet.body.addEventListener('change', e => { const of = e.target.closest('[data-of]')?.dataset.of; if (of) patchPaper(of, { [e.target.name]: e.target.value.trim() }); });
+    const sheet = openSheet({ title: 'הגדרות ניירות', sub: 'שם, סקטור וסוג של כל נייר ביומן. כל שינוי נשמר מיד.' + (ctx.plan() ? ' הסקטור של מניה מוחזקת הוא מתוך תכנון התיק.' : ' הוא משפיע רק על החלוקות והגרפים.'), wide: true, html: list.length ? `${sectorList()}<div class="table-wrap"><table class="table papers"><thead><tr><th>סימול</th><th>שם</th><th>סקטור</th><th>סוג נכס</th></tr></thead><tbody>${list.map(s => { const i = E.instrumentOf(pf, s); return `<tr data-of="${esc(s)}"><td><b dir="ltr">${esc(s)}</b>${held.has(s) ? '<small class="cell-note">מוחזק</small>' : ''}</td><td><input name="name" type="text" maxlength="80" value="${esc(i.name)}" aria-label="שם ${esc(s)}" /></td><td>${planOf(s) ? planPick(planOf(s), s) : `<input name="sector" type="text" maxlength="40" list="sectorList" value="${esc(i.sector)}" placeholder="בחירה או כתיבה" aria-label="סקטור ${esc(s)}" />`}</td><td><select name="kind" aria-label="סוג ${esc(s)}">${kindOptions(i.kind)}</select></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="ch-none">אין עדיין ניירות ביומן.</p>' });
+    sheet.body.addEventListener('change', e => { const of = e.target.closest('[data-of]')?.dataset.of; if (of && e.target.name === 'planSector') setPlanSector(of, e.target.value); else if (of) patchPaper(of, { [e.target.name]: e.target.value.trim() }); });
   }
 
   // ── The dollar rate of the day, for dollar trades that were written without one ──

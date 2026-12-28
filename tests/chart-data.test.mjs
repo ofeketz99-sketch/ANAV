@@ -82,9 +82,9 @@ test('weeks start on Monday; quarters',()=>{
   assert.equal(C.bucket('2026-05-20','quarter'),'2026-Q2');
 });
 
-test('the sector of the plan is a field of its own, beside the one written on the paper',()=>{
+test('a paper has one sector: the one of the plan, and the written one only when the plan does not say',()=>{
   const plan={of:s=>({ALFA:'שבבים'})[s],sectors:[{name:'שבבים',color:2}]},d=C.build({pf,calc,daily:{rows:[]},E,plan});
-  assert.deepEqual(d.trades.rows.map(r=>[r.symbol,r.sector,r.planSector]).sort(),[['ALFA','טכנולוגיה','שבבים'],['BETA','אנרגיה','לא משויך'],['GAMA','לא מוגדר','לא משויך']]);
+  assert.deepEqual(d.trades.rows.map(r=>[r.symbol,r.sector,r.planSector]).sort(),[['ALFA','שבבים','שבבים'],['BETA','אנרגיה','לא משויך'],['GAMA','לא משויך','לא משויך']]);
   assert.equal(d.holdings.rows[0].planSector,'לא משויך');
   assert.equal(C.compute({dataset:'trades',x:'planSector',metrics:[{agg:'count'}],type:'donut'},d).tones['שבבים'],2);
   assert.equal(ds.trades.rows[0].planSector,'אין תוכנית');

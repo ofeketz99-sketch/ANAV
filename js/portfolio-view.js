@@ -96,7 +96,7 @@ export function createPortfolioView({ glide, getStore, setStore, persist, getCur
   const setUi = patch => { setStore({ ...getStore(), investUi: { ...ui(), ...patch } }); persist(); };
   const period = v => PeriodFilter.parse(v === 'performance' ? boards.range() : ui().periods?.[v], E.todayIso());
   const history = createHistory({ state: portfolio, trades: () => computeNow().trades, days: () => ui().customDays || 63, changed: historyCame });
-  const analysis = createAnalysis({ portfolio, compute: computeNow, ui, setUi, period, history, money: m => total(m), setStyle, setPortfolio: next => { save({ ...raw(), ...next }); render(); } });
+  const analysis = createAnalysis({ portfolio, compute: computeNow, ui, setUi, period, history, money: m => total(m), setStyle, plan: () => (plan.active() ? plan : null), setPortfolio: next => { save({ ...raw(), ...next }); render(); } });
   const boards = createBoards({
     get: () => getStore().dashboards, set: d => { setStore({ ...getStore(), dashboards: d }); persist(); },
     period: key => PeriodFilter.parse(key, E.todayIso()), open: { trades: { says: 'לחיצה על עסקה פותחת את הניתוח שלה.', go: r => analysis.openTrade(r.id) } }, hasData: () => portfolio().transactions.length > 0,

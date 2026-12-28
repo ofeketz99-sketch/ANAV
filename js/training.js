@@ -216,12 +216,12 @@ const WERE = {
   'פריצה למעלה': 'פריצה', 'שבירה למטה': 'שבירה', 'RSI תומך בעלייה': 'RSI בעד', 'RSI תומך בירידה': 'RSI בעד', 'RSI': 'RSI בעד', 'RSI נגד עלייה': 'RSI נגד', 'RSI נגד ירידה': 'RSI נגד',
   'פעולת מחיר חיובית': 'מחיר חזק', 'פעולת מחיר שלילית': 'מחיר חלש', 'פעולת מחיר': ['מחיר חזק', 'מחיר חלש'], 'הגעה לתמיכה': 'תמיכה', 'קרוב לתמיכה': 'תמיכה', 'הגעה להתנגדות': 'התנגדות', 'קרוב להתנגדות': 'התנגדות',
   'הימור על היפוך': 'היפוך', 'הימור על היפוך לעלייה': 'היפוך', 'הימור על היפוך לירידה': 'היפוך', 'אין סימני היפוך': 'אין היפוך', 'כניסה אחרי תיקון': 'תיקון', 'כניסה אחרי קפיצה': 'קפיצה',
-  'מחיר מתוח': 'מתוח', 'המחיר עלה יותר מדי': 'מתוח', 'המחיר ירד יותר מדי': 'מתוח', 'יחס משתלם': 'יחס טוב', 'יחס לא משתלם': 'יחס חלש',
+  'אינדיקטורים נגד': 'אינדיקטורים', 'מחיר מתוח': 'מתוח', 'המחיר עלה יותר מדי': 'מתוח', 'המחיר ירד יותר מדי': 'מתוח', 'יחס משתלם': 'יחס טוב', 'יחס לא משתלם': 'יחס חלש',
 };
 export const nowTags = (tags, side) => [...new Set(tags.map(t => (Object.hasOwn(WERE, t) ? [WERE[t]].flat().at(side > 0 ? 0 : -1) : t)))];
-// Only what the user really chose, of 14 reasons there were (27.12.2026); anything else is written in words. What was chosen before is kept as it is.
+// The four the user chose (27.12.2026), of 14 there were; anything else is written in words. What was chosen before is kept as it is.
 // Passing on a chart is not passing on a long or on a short, so a reason is of both sides.
-export const PASSES = ['אין מגמה', 'מתוח', 'אינדיקטורים נגד'];
+export const PASSES = ['אין מגמה', 'מבנה מחיר בעייתי', 'מתוח', 'אינדיקטורים'];
 
 // ── Statistics ──
 // Half of the points of a decision are for care and half for how it ended, so that neither a lucky risk nor a careful loss is all or

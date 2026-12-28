@@ -10,7 +10,7 @@ const round = (r, o = {}) => ({ id: 'r' + ++n, at: '2026-12-23T10:00:00.000Z', s
 
 test('the older reasons of one indicator are counted under the one that replaced them', () => {
   const pass = tags => round(0, { act: 'pass', tags, why: { verdict: 'right' } });
-  const [line] = past([pass(['RSI נגד']), pass(['MACD נגד', 'Stoch RSI נגד']), pass(['אינדיקטורים נגד']), pass(['מתוח'])], 0, ['אינדיקטורים נגד']);
+  const [line] = past([pass(['RSI נגד']), pass(['MACD נגד', 'Stoch RSI נגד']), pass(T.nowTags(['אינדיקטורים נגד'], 1)), pass(['מתוח'])], 0, ['אינדיקטורים']);
   assert.equal(line.n, 3);
 });
 test('every paper of the training has a sector', () => assert.deepEqual(PAPERS.filter(p => sectorOf(p.symbol) === 'אחר').map(p => p.symbol), []));

@@ -288,34 +288,26 @@ async function filings(url, fetchFn, now) {
     return json({ events: [...c.list, ...more.flat()].filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1)) }, 200, { 'cache-control': 'public, max-age=86400' });
   } catch (e) { return json({ error: 'provider', message: String(e.message || e) }, 502); }
 }
-export function resetEventsCache() { events.clear(); numbers = null; }
+export function resetEventsCache() { events.clear(); }
 
 // GET /api/market?reports=AAPL → { symbol, reports:[{ date, after }] }: the days on which a company told its results in the last two years, from its
 //   8-K reports with item 2.02 (Results of Operations). A company the SEC does not know, or one that reports as a foreign one, has an empty list.
-let numbers = null;              // { at, map }: a symbol → the company's number at the SEC
-// The SEC has two lists: a full one as JSON, and an old one as lines of text that misses newer companies and serves when the first does not answer.
-const LISTS = ['https://www.sec.gov/files/company_tickers.json', 'https://www.sec.gov/include/ticker.txt'];
+let numbers = null;              // a symbol → the company's number at the SEC
+// The list comes with the site (tools/sec-numbers.mjs): the SEC does not give it to the cloud.
 export function readNumbers(text) {
   if (String(text).trimStart().startsWith('{')) return new Map(Object.values(JSON.parse(text)).filter(c => c?.ticker && c.cik_str).map(c => [String(c.ticker).toUpperCase(), String(c.cik_str)]));
   return new Map(String(text).split('\n').map(l => l.trim().split(/\s+/)).filter(x => x.length === 2 && /^\d{1,10}$/.test(x[1])).map(([s, n]) => [s.toUpperCase(), n]));
 }
-async function numberOf(symbol, fetchFn, now) {
-  if (!numbers || now - numbers.at > 7 * PROFILE_TTL_MS) {
-    let map = null;
-    for (const list of LISTS) {
-      try { const r = await fetchFn(list, { headers: { 'user-agent': 'market-training-app/1.0' } }); if (r.ok) map = readNumbers(await r.text()); } catch (_) { /* the next list */ }
-      if (map?.size) break;
-    }
-    if (map?.size) numbers = { at: now, map }; else if (!numbers) throw new Error('no list');
-  }
-  return numbers.map.get(symbol.replace(/\./g, '-')) || '';
+async function numberOf(symbol) {
+  numbers ||= readNumbers((await import('../sec-numbers.mjs')).default);
+  return numbers.get(symbol.replace(/\./g, '-')) || '';
 }
 async function reports(url, fetchFn, now) {
   const symbol = (url.searchParams.get('reports') || '').trim().toUpperCase();
   if (!SYMBOL.test(symbol)) return json({ error: 'bad-symbols', bad: [symbol] }, 400);
   const own = PAPERS.find(p => p.symbol === symbol)?.cik;
   try {
-    const id = symbol.endsWith(':TASE') ? '' : own || await numberOf(symbol, fetchFn, now);
+    const id = symbol.endsWith(':TASE') ? '' : own || await numberOf(symbol);
     let list = [];
     if (id) {
       const day = t => new Date(t).toISOString().slice(0, 10), ask = new URL(url);

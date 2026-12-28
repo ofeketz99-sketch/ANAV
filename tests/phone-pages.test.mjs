@@ -38,11 +38,11 @@ test('a report after the close is answered on the next day', () => {
 test('the server gives the days of results alone, and a paper it does not know has none', async () => {
   resetEventsCache();
   const recent = { form: ['8-K', '8-K', '10-Q', '8-K'], filingDate: ['2026-10-29', '2026-09-01', '2026-10-30', '2026-07-30'], acceptanceDateTime: ['2026-10-29T20:30:00.000Z', '2026-09-01T12:00:00.000Z', '2026-10-30T12:00:00.000Z', '2026-07-30T11:00:00.000Z'], items: ['2.02,9.01', '5.02', '', '2.02'] };
-  const asked = [], net = async u => { asked.push(String(u)); return new Response(String(u).includes('company_tickers') ? '' : String(u).includes('ticker.txt') ? 'zzz\t77\nbrk-b\t1067983' : JSON.stringify({ filings: { recent, files: [] } })); };
+  const asked = [], net = async u => { asked.push(String(u)); return new Response(JSON.stringify({ filings: { recent, files: [] } })); };
   const get = async q => (await handle(new Request('https://x.test/api/market?reports=' + q), {}, net, Date.parse('2026-12-28T12:00:00Z'))).json();
   assert.deepEqual((await get('AAPL')).reports, [{ date: '2026-07-30', after: false }, { date: '2026-10-29', after: true }]);
-  assert.ok(!asked.some(u => u.includes('ticker')), 'a big company is known here');
-  assert.equal((await get('ZZZ')).reports.length, 2); assert.deepEqual((await get('NOPE')).reports, []); assert.deepEqual((await get('TEVA:TASE')).reports, []);
+  await get('GEV'); assert.ok(asked.at(-1).includes('1996810') && asked.every(u => u.includes('data.sec.gov')), 'the list of the companies comes with the site');
+  assert.equal((await get('BRK.B')).reports.length, 2); assert.deepEqual((await get('ZZZZZ')).reports, []); assert.deepEqual((await get('TEVA:TASE')).reports, []);
   assert.equal(readNumbers('{"0":{"cik_str":1996810,"ticker":"GEV","title":"x"}}').get('GEV'), '1996810');
   assert.equal(readNumbers('aapl\t320193\nbad line here\n').get('AAPL'), '320193');
 });

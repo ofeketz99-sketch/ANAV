@@ -5,6 +5,7 @@ import { closes, sma, rsi, stochRsi, macd, atr } from './indicators.js';
 import { goodPosition, goodActs } from './training-manage.js';
 import { goodPlans, goodIdea } from './training-plans.js';
 import { goodPatterns } from './patterns.js';
+import { goodOwn } from './own-test.js';
 
 export const BEFORE = 400, AFTER = 60;       // days a chart needs before the decision (a 200 day average and a view), and after it
 export const HOLDS = [60, 120, 250], MOST = 250;   // trading days a position may be held, to choose from; a new chart has them all
@@ -324,7 +325,7 @@ export function readTraining(v) {
     && [r.entry, r.stop, r.target, r.out?.r, r.out?.at].every(Number.isFinite) && (r.hold === undefined || Number.isInteger(r.hold) && r.hold > 0 && r.hold <= FAR)).slice(-LIMIT).map(({ idea, ...r }) => ({ ...r, ...(goodIdea(idea) ? { idea: goodIdea(idea) } : {}), ...(Array.isArray(r.tags) ? { tags: nowTags(r.tags, r.side) } : {}), ...(r.acts === undefined ? {} : { acts: goodActs(r.acts) }) }));
   const t = obj(o.test);
   return {
-    version: 1, rounds, plans: goodPlans(o.plans), patterns: goodPatterns(o.patterns), prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, stops: STOPS.includes(p.stops) ? p.stops : 'events', hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false, ...(obj(p.layout) ? { layout: { order: words(p.layout.order), off: words(p.layout.off) } } : {}) },
+    version: 1, rounds, plans: goodPlans(o.plans), patterns: goodPatterns(o.patterns), own: goodOwn(o.own), prefs: { show: Array.isArray(p.show) ? p.show.filter(x => typeof x === 'string') : ['sma50', 'sma200', 'rsi'], days: [60, 120, 200].includes(p.days) ? p.days : null, pace: PACES.includes(p.pace) ? p.pace : 1, stops: STOPS.includes(p.stops) ? p.stops : 'events', hold: HOLDS.includes(p.hold) ? p.hold : AFTER, tally: p.tally !== false, ...(obj(p.layout) ? { layout: { order: words(p.layout.order), off: words(p.layout.off) } } : {}) },
     test: t && typeof t.id === 'string' && [5, 10, 20].includes(t.size) ? { id: t.id, size: t.size, at: String(t.at || ''), open: openOf(t) } : null,
   };
 }

@@ -3,29 +3,17 @@
 import * as P from './patterns.js';
 import { frame, rangeOf, shiftDay } from './training.js';
 import { DRAWN, PAPERS } from './training-papers.js';
-import { sma } from './indicators.js';
+import { patternChart } from './pattern-chart.js';
 import { dayLabel } from './charts.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const FIRST = 10, MORE = 3, KEPT = 16, AHEAD = 60;   // companies loaded for the first question, for each one after it, and kept at once; days drawn after the purchase
+const FIRST = 10, MORE = 3, KEPT = 16;   // companies loaded for the first question, for each one after it, and kept at once
 const pc = ({ n, right }) => Math.round(100 * right / n) + '%', word = won => (won ? 'הרוויחו' : 'הפסידו');
 
-// ── A chart ──
-/** A chart of a purchase as a drawing. Until it is open nothing in it depends on what followed: the scale is of the days before and of the plan. */
-export function patternChart(f, trade, open, { w = 480, h = 305 } = {}) {
-  const { plan, out } = trade, first = f.at - P.VIEW + 1, step = w / (P.VIEW + AHEAD), before = f.bars.slice(first, f.at + 1), lo = Math.min(plan.stop, ...before.map(b => b[3])), hi = Math.max(plan.target, ...before.map(b => b[2])), pad = (hi - lo) * 0.05;
-  const x = i => (i - first + 0.5) * step, y = v => h * (1 - (v - lo + pad) / (hi - lo + 2 * pad)), n = v => v.toFixed(1), from = x(f.at) + step / 2, wide = Math.max(1, step * 0.68);
-  const candles = (a, b) => ['up', 'down'].map(k => { let wick = '', body = ''; for (let i = a; i <= b; i++) { const [, o, t, l, c] = f.bars[i]; if ((c >= o) !== (k === 'up')) continue; const top = y(Math.max(o, c)); wick += `M${n(x(i))} ${n(y(t))}V${n(y(l))}`; body += `M${n(x(i) - wide / 2)} ${n(top)}h${n(wide)}v${n(Math.max(1, y(Math.min(o, c)) - top))}h${n(-wide)}z`; } return `<path class="tc-wick is-${k}" d="${wick}"/><path class="tc-body is-${k}" d="${body}"/>`; }).join('');
-  const last = open ? f.at + 1 + out.at : f.at, closes = f.bars.slice(0, last + 1).map(b => b[4]), line = (len, cls, a, b) => { const v = sma(closes, len); let d = ''; for (let i = a; i <= b; i++) if (v[i] !== null) d += `${d ? 'L' : 'M'}${n(x(i))} ${n(y(v[i]))}`; return `<path class="pt-avg ${cls}" d="${d}"/>`; };
-  const zone = (a, b, cls) => `<rect class="tc-zone ${cls}" x="${n(from)}" y="${n(Math.min(y(a), y(b)))}" width="${n(w - from)}" height="${n(Math.abs(y(a) - y(b)))}"/>`;
-  const after = open ? `<g class="pt-after">${candles(f.at + 1, last)}${line(200, 'is-long', f.at, last)}${line(50, '', f.at, last)}</g><circle class="pt-end" cx="${n(x(last))}" cy="${n(Math.max(6, Math.min(h - 6, y(out.exit))))}" r="5"/>` : '';
-  return `<svg class="tc pt-chart${open ? ` is-open ${trade.won ? 'is-won' : 'is-lost'}` : ''}" viewBox="0 0 ${w} ${h}" direction="ltr" aria-hidden="true">${zone(plan.target, plan.entry, 'is-target')}${zone(plan.entry, plan.stop, 'is-stop')}<line class="tc-now" x1="${n(from)}" x2="${n(from)}" y1="0" y2="${h}"/>${candles(first, f.at)}${line(200, 'is-long', first, f.at)}${line(50, '', first, f.at)}${after}</svg>`;
-}
-
 /** get(): the saved part · keep(): it was changed · bars(symbol, from, to) · today() · draw(): the page is drawn again · shown(): is this screen the one in sight. */
-export function createPatterns({ root, get, keep, bars, today, draw, shown }) {
+export function createPatterns({ root, get, keep, bars, today, draw, shown, own }) {
   const pool = new Map(), prices = new Map();   // the days to choose from, and the prices themselves, of the companies that were loaded
   let state = 'idle', frames = null, open = false, looking = null, serial = 0, fresh = null, since = 0;   // looking: { test, at } a question of a finished test, or { test } its summary
 
@@ -46,7 +34,7 @@ export function createPatterns({ root, get, keep, bars, today, draw, shown }) {
     while (pool.size > KEPT) { const old = pool.keys().next().value; pool.delete(old); prices.delete(old); }
     return got.find(x => x.status === 'rejected')?.reason;
   }
-  const make = () => P.pickFive(pool, { used: P.usedOf(get()), check: c => P.holds(prices.get(c.symbol), c) });
+  const make = () => P.pickFive(pool, { used: P.usedOf(get()), chance: P.chanceOf(get()), check: c => P.holds(prices.get(c.symbol), c) });
   /** The charts of a question. Those of an old one are asked for again. */
   const framesOf = q => Promise.all(q.five.map(async k => {
     const [symbol, date] = k.split(' '), { from, to } = rangeOf(date), end = shiftDay(today(), -1), f = frame(prices.get(symbol) || await bars(symbol, from, to < end ? to : end), date);
@@ -136,12 +124,13 @@ export function createPatterns({ root, get, keep, bars, today, draw, shown }) {
   }
   function home() {
     const { tests } = get(), r = P.rightOf(tests.flatMap(t => t.list));
-    return `<section class="card empty-card"><h2>זיהוי תבניות</h2><p class="sub">בכל שאלה חמישה גרפים דומים של חברות שונות, שבכולם אותה קנייה נגמרה אותו דבר. מחליטים אם הן הרוויחו או הפסידו, ומיד רואים מה קרה.</p>${starts()}</section>
-      ${r.n ? `<section class="card"><h2>כמה טוב אני מזהה</h2><div class="tr-halves"><div>${facts(r)}<p class="sub">${say1(r)}</p></div><div>${kinds(r)}<p class="sub">שורה דהויה: פחות מ־10 שאלות.</p></div></div></section>
+    return `<div class="pt-two"><section class="card empty-card"><h2>חמישה גרפים דומים</h2><p class="sub">בכל שאלה חמישה גרפים דומים של חברות שונות ומשנים שונות, שבכולם אותה קנייה נגמרה אותו דבר. מחליטים אם הן הרוויחו או הפסידו, ומיד רואים מה קרה.</p>${starts()}</section>${own.card()}</div>
+      ${own.past()}${r.n ? `<section class="card"><h2>כמה טוב אני מזהה תבניות</h2><div class="tr-halves"><div>${facts(r)}<p class="sub">${say1(r)}</p></div><div>${kinds(r)}<p class="sub">שורה דהויה: פחות מ־10 שאלות.</p></div></div></section>
       <section class="card"><h2>בחינות התבניות שלי</h2><div class="table-wrap tr-tall"><table class="table"><thead><tr><th>תאריך</th><th>שאלות</th><th>נכונות</th></tr></thead><tbody>${tests.toReversed().map(t => { const x = P.rightOf(t.list); return `<tr class="is-link" tabindex="0" role="button" data-pt-test="${esc(t.id)}"><td>${dayLabel(new Date(t.at).toLocaleDateString('sv'))}</td><td>${x.n}${x.n < t.size ? ` מתוך ${t.size}` : ''}</td><td><b>${x.right}</b> (${pc(x)})</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
   }
   function page() {
     const p = get(), t = p.open;
+    if (!t && !looking) { const mine = own.page(); if (mine) return mine; }
     if (t) {
       if (state === 'idle') { queueMicrotask(question); state = 'load'; }
       const at = t.list.length + (open ? 0 : 1), last = t.list.length >= t.size;
@@ -182,5 +171,5 @@ export function createPatterns({ root, get, keep, bars, today, draw, shown }) {
     if (state === 'ask' && e.key !== ' ') { e.preventDefault(); say(e.key === '1'); }
     else if (state === 'told' && e.key === ' ' && performance.now() - since > 200) { e.preventDefault(); next(); }
   });
-  return { page, leaveLook: () => { looking = null; }, reset: () => { serial++; state = 'idle'; frames = null; open = false; looking = null; } };
+  return { page, leaveLook: () => { looking = null; own.leaveLook(); }, reset: () => { own.reset(); serial++; state = 'idle'; frames = null; open = false; looking = null; } };
 }

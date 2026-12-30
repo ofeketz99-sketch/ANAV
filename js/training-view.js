@@ -22,6 +22,7 @@ import { seenOf } from './training-extremes.js';
 import { extremesCard, drawThumbs } from './training-extremes-view.js';
 import { plansPage, pressPlan } from './training-plans-view.js';
 import { createPatterns } from './patterns-view.js';
+import { createOwn } from './own-test-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -53,7 +54,10 @@ export function createTraining({ get, set, onTab }) {
   }
 
   // The pattern test keeps to itself: its answers are not decisions, so no other statistics count them.
-  const patterns = createPatterns({ root, get: () => s.patterns, keep: save, bars, today, draw: () => { if (view === 'patterns') render(); }, shown: () => view === 'patterns' });
+  const there = { root, keep: save, draw: () => { if (view === 'patterns') render(); }, shown: () => view === 'patterns' };
+  // The open test is left out, because its ends are told only when it is over.
+  const own = createOwn({ ...there, get: () => s.own, rounds: () => [...T.practiceOf(s), ...T.testsOf(s).flatMap(t => t.rounds)], frameOf: r => frameOf(r), planName: r => s.plans.find(p => p.id === r.idea?.id)?.name, endText: r => endText(r) });
+  const patterns = createPatterns({ ...there, get: () => s.patterns, bars, today, own });
 
   // ── Prices ──
   async function bars(symbol, from, to) {

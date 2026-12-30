@@ -4,7 +4,7 @@ import { atr, sma } from './indicators.js';
 import { BEFORE, AFTER, firstPlan, play, frame } from './training.js';
 
 export const FIVE = 5, VIEW = 90, SIZES = [5, 10, 20];   // charts in a question; days that are seen before the purchase, and compared
-const PARTS = 30, STEP = 3, ALIKE = 0.8, CLOSE = 0.88, SPAN = 1.5, APART = 90, TRIES = 80;   // points of a shape · days between two that are measured · the least and the wanted likeness · how different the height of two shapes may be · days between two of the five
+const PARTS = 30, STEP = 3, ALIKE = 0.8, CLOSE = 0.88, SPAN = 1.5, APART = 90, ERA = 730, TRIES = 80;   // points of a shape · days between two that are measured · the least and the wanted likeness · how different the height of two shapes may be · days between two that are not the same chart, and between two of the five, so that each is of another time in the market
 const LIMIT = 60, DAY = 864e5, daysOf = d => Date.parse(d + 'T00:00:00Z') / DAY;
 
 /** The patterns, by where the price stood on the day before the purchase: [name, what is seen in it]. */
@@ -60,14 +60,14 @@ const key = c => c.symbol + ' ' + c.date, any = (l, random) => l[Math.floor(rand
 /**
  * Five charts that look alike and ended the same way: { won, kind, five: ['SYMBOL date'], like: [how many others looked like them, how many of those gained], alike }, or null.
  * pool: Map of a company's symbol to its days (scan). used: charts that were already shown, which do not come back.
- * How it ended is drawn first, so gains and losses come as often as each other and always giving one answer brings half.
+ * chance: how likely a question of gains is (chanceOf). How it ended is drawn first, so that always giving one answer brings half.
  * Five whose look mostly ended the other way are passed over: the answer would be the exception, and the lesson of it wrong.
  */
-export function pickFive(pool, { used = [], random = Math.random, check = () => true } = {}) {
+export function pickFive(pool, { used = [], chance = 0.5, random = Math.random, check = () => true } = {}) {
   const was = new Map();
   for (const u of used) { const [symbol, date] = u.split(' '); was.set(symbol, [...(was.get(symbol) || []), daysOf(date)]); }
   const all = [...pool.values()].flat(), fresh = c => !was.get(c.symbol)?.some(d => Math.abs(d - daysOf(c.date)) < APART);
-  for (const won of random() < 0.5 ? [true, false] : [false, true]) {
+  for (const won of random() < chance ? [true, false] : [false, true]) {
     const mine = all.filter(c => c.won === won && fresh(c)), by = Object.groupBy(mine, c => c.kind), usual = Object.fromEntries(Object.keys(by).map(k => { const l = all.filter(c => c.kind === k); return [k, l.filter(c => c.won).length / l.length]; }));
     if (!mine.length) continue;
     let best = null;
@@ -76,7 +76,7 @@ export function pickFive(pool, { used = [], random = Math.random, check = () => 
       const five = [first];
       let least = 1;
       for (const [c, a] of by[kind].filter(c => c.symbol !== first.symbol).map(c => [c, like(c)]).filter(x => x[1] >= ALIKE).sort((a, b) => b[1] - a[1])) {
-        if (five.some(x => x.symbol === c.symbol || Math.abs(daysOf(x.date) - daysOf(c.date)) < APART)) continue;
+        if (five.some(x => x.symbol === c.symbol || Math.abs(daysOf(x.date) - daysOf(c.date)) < ERA)) continue;
         five.push(c);
         least = a;
         if (five.length === FIVE) break;
@@ -109,6 +109,11 @@ export function goodPatterns(v) {
   return { tests: (Array.isArray(o.tests) ? o.tests : []).map(goodTest).filter(t => t?.list.length).slice(-LIMIT), open: open ? { ...open, now: goodAsk(o.open.now) } : null };
 }
 export const usedOf = p => [...p.tests.slice(-10), ...(p.open ? [p.open] : [])].flatMap(t => [...t.list, ...(t.now ? [t.now] : [])]).flatMap(q => q.five);
+/** How likely the next question is one of gains: less after more of them among the last ten, so that they do not come in a row, and never certain, so that counting does not give the answer. */
+export function chanceOf(p) {
+  const l = [...p.tests.slice(-3), ...(p.open ? [p.open] : [])].flatMap(t => t.list).slice(-10), more = l.filter(q => q.won).length - l.filter(q => !q.won).length;
+  return Math.max(0.1, Math.min(0.9, 0.5 - 0.15 * more));
+}
 export const SOME = 20;   // answers before a rate says something
 /** What a list of answers shows: { n, right, gained, lost, kinds }, each part { n, right }. A guess is right half of the time. */
 export function rightOf(list) {

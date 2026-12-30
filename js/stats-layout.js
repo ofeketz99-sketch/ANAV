@@ -2,11 +2,12 @@
 // Kept apart from the page, so the window that arranges it (home-layout.js) shows the rows exactly as they will be.
 import { arrangeWindow, layoutOf, picture } from './home-layout.js';
 
-export const CHAPTERS = [['time', 'לאורך זמן'], ['works', 'מה עובד'], ['hold', 'סטופ, אינדיקטורים וניהול'], ['market', 'תנאי השוק'], ['score', 'ההחלטות והציון']];
+export const CHAPTERS = [['time', 'לאורך זמן'], ['big', 'העסקאות הגדולות'], ['works', 'מה עובד'], ['hold', 'סטופ, אינדיקטורים וניהול'], ['market', 'תנאי השוק'], ['score', 'ההחלטות והציון']];
 /** [id, name, its chapter, what its sketch shows, 'half' for one that shares a row with the halves beside it], in the order before anyone changes it. */
 export const CARDS = [
   ['found', 'מסקנות', '', 'table'], ['kpis', 'המספרים הראשיים', '', 'kpis'],
   ['trades', 'העסקאות לפי הסדר', 'time', 'line'], ['avg', 'תשואה ממוצעת מצטברת', 'time', 'line', 'half'], ['win', 'אחוז הצלחה', 'time', 'line', 'half'], ['size', 'גודל התוצאות', 'time', 'bars', 'half'], ['rows', 'הנתונים בטבלה', 'time', 'table'], ['months', 'לפי חודש', 'time', 'table'],
+  ['gains', 'הרווחים הגדולים', 'big', 'line'], ['losses', 'ההפסדים הגדולים', 'big', 'line'],
   ['plans', 'אסטרטגיות לאורך זמן', 'works', 'line'],
   ['manage', 'כניסה מול ניהול', 'hold', 'kpis'], ['trail', 'סטופ נגרר', 'hold', 'table'], ['stops', 'הסטופ הראשוני', 'hold', 'bars'], ['signs', 'האינדיקטורים', 'hold', 'dots'],
   ['sides', 'לונג מול שורט', 'market', 'table', 'half'], ['trend', 'עם מגמת המניה או נגדה', 'market', 'table', 'half'], ['state', 'מצב השוק', 'market', 'table', 'half'], ['against', 'עם השוק או נגדו', 'market', 'table', 'half'], ['sectors', 'לפי סקטור', 'market', 'bars'],
@@ -14,7 +15,7 @@ export const CARDS = [
 ];
 export const IDS = CARDS.map(c => c[0]);
 const OF = Object.fromEntries(CARDS.map(c => [c[0], c]));
-const DEEP = new Set(['stops', 'signs', 'sides', 'trend', 'state', 'against', 'sectors']);
+const DEEP = new Set(['gains', 'losses', 'stops', 'signs', 'sides', 'trend', 'state', 'against', 'sectors']);
 export const statsLayout = saved => layoutOf(saved, IDS);
 
 /**

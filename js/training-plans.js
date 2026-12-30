@@ -61,8 +61,8 @@ export const cleanRules = l => (Array.isArray(l) ? l : []).map(x => text(x, 90))
 /** The saved strategies: [{ id, name, side: 1 long, -1 short, 0 both, rules, v, old }]. v goes up when the rules change; old: put away. */
 export const goodPlans = l => (Array.isArray(l) ? l : []).filter(p => p && typeof p.id === 'string' && text(p.name, 40) && [1, -1, 0].includes(p.side))
   .map(p => ({ id: p.id, name: text(p.name, 40), side: p.side, rules: cleanRules(p.rules), v: Number.isInteger(p.v) && p.v > 0 ? p.v : 1, ...(p.old ? { old: true } : {}) }));
-/** What is kept with an entry: { id, v, ok: were all the rules there, sure: 1 to 3 }, or null. */
-export const goodIdea = i => (i && typeof i.id === 'string' && i.id && Number.isInteger(i.v) ? { id: i.id, v: i.v, ok: i.ok === true, ...([1, 2, 3].includes(i.sure) ? { sure: i.sure } : {}) } : null);
+/** What is kept with an entry: { id, v, ok: were all the rules there, miss: the words of those that were not (kept since 30.12.2026), sure: 1 to 3 }, or null. */
+export const goodIdea = i => (i && typeof i.id === 'string' && i.id && Number.isInteger(i.v) ? { id: i.id, v: i.v, ok: i.ok === true, ...(cleanRules(i.miss).length ? { miss: cleanRules(i.miss) } : {}), ...([1, 2, 3].includes(i.sure) ? { sure: i.sure } : {}) } : null);
 export const plansFor = (plans, side) => plans.filter(p => !p.old && (!p.side || p.side === side));
 /** The entries of a strategy by its rules of today; those of its earlier rules stay in the log and are not counted. */
 export const roundsOf = (plan, rounds) => rounds.filter(r => entered(r) && r.idea?.id === plan.id && r.idea.v === plan.v);

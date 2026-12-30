@@ -15,9 +15,11 @@ import { openMemory } from './training-memory.js';
 import { insight, better, helper, past, marketOn, LEAST, FEW } from './training-insight.js';
 import { progress } from './training-progress.js';
 import { motionOff } from './motion.js';
-import { plansFor, goodIdea, roundsOf } from './training-plans.js';
+import { plansFor, goodIdea, roundsOf, entered } from './training-plans.js';
 import { VERSUS, numbers as progressNumbers, overTimeCards, strategiesCard, drawPlots } from './training-stats-view.js';
 import { statsLayout, statsPageOf, chaptersOn, arrangeStats } from './stats-layout.js';
+import { seenOf } from './training-extremes.js';
+import { extremesCard, drawThumbs } from './training-extremes-view.js';
 import { plansPage, pressPlan } from './training-plans-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -88,9 +90,12 @@ export function createTraining({ get, set, onTab }) {
   async function settle(list) {
     for (const r of list.filter(x => !x.why && !asked.has(x.id))) { asked.add(r.id); try { await explain(r.id, await frameOf(r)); } catch (_) { /* asked again on the next visit */ } }
   }
-  // Positions from before a following stop was measured are measured here, once, and the page is drawn again when they are all done.
-  const lacks = r => M.canTrail(r) && !r.out.trails || M.untraced(r), noTrail = r => lacks(r) && !tried.has(r.id), tried = new Set();
-  const trailOn = (r, f) => { r.out = { ...r.out, trails: r.out.trails || M.trailed(r, f, r.out.at), ...M.traced(r, f, r.acts || [], r.out.fill || r.entry) }; };
+  // What only the prices tell of an entry (a following stop, and what the chart was like) is measured here for entries that do not have it, once, and the page is drawn again when they are all done.
+  const lacks = r => M.canTrail(r) && !r.out.trails || M.untraced(r) || entered(r) && !r.seen, noTrail = r => lacks(r) && !tried.has(r.id), tried = new Set();
+  const trailOn = (r, f) => {
+    if (M.canTrail(r)) r.out = { ...r.out, trails: r.out.trails || M.trailed(r, f, r.out.at), ...M.traced(r, f, r.acts || [], r.out.fill || r.entry) };
+    if (entered(r)) r.seen = seenOf(r, f);
+  };
   async function measure(list) {
     let done = 0;
     for (const r of list.filter(noTrail).slice(-60)) {
@@ -209,12 +214,13 @@ export function createTraining({ get, set, onTab }) {
   const toAsk = () => { const grid = root.querySelector('.tr-grid'); if (grid && !beside(grid) && !now()?.asking) $('trainSide').scrollIntoView({ block: 'nearest' }); };
   function reached(c) {
     if (c.sim.over && c.shown > c.sim.out.at) {
-      const { id } = record(c, 'enter', { ...c.sim.out, ...(M.AFTER_ENTRY.includes(c.sim.out.kind) ? {} : M.traced(c.plan, c.f, c.acts, c.sim.out.fill)), trails: M.trailed(c.plan, c.f, c.sim.out.at) });
+      const r = record(c, 'enter', { ...c.sim.out, ...(M.AFTER_ENTRY.includes(c.sim.out.kind) ? {} : M.traced(c.plan, c.f, c.acts, c.sim.out.fill)), trails: M.trailed(c.plan, c.f, c.sim.out.at) });
+      if (entered(r)) r.seen = seenOf(r, c.f);
       follow(c);
       c.phase = 'ended';
       s.test.open = null;
       save();
-      explain(id, c.f);
+      explain(r.id, c.f);
     } else ask1(c, whyNow(c));
     run(false);
     keep(c);
@@ -584,7 +590,7 @@ export function createTraining({ get, set, onTab }) {
   // The rules of a strategy are marked as met from the start, and what is not there is unmarked (c.met).
   const waysFor = side => plansFor(s.plans, side);
   const wayOf = c => (c.pick && c.way ? waysFor(c.pick).find(p => p.id === c.way) : undefined);
-  const ideaNow = c => { const p = wayOf(c); return p ? goodIdea({ id: p.id, v: p.v, ok: p.rules.every((_, i) => c.met.includes(i)) }) : null; };
+  const ideaNow = c => { const p = wayOf(c); return p ? goodIdea({ id: p.id, v: p.v, ok: p.rules.every((_, i) => c.met.includes(i)), miss: p.rules.filter((_, i) => !c.met.includes(i)) }) : null; };
   const canDo = (c, act) => (act === 'pass' ? c.pick === 0 : !!c.pick && c.way !== undefined);
   function planSide(c) {
     const act = c.pick === 0 ? 'pass' : 'enter', p = wayOf(c), list = c.pick ? waysFor(c.pick) : [], ready1 = canDo(c, act), to = c.plan.side > 0 ? 'לונג' : 'שורט';
@@ -730,7 +736,7 @@ export function createTraining({ get, set, onTab }) {
     if (j) out.push(fact('יום חריג', `${ltr(signed(j.move) + '%')} ב־${day(j.date)}`, esc(w.text) + (w.filed ? ` (${day(w.filed)})` : '')));
     if (w && w.market !== null) out.push(fact('השוק, S&amp;P 500', ltr(signed(w.market) + '%')));
     const way = r.idea && s.plans.find(p => p.id === r.idea.id);
-    if (way) out.push(fact('אסטרטגיה', esc(way.name), r.idea.ok ? 'כל הכללים סומנו' : 'לא כל הכללים סומנו'));
+    if (way) out.push(fact('אסטרטגיה', esc(way.name), r.idea.ok ? 'כל הכללים סומנו' : r.idea.miss ? `לא התקיים: ${r.idea.miss.map(esc).join(' · ')}` : 'לא כל הכללים סומנו'));
     const points = T.pointsOf(r);
     out.push(points === null ? fact('בציון', word(r)) : fact('בציון', `${points} מתוך 100`, [word(r).replace(', חצי ניקוד', ''), ...T.risksOf(r).map(k => RISKS[k])].join('. ')));
     return `<dl class="tr-facts">${out.join('')}</dl>`;
@@ -944,9 +950,10 @@ export function createTraining({ get, set, onTab }) {
     const avgCell = (v, max) => `<td class="tr-avg ${tone(v)}">${v === null ? '–' : `<span class="tr-beside">${R(v)}<span class="tr-track is-two" dir="ltr" aria-hidden="true"><i class="${v < 0 ? 'is-low' : 'is-good'}" style="--w:${(50 * Math.abs(v) / max).toFixed(1)}%"></i></span></span>`}</td>`;
     const table = (head, rows) => `<div class="table-wrap"><table class="table"><thead><tr><th>${head}</th><th>כניסות</th><th>ברווח</th><th>ממוצע</th><th>הכניסה מול אקראי</th></tr></thead><tbody>${rows.map(r => `<tr${r.n < FEW ? ' class="is-few"' : ''}><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.win === null ? '–' : Math.round(r.win * 100) + '%'}</td>${avgCell(r.avg, most(rows.map(q => q.avg)))}<td class="${tone(r.edge)}">${r.n ? R(r.edge) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
     const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`, none = t => `<p class="sub">${t}</p>`, wait = none(spyFailed ? 'מחירי S&P 500 לא נטענו, ולכן אי אפשר לדעת מה היה מצב השוק.' : 'טוען את מחירי S&P 500…');
+    const extremes = way => extremesCard(list, way, { on: spyOn, plans: s.plans, drawn });
     const { lately, ...time } = overTimeCards(list, look.unit);
     return { lead: { time: lately }, cards: {
-      found: found(list, ['sides']), kpis: progressNumbers(list, look.unit, kpi), ...time,
+      found: found(list, ['sides']), kpis: progressNumbers(list, look.unit, kpi), ...time, gains: extremes(1), losses: extremes(-1),
       plans: strategiesCard(look.plan ? s.plans.filter(p => p.id === look.plan) : s.plans, list),
       manage: manageCard(list), trail: trailCard(list), stops: card('הסטופ הראשוני', stopCard(x.stops, avgCell, most)), signs: card('האינדיקטורים', signCard(x.signs, avgCell, most)),
       sides: card('לונג מול שורט', none(better(x.sides.map(r => ({ ...r, name: 'ב' + r.name })))) + table('הכיוון', x.sides)),
@@ -958,6 +965,7 @@ export function createTraining({ get, set, onTab }) {
     }, foot: { market: `<section class="card">${none(`שוק עולה: S&P 500 מעל ממוצע 200 הימים שלו. נגד השוק: לונג בשוק יורד או שורט בשוק עולה. שורה דהויה: פחות מ־${FEW} כניסות, כיוון לבדיקה ולא מסקנה. ${VERSUS}`)}</section>` } };
   }
   const memory = () => `<button type="button" class="btn-ghost" data-do="memory" title="ניהול הזיכרון" aria-label="ניהול הזיכרון">${icon('sliders-horizontal')} <span>ניהול הזיכרון</span></button>`;
+  let cameFrom = '';   // the card of the statistics a trade was opened from, to come back to
   let onStats = () => true;   // whether a card of the statistics has anything to show now
   function statsPage() {
     if (cur.review?.from === 'stats') return board(cur.review);
@@ -970,7 +978,8 @@ export function createTraining({ get, set, onTab }) {
     const body = all ? statsPageOf(now, all.cards, all) || '<section class="card empty-card"><h2>כל הכרטיסים מוסתרים</h2><button type="button" class="btn-primary" data-do="arrange">סידור המסך</button></section>' : `<section class="card empty-card"><h2>${st.n ? 'עוד אין כניסות לנתח' : look.plan || look.side ? 'אין נתונים בסינון הזה' : 'עוד אין בחינות גמורות'}</h2><p class="sub">הנתונים מופיעים אחרי הבחינה הראשונה שמסתיימת.</p><button type="button" class="btn-primary" data-tab="test">לבחינה</button></section>`;
     return pick + body + (all ? '' : testList(T.testsOf(s)));
   }
-  const plots = () => { if (view === 'stats' && !cur.review) drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); };
+  const drawn = new Map();   // the small charts of the big gains and losses, by round
+  const plots = () => { if (view !== 'stats' || cur.review) return; drawPlots(root, { list: counted(), plans: s.plans, unit: look.unit }); drawThumbs(root, { find: id => s.rounds.find(r => r.id === id), frameOf, drawn }); };
   function rows(list, title, max = list.length, numbered = false, tools = '') {
     return `<section class="card">${tools ? `<div class="data-head"><h2>${title}</h2>${tools}</div>` : `<h2>${title}</h2>`}<div class="table-wrap"><table class="table"><thead><tr><th>${numbered ? '#' : 'מתי'}</th><th>מניה</th><th>החלטה</th><th>תוצאה</th><th>דולר</th><th class="is-more">אסטרטגיה / סיבות</th></tr></thead><tbody>${list.slice(0, max).map((r, i) => {
       const v = T.verdictOf(r), none = ['unfilled', 'void'].includes(r.out.kind), y = T.yieldOf(r);
@@ -1022,7 +1031,7 @@ export function createTraining({ get, set, onTab }) {
     skip: () => { const c = now(); c.shown = c.until; if (c.phase === 'manage') reached(c); else end(c); },
     rest: () => { const c = now(); c.shown = limit(c); draw(); side(); },
     again: () => { const c = now(); c.phase = 'replay'; c.shown = 0; side(); draw(); run(true); },
-    back: () => { const from = cur.review?.from; cur.review = null; render(); if (from === 'stats') root.querySelector('[data-plot="trades"]')?.parentElement.scrollIntoView({ block: 'center' }); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
+    back: () => { const from = cur.review?.from; cur.review = null; render(); if (from === 'stats') (cameFrom && root.querySelector(`[data-big="${cameFrom}"]`) || root.querySelector('[data-plot="trades"]')?.parentElement)?.scrollIntoView({ block: 'center' }); }, tests: () => { testShown = null; cur.review = null; setView('test'); scrollTo({ top: 0 }); }, before: () => move(-1), after: () => move(1), more: () => { logMax += 100; render(); },
     retry: () => { const c = now(); if (c.mode === 'review') review(c.round.id, c.from, c.list); else load(s.test?.open); },
     stop: async () => {
       const n = answered();
@@ -1098,7 +1107,7 @@ export function createTraining({ get, set, onTab }) {
     else if (d.size) start(Number(d.size));
     else if (d.log) { logOf = d.log; logMax = 60; render(); }
     else if (d.tab) onTab(d.tab);
-    else if (d.round) review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : view === 'stats' ? counted().filter(r => r.act === 'enter').toSorted((a, b) => (a.at < b.at ? -1 : 1)) : logList()).map(r => r.id));
+    else if (d.round) { cameFrom = b.closest('[data-big]')?.dataset.big || ''; review(d.round, view, c?.mode === 'review' ? c.list : (view === 'test' ? T.testsOf(s).find(t => t.id === testShown).rounds : view === 'stats' ? counted().filter(r => r.act === 'enter').toSorted((a, b) => (a.at < b.at ? -1 : 1)) : logList()).map(r => r.id)); }
     else if (d.test) { testShown = d.test; cur.review = null; if (view === 'test') render(); else onTab('test'); scrollTo({ top: 0 }); }
   }
   root.addEventListener('click', press);
@@ -1148,5 +1157,5 @@ export function createTraining({ get, set, onTab }) {
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (now()?.f) { fit(); split(); draw(); } plots(); }, 120); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) run(false); });
-  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; frames.clear(); asked.clear(); tried.clear(); } };
+  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; frames.clear(); drawn.clear(); asked.clear(); tried.clear(); } };
 }

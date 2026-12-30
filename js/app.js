@@ -1368,7 +1368,7 @@ const quiz = createQuiz({ get: () => store.quiz, set: q => { store.quiz = q; per
 const training = createTraining({ get: () => store.training, set: t => { store.training = t; persist(); }, onTab: v => go('#training/' + v) });
 const calendar = createCalendar($('calendarBody'));
 const SHELL_KEY = 'anav.shell.v1';
-const TRAIN_VIEWS = ['test', 'plans', 'stats', 'log'];
+const TRAIN_VIEWS = ['test', 'patterns', 'plans', 'stats', 'log'];
 // An opening screen chosen when it was a screen of its own is now the screen it became a part of.
 function startNow() {
   const start = store.settings?.start, [head, sub] = (start || '').slice(1).split('/'), now = { portfolio: PORT_PART, budgets: BUDGET_PART }[head]?.[sub];
@@ -1553,7 +1553,7 @@ function pagesNow(now = pageNow()) {
   const calcs = ['#calcs', ...[...document.querySelectorAll('.tree [data-area="calc"] a')].map(a => a.getAttribute('href'))];
   if (now !== '#calcs' && calcs.includes(now) && !(isLite() && now === '#position')) return isLite() ? [] : calcs;
   // A finger on the test holds the chart, so it is left by its tabs only.
-  if (now.startsWith('#training/')) return now === '#training/test' ? [] : ['#training/plans', '#training/stats', '#training/log'];
+  if (now.startsWith('#training/')) return now === '#training/test' ? [] : ['#training/patterns', '#training/plans', '#training/stats', '#training/log'];
   if (isLite()) return ['#home', ...tabs('portTabs', 'portTab', 'portfolio'), '#position', '#budgets/month'];
   return ['#home', ...tabs('portTabs', 'portTab', 'portfolio'), ...tabs('budTabs', 'tab', 'budgets'), '#calcs', '#more'];
 }
@@ -1666,7 +1666,7 @@ const palette = createPalette({
     ...AREAS.flatMap(a => [...a.list.querySelectorAll(':scope > li > a')].map(x => ({ title: x.textContent.trim(), also: WAS[x.getAttribute('href')], group: a.title, icon: x.querySelector('[data-icon]').dataset.icon, first: true, run: () => go(x.getAttribute('href')) }))),
     { title: 'בית', group: 'מסך', icon: 'house', first: true, run: () => go('#home') }, { title: 'שאלון אפיון פיננסי', also: 'הציון הפיננסי המנטלי תוכן', group: 'תוכן', icon: 'list-checks', first: true, run: () => go('#quiz') },
     { title: 'לוח המסחר', also: 'לוח שנה וול סטריט ימי מסחר חגים אינפלציה ריבית מדד פד CPI PCE FOMC Clarity', group: 'תוכן', icon: 'calendar-days', first: true, run: () => go('#calendar') },
-    ...[['test', 'אימון ובחינת פוזיציות'], ['plans', 'אסטרטגיות מסחר: מה עובד'], ['stats', 'סטטיסטיקת הבחינות'], ['log', 'יומן הבחינות']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'test', run: () => go('#training/' + v) })),
+    ...[['test', 'אימון ובחינת פוזיציות'], ['patterns', 'בחינת זיהוי תבניות בגרפים'], ['plans', 'אסטרטגיות מסחר: מה עובד'], ['stats', 'סטטיסטיקת הבחינות'], ['log', 'יומן הבחינות']].map(([v, title]) => ({ title, also: 'גרף נרות סימולציה ריפליי', group: 'אימון מסחר', icon: 'candles', first: v === 'test', run: () => go('#training/' + v) })),
     ...Object.keys(CALCS).flatMap(k => scenariosOf(k).map(s => ({ title: s.name, group: 'תרחיש · ' + nameOf(k), icon: 'bookmark', run: () => { go('#' + k); loadScenario(s.id); } }))),
     ...portfolioView.symbols().map(s => ({ title: s.symbol, also: s.name, group: s.held ? 'סימול · מוחזק' : 'סימול · ביומן', icon: 'circle-dollar-sign', run: () => showSymbol(s) })),
     ...[['קבצים וגיבוי', 'folder-open', () => openFiles()], ['ייבוא קבצים', 'download', () => pickFiles()], ['הוצאה חדשה', 'coins', () => $('quickPanel').hidden && $('quickToggle').click()], ['ייצוא ל־Excel', 'file-spreadsheet', exportExcel], ['הורדת גיבוי', 'upload', saveBackup], ['שחזור מגיבוי', 'rotate-ccw', () => $('restoreFile').click()], ['הדף הזה ל־PDF או להדפסה', 'printer', () => exportPage('pdf')], ['הדף הזה ל־Excel', 'file-up', () => exportPage('excel')],

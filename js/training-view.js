@@ -21,6 +21,7 @@ import { statsLayout, statsPageOf, chaptersOn, arrangeStats } from './stats-layo
 import { seenOf } from './training-extremes.js';
 import { extremesCard, drawThumbs } from './training-extremes-view.js';
 import { plansPage, pressPlan } from './training-plans-view.js';
+import { createPatterns } from './patterns-view.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
@@ -50,6 +51,9 @@ export function createTraining({ get, set, onTab }) {
     }
     return frames.get(r.id);
   }
+
+  // The pattern test keeps to itself: its answers are not decisions, so no other statistics count them.
+  const patterns = createPatterns({ root, get: () => s.patterns, keep: save, bars, today, draw: () => { if (view === 'patterns') render(); }, shown: () => view === 'patterns' });
 
   // ── Prices ──
   async function bars(symbol, from, to) {
@@ -995,7 +999,7 @@ export function createTraining({ get, set, onTab }) {
 
   function render() {
     for (const b of tabs.querySelectorAll('[data-train]')) b.setAttribute('aria-selected', String(b.dataset.train === view));
-    root.innerHTML = view === 'test' ? testPage() : view === 'plans' ? plansPage(s) : view === 'stats' ? statsPage() : logPage();
+    root.innerHTML = view === 'test' ? testPage() : view === 'patterns' ? patterns.page() : view === 'plans' ? plansPage(s) : view === 'stats' ? statsPage() : logPage();
     root.closest('section').classList.toggle('is-board', !!root.querySelector('.tr-grid, .tr-wait'));
     if (now()?.f) { fit(); side(); draw(); }
     plots();
@@ -1153,9 +1157,9 @@ export function createTraining({ get, set, onTab }) {
     else if (t.dataset.met) { const i = Number(t.dataset.met); c.met = t.checked ? [...(c.met || []), i] : c.met.filter(x => x !== i); }
   });
   root.addEventListener('change', e => { if (e.target.id === 'trainLesson') { now().round.lesson = e.target.value.trim().slice(0, 1000); save(); } });
-  tabs.addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (!b) return; if (b.dataset.train === view) { cur.review = null; testShown = null; } onTab(b.dataset.train); });
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (!b) return; if (b.dataset.train === view) { cur.review = null; testShown = null; patterns.leaveLook(); } onTab(b.dataset.train); });
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (now()?.f) { fit(); split(); draw(); } plots(); }, 120); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) run(false); });
-  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; frames.clear(); drawn.clear(); asked.clear(); tried.clear(); } };
+  return { setView, leave: () => run(false), reset: () => { run(false); s = T.readTraining(get()); cur = {}; testShown = null; next = null; patterns.reset(); frames.clear(); drawn.clear(); asked.clear(); tried.clear(); } };
 }
